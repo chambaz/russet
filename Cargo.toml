@@ -51,3 +51,7 @@ resolver = "2"
 [[bench]]
 name = "publishing"
 harness = false
+
+# Keep symbols for the applications while reducing dependency build and link work.
+[profile.dev.package."*"]
+debug = 0
