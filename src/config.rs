@@ -78,6 +78,7 @@ pub struct RussetConfig {
     pub(crate) tasks: Vec<Arc<dyn BuildTask>>,
     /// Errors from builder calls, reported by `validate`.
     pub(crate) concurrency: usize,
+    pub(crate) search: Option<crate::Search>,
     pub(crate) seo: crate::Seo,
     invalid: Vec<String>,
     ignored: Vec<String>,
@@ -105,6 +106,7 @@ impl Default for RussetConfig {
             providers: vec![],
             tasks: vec![],
             concurrency: 1,
+            search: None,
             seo: crate::Seo::default(),
             invalid: vec![],
             ignored: vec![],
@@ -114,6 +116,15 @@ impl Default for RussetConfig {
 }
 
 impl RussetConfig {
+    /// Generate a JSON search index.
+    pub fn search(&mut self, index: crate::Search) -> &mut Self {
+        self.search = Some(index);
+        self
+    }
+    /// Read the search settings.
+    pub fn get_search(&self) -> Option<&crate::Search> {
+        self.search.as_ref()
+    }
     /// Maximum simultaneous handler futures. Defaults to one.
     pub fn render_concurrency(&mut self, count: usize) -> &mut Self {
         self.concurrency = count;
@@ -405,6 +416,9 @@ impl RussetConfig {
         }
         self.validate_limits()?;
         self.validate_collections()?;
+        if let Some(index) = &self.search {
+            index.validate(self)?;
+        }
         self.validate_directories()?;
         for path in self
             .routes

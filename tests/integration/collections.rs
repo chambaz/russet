@@ -670,3 +670,33 @@ async fn metadata_assets_and_class_themes_work_below_a_prefix() {
         assert!(read(t.path(), &format!("_site/giallo-{theme}.css")).contains("rs-"));
     }
 }
+
+#[tokio::test]
+async fn search_uses_public_fields_and_excludes_drafts_and_opt_out() {
+    let t = tempfile::tempdir().unwrap();
+    write_files(
+        t.path(),
+        &[
+            (
+                "content/blog/a.md",
+                "---\ntitle: A\nprivate: omit\n---\n## Topic\n\n**Good** [link](https://example.net)",
+            ),
+            ("content/blog/b.md", "---\ntitle: B\nsearch: false\n---\n"),
+            ("content/blog/c.md", "---\ntitle: C\ndraft: true\n---\n"),
+        ],
+    );
+    let app = site(t.path(), "https://example.com/docs", |c| {
+        c.search(russet::Search::new("/search.json").collection("blog"))
+            .collection(MarkdownCollection::new("blog"));
+    });
+    BuildService
+        .build(&app, &BuildOptions::default().with_drafts(true))
+        .await
+        .unwrap();
+    let raw = read(t.path(), "_site-drafts/search.json");
+    let docs: Vec<serde_json::Value> = serde_json::from_str(&raw).unwrap();
+    assert_eq!(docs.len(), 1);
+    assert_eq!(docs[0]["url"], "/docs/blog/a/");
+    assert_eq!(docs[0]["content"], "Topic Good link");
+    assert!(!raw.contains("omit"));
+}

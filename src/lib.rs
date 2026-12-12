@@ -17,7 +17,9 @@ mod paths;
 mod plan;
 mod provider;
 mod publish;
+mod search;
 mod site;
+pub use search::Search;
 mod taxonomy;
 
 pub use build::{

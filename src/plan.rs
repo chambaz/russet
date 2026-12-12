@@ -277,6 +277,9 @@ impl Plan {
                 candidates.push((path.to_owned(), ExportSource::Route));
             }
         }
+        if let Some(index) = &config.search {
+            candidates.push((index.path.clone(), ExportSource::Route));
+        }
         // Registered routes that the configuration, providers and collections do not list. A
         // collection that serves its root, such as `/docs/` from `index.md`, lists it only if the
         // entry is in the build. A route that cannot be published stays in the list, so the

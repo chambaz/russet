@@ -48,6 +48,8 @@ pub struct ContentEntry {
     pub updated: Option<Date>,
     /// True if the entry is marked as a draft or has a date in the future.
     pub draft: bool,
+    #[serde(skip)]
+    pub(crate) searchable: bool,
     /// The `tags` field of the front matter.
     pub tags: Vec<String>,
     /// The view of the entry.
@@ -478,6 +480,7 @@ fn read_entry(
         date: matter.date,
         updated: matter.updated,
         draft: matter.draft || matter.date.is_some_and(|date| date > today),
+        searchable: matter.search.unwrap_or(true),
         tags: matter.tags,
         data,
         template: matter
