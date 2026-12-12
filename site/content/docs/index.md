@@ -28,3 +28,11 @@ It does not suit pages that change for each reader, such as an account page, or 
 1. [Install Russet](/docs/installation/) in a Laravel Rust application.
 2. Build a [portfolio](/docs/tutorial/) and read [how a build works](/docs/how-it-works/).
 3. [Export routes](/docs/routes/) and add [Markdown collections](/docs/collections/).
+
+## Example applications
+
+Each application has its own README and runs from its directory in the repository.
+
+- Start with the [personal site](https://github.com/chambaz/russet/tree/main/examples/personal-site) for routes and a small blog.
+- Try the [documentation manual](https://github.com/chambaz/russet/tree/main/examples/documentation) for nested pages, heading navigation, code themes and browser search.
+- Explore the [publication](https://github.com/chambaz/russet/tree/main/examples/publication) for author data, responsive covers, topic archives and feeds with different limits.
