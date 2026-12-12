@@ -679,6 +679,9 @@ impl MarkdownCollection {
             }
         }
         for feed in &self.feeds {
+            if let Some(home) = &feed.home {
+                validate_url_path(home)?;
+            }
             validate_url_path(&feed.path)?;
             if !feed.path.ends_with(".xml") {
                 return Err(BuildError::config(format!(

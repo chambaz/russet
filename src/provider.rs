@@ -90,7 +90,26 @@ impl ServiceProvider for RussetServiceProvider {
             }
         });
 
+        #[cfg(feature = "highlighting")]
+        let classes = app
+            .config()
+            .section::<RussetConfig>()
+            .highlighting
+            .clone()
+            .filter(|h| h.classes);
         app.routing().routes(move |route| {
+            #[cfg(feature = "highlighting")]
+            if let Some(h) = classes
+                && let Ok((light, dark)) = h.styles()
+            {
+                for (path, css) in [("/giallo-light.css", light), ("/giallo-dark.css", dark)] {
+                    route.get(path, move || {
+                        let css = css.clone();
+                        async move { ([(axum::http::header::CONTENT_TYPE, "text/css")], css) }
+                    });
+                }
+            }
+
             if debug {
                 route.get(dev::VERSION_PATH, dev::poll);
             }

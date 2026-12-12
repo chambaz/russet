@@ -19,14 +19,34 @@ use std::sync::OnceLock;
 pub struct Highlighting {
     light: String,
     dark: Option<String>,
+    pub(crate) classes: bool,
 }
 
 impl Highlighting {
+    /// Generate class markup and two theme stylesheets at /giallo-light.css and /giallo-dark.css.
+    pub fn classes(light: impl Into<String>, dark: impl Into<String>) -> Self {
+        let mut themes = Self::light_dark(light, dark);
+        themes.classes = true;
+        themes
+    }
+    #[cfg(feature = "highlighting")]
+    pub(crate) fn styles(&self) -> Result<(String, String)> {
+        registry()
+            .map_err(BuildError::config)?
+            .generate_dual_css(
+                &self.light,
+                self.dark.as_deref().unwrap_or(&self.light),
+                "rs-",
+            )
+            .map_err(|e| BuildError::config(e.to_string()))
+    }
+
     /// Uses one theme.
     pub fn theme(name: impl Into<String>) -> Self {
         Self {
             light: name.into(),
             dark: None,
+            classes: false,
         }
     }
 
@@ -35,6 +55,7 @@ impl Highlighting {
         Self {
             light: light.into(),
             dark: Some(dark.into()),
+            classes: false,
         }
     }
 }
@@ -91,6 +112,7 @@ impl Highlighting {
         // Code blocks inherit the color scheme of the page, so a theme switch also applies to them.
         let renderer = HtmlRenderer {
             add_color_scheme: false,
+            css_class_prefix: self.classes.then(|| "rs-".into()),
             ..HtmlRenderer::default()
         };
         Ok(renderer.render(&highlighted, &RenderOptions::default()))
