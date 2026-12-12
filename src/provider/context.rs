@@ -30,7 +30,7 @@ pub(super) async fn layout(request: Request, next: Next) -> laravel::Result<Resp
     }
     let content = laravel::resolve::<ContentRepository>().await?;
     share("data", content.data());
-    share("site", super::templates::site_data());
+    share("site", super::templates::site_data(&content));
     let path = request.path();
     current(
         if path == "/404.html" {
@@ -69,6 +69,9 @@ pub(super) fn register(env: &mut minijinja::Environment<'_>) {
     });
     env.add_function("entry", |name: &str, slug: &str| {
         query(|repo| Value::from_serialize(repo.find(name, slug)))
+    });
+    env.add_function("tagged", |name: &str, tag: &str| {
+        query(|repo| Value::from_serialize(repo.tagged(name, tag)))
     });
     env.add_function("terms", |name: &str, taxonomy: &str| {
         query(|repo| Value::from_serialize(repo.terms(name, taxonomy)))

@@ -565,7 +565,7 @@ async fn editorial_context_works_on_routes_entries_and_listings() {
             ),
             (
                 "resources/views/home.html",
-                r#"{{ current.kind }} {{ data.brand.name }} {{ data.team.one.id }} {{ data.nav[0] }} {{ entries("blog",limit=1)[0].title }} {{ entry("blog","one").title }} {{ entries("blog")|length }} {{ section("blog").title }} {{ terms("blog","tags")[0].name }}"#,
+                r#"{{ current.kind }} {{ data.brand.name }} {{ data.team.one.id }} {{ data.nav[0] }} {{ entries("blog",limit=1)[0].title }} {{ entry("blog","one").title }} {{ tagged("blog","Rust")|length }} {{ section("blog").title }} {{ terms("blog","tags")[0].name }}"#,
             ),
             (
                 "resources/views/list.html",

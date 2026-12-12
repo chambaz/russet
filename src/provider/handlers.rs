@@ -85,7 +85,8 @@ pub(super) fn entry(
         &page.title,
         page.description.as_deref(),
     );
-    let data = data! { page => page, collection => &collection.name, site => site_data() };
+    let data =
+        data! { page => page, collection => &collection.name, site => site_data(repository) };
     Ok(marked(
         render_view(
             view(&page.template, data).with_html("content", Html::raw(page.body_html.clone())),
@@ -204,7 +205,7 @@ pub(super) fn index(
         collection,
         render_view(view(
             template,
-            data! { posts, pagination, collection => &collection.name, site => site_data() },
+            data! { posts, pagination, collection => &collection.name, site => site_data(repository) },
         )),
     ))
 }
@@ -226,7 +227,7 @@ pub(super) fn taxonomy_list(
                 terms,
                 taxonomy => &taxonomy.name,
                 collection => &collection.name,
-                site => site_data(),
+                site => site_data(repository),
             },
         )),
     )
@@ -258,7 +259,7 @@ pub(super) fn term_page(
                 pagination,
                 taxonomy => &taxonomy.name,
                 collection => &collection.name,
-                site => site_data(),
+                site => site_data(repository),
             },
         )),
     ))

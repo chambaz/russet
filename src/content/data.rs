@@ -14,8 +14,12 @@ fn directory(dir: &Path) -> Result<Value> {
         return Err(BuildError::Symlink(dir.into()));
     }
     let mut values = Map::new();
-    for file in fs::read_dir(dir).map_err(|e| BuildError::file(dir, e))? {
-        let path = file.map_err(|e| BuildError::file(dir, e))?.path();
+    let mut files = fs::read_dir(dir)
+        .and_then(|items| items.collect::<std::io::Result<Vec<_>>>())
+        .map_err(|e| BuildError::file(dir, e))?;
+    files.sort_by_key(|e| e.file_name());
+    for file in files {
+        let path = file.path();
         if path
             .file_name()
             .is_some_and(|n| n.to_string_lossy().starts_with("."))

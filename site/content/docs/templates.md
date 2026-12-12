@@ -126,3 +126,4 @@ Query the same draft-filtered snapshot as the Rust handlers.
 ```
 
 Use `entry("blog", "hello")`, `section("blog")` and `terms("blog", "tags")` on ordinary pages. Missing entries and sections return none. Use `get_section("blog")` where the listing variable shadows the function.
+Use `tagged("blog", "Rust")` to select tagged entries. Set `title` and `description` in `data/site.toml` to populate `site.title` and `site.description`.
