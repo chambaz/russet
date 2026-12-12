@@ -2832,6 +2832,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
+ "cssparser",
  "giallo",
  "jiff 1.1.1",
  "laravel-rust",

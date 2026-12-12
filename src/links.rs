@@ -207,9 +207,29 @@ impl<'a> Linker<'a> {
                 Some(resolved.published)
             }
         };
+        let mut css = String::new();
         let mut explicit_ids = HashSet::new();
         let handler = element!("*", |element| {
             let tag = element.tag_name();
+            if let Some(style) = element.get_attribute("style") {
+                let css = rewrite_css(&style, &publish);
+                if css != style {
+                    element.set_attribute("style", &css)?;
+                }
+            }
+            if tag == "meta"
+                && element
+                    .get_attribute("http-equiv")
+                    .is_some_and(|v| v.eq_ignore_ascii_case("refresh"))
+                && let Some(value) = element.get_attribute("content")
+                && let Some((delay, target)) = value.split_once(';')
+                && let Some((key, url)) = target.split_once('=')
+                && key.trim().eq_ignore_ascii_case("url")
+                && let Some(url) = publish(url.trim().trim_matches(['\'', '"']), Kind::Anchor)
+            {
+                element.set_attribute("content", &format!("{delay}; url={url}"))?;
+            }
+
             if tag == "base"
                 && let Some(href) = element.get_attribute("href")
             {
@@ -292,7 +312,20 @@ impl<'a> Linker<'a> {
             }
             Ok(())
         });
-        let settings = RewriteStrSettings::new().append_element_content_handler(handler);
+        let styles = lol_html::text!("style", |chunk| {
+            css.push_str(chunk.as_str());
+            if chunk.last_in_text_node() {
+                let result = rewrite_css(&css, &publish);
+                css.clear();
+                chunk.replace(&result, lol_html::html_content::ContentType::Html);
+            } else {
+                chunk.remove();
+            }
+            Ok(())
+        });
+        let settings = RewriteStrSettings::new()
+            .append_element_content_handler(handler)
+            .append_element_content_handler(styles);
         let html = rewrite_str(html, settings)
             .map_err(|error| failed(format!("HTML could not be parsed: {error}")))?;
         Ok((html, links.into_inner()))
@@ -363,6 +396,69 @@ pub(crate) fn redirect_page(location: &str) -> String {
     format!(
         r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Redirecting</title><meta name="robots" content="noindex"><link rel="canonical" href="{url}"><noscript><meta http-equiv="refresh" content="0; url={url}"></noscript><script>const to = new URL({script_url}, location.href); if (!to.search) to.search = location.search; if (!to.hash) to.hash = location.hash; location.replace(to.href);</script></head><body><a href="{url}">{url}</a></body></html>"#
     )
+}
+
+/// Preserve unrelated tokens, including string literals and comments.
+fn rewrite_css(css: &str, publish: &impl Fn(&str, Kind) -> Option<String>) -> String {
+    use cssparser::{Parser, ParserInput, Token};
+    fn scan(
+        parser: &mut Parser<'_, '_>,
+        changes: &mut Vec<(usize, usize, String)>,
+        publish: &impl Fn(&str, Kind) -> Option<String>,
+        depth: usize,
+    ) {
+        if depth > 64 {
+            return;
+        }
+        loop {
+            let start = parser.position().byte_index();
+            let url = match parser.next_including_whitespace_and_comments() {
+                Err(_) => break,
+                Ok(Token::UnquotedUrl(v)) => v.to_string(),
+                Ok(Token::Function(name)) if name.eq_ignore_ascii_case("url") => {
+                    let Ok(s) = parser.parse_nested_block::<_, _, ()>(|p| {
+                        Ok(p.expect_string_cloned()?.to_string())
+                    }) else {
+                        continue;
+                    };
+                    s
+                }
+                Ok(
+                    Token::Function(_)
+                    | Token::CurlyBracketBlock
+                    | Token::ParenthesisBlock
+                    | Token::SquareBracketBlock,
+                ) => {
+                    let _ = parser.parse_nested_block::<_, _, ()>(|p| {
+                        scan(p, changes, publish, depth + 1);
+                        Ok(())
+                    });
+                    continue;
+                }
+                _ => continue,
+            };
+            if !url.starts_with('#')
+                && let Some(rewritten) = publish(&url, Kind::Resource)
+            {
+                let mut replacement = String::from("url(");
+                cssparser::serialize_string(&rewritten, &mut replacement).expect("write to string");
+                replacement.push(')');
+                changes.push((start, parser.position().byte_index(), replacement));
+            }
+        }
+    }
+    let mut changes = Vec::new();
+    scan(
+        &mut Parser::new(&mut ParserInput::new(css)),
+        &mut changes,
+        publish,
+        0,
+    );
+    let mut result = css.to_owned();
+    for (start, end, value) in changes.into_iter().rev() {
+        result.replace_range(start..end, &value)
+    }
+    result
 }
 
 #[cfg(test)]
@@ -665,4 +761,14 @@ mod tests {
 /prefix/icon.svg, /prefix/other.png 600w"
         );
     }
+}
+
+#[test]
+fn embedded_links() {
+    let site = SiteUrl::parse("https://example.org/docs").unwrap();
+    let (out,links)=Linker::new(&site,&|_|false).rewrite("/",r#"<meta http-equiv="Refresh" content="0; URL=/home"><style>p{background:url(/a.jpg)}</style><p style="background:url('/b.jpg')">"#).unwrap();
+    for target in ["/docs/home/", "/docs/a.jpg", "/docs/b.jpg"] {
+        assert!(out.contains(target), "{out}")
+    }
+    assert_eq!(links.resources.len(), 2);
 }

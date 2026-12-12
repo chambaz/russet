@@ -3,6 +3,10 @@
 ## 0.1.0 (unreleased)
 
 ### Breaking changes
+- Use RussetConfig builders and get_ accessors. The development endpoint is now `/_russet/version`.
+- Reject nonportable output names and duplicate explicit IDs. Empty Atom feeds use the Unix epoch.
+- Nested page bundle files are now public. Review existing subdirectories before deploying.
+- Use ignore_link and ignore_link_prefix for server routes. Inline CSS and meta refresh now receive deployment prefixes.
 
 - Builds fail on broken internal links by default. Use `fail_on_broken_links(false)` to publish with warnings.
 - Replace direct writes to `sitemap`, `timeout` and `max_body` with builder methods of the same names. Read them through `sitemap_enabled()`, `request_timeout()` and `body_limit()`.

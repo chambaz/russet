@@ -260,10 +260,21 @@ async fn crawl_limits_only_count_new_urls() {
 }
 
 #[tokio::test]
-async fn hybrid_exemptions_are_scoped_and_skip_crawling(){
- let root=tempfile::tempdir().unwrap();
- let app=site(root.path(),"https://example.com/docs",|c|{c.route("/").crawl(true).ignore_link("/old").ignore_link_prefix("/about/").ignore_link("/css/site.css");});
- let report=BuildService.build(&app,&BuildOptions::default()).await.unwrap();
- assert!(report.broken_links.is_empty());assert_eq!(report.targets.len(),1);
- assert!(read(root.path(),"_site/index.html").contains("/docs/about/"));
+async fn hybrid_exemptions_are_scoped_and_skip_crawling() {
+    let root = tempfile::tempdir().unwrap();
+    let app = site(root.path(), "https://example.com/docs", |c| {
+        c.route("/")
+            .crawl(true)
+            .ignore_link("/old")
+            .ignore_link("/files/guide.pdf")
+            .ignore_link_prefix("/about/")
+            .ignore_link("/css/site.css");
+    });
+    let report = BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    assert!(report.broken_links.is_empty());
+    assert_eq!(report.targets.len(), 1);
+    assert!(read(root.path(), "_site/index.html").contains("/docs/about/"));
 }

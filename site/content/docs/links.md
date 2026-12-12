@@ -26,7 +26,7 @@ Each link of a published page to the site is rewritten to the URL that the publi
 
 A path that ends in a segment with a dot is a file. A path to a file of the output keeps its form, even without an extension. Every other path is a page, and gets a trailing slash.
 
-These attributes are rewritten: `href`, `src`, `srcset`, `poster` and `action`. So are `imagesrcset` of `<link>`, `data` of `<object>`, `formaction` of buttons, and `xlink:href` of SVG `<use>` and `<image>`. So is the `content` of a `<meta>` element that is an absolute URL of the site, such as `og:url`. A relative link resolves from the published URL of its page, or from `<base href>`, as a browser resolves it. URLs in CSS, JavaScript, inline styles, `<meta http-equiv="refresh">` and other files are not rewritten.
+These attributes are rewritten: `href`, `src`, `srcset`, `poster` and `action`. So are `imagesrcset` of `<link>`, `data` of `<object>`, `formaction` of buttons, and `xlink:href` of SVG `<use>` and `<image>`. So is the `content` of a `<meta>` element that is an absolute URL of the site, such as `og:url`. A relative link resolves from the published URL of its page, or from `<base href>`, as a browser resolves it. Inline CSS url() references and meta refresh destinations are rewritten. External stylesheets and JavaScript remain unchanged.
 
 ## Broken links
 
@@ -45,7 +45,7 @@ matching heading. Feed content resolves these references to absolute article URL
 The checker validates local page and resource paths in supported attributes,
 including individual local candidates mixed with data URIs in `srcset`. It
 checks fragments on anchor links to rendered HTML pages. External sites, form
-actions, URLs in CSS and JavaScript, and links inside feed XML are outside
+actions, URLs in external CSS and JavaScript, and links inside feed XML are outside
 the check. A repeated problem reports its first referring page.
 
 Both `russet:build` and `russet:check` fail on broken links by default. To publish
@@ -54,3 +54,7 @@ with warnings while keeping the check command strict, use the following setting.
 ```rust
 config.section_mut::<RussetConfig>().fail_on_broken_links(false);
 ```
+
+## Server routes
+
+Use `.ignore_link("/login")` for one server-only URL or `.ignore_link_prefix("/api/")` for a subtree. Both skip crawling and validation, including fragments, in builds and checks. Links still receive the deployment prefix. A prefix matches whole path segments, so `/api/` does not exempt `/apiculture/`.
