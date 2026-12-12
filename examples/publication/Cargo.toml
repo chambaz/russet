@@ -1,0 +1,8 @@
+[package]
+name = "russet-publication"
+version = "0.1.0"
+edition = "2024"
+publish = false
+[dependencies]
+russet = { path = "../..", default-features = false, features = ["images"] }
+laravel-rust = { version = "=0.3.0", default-features = false, features = ["minijinja"] }

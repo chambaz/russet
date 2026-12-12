@@ -1,0 +1,10 @@
+{% extends "base" %}
+{% block content %}
+<h1>{{ section.title }}</h1>
+{{ section.content | safe }}
+<label>Search chapters <input type="search" data-index="search.json" disabled></label>
+<ul aria-live="polite">
+  {% for chapter in entries("docs") %}<li><a href="{{ chapter.permalink }}">{{ chapter.title }}</a></li>{% endfor %}
+</ul>
+<script src="/search.js" defer></script>
+{% endblock %}

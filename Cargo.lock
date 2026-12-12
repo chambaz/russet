@@ -2966,6 +2966,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "russet-documentation"
+version = "0.1.0"
+dependencies = [
+ "laravel-rust",
+ "russet",
+]
+
+[[package]]
+name = "russet-publication"
+version = "0.1.0"
+dependencies = [
+ "laravel-rust",
+ "russet",
+]
+
+[[package]]
 name = "russet-site"
 version = "0.1.0"
 dependencies = [

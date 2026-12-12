@@ -69,6 +69,8 @@ Upload `_site/` to any static host. Read the [installation guide](https://russet
 | `src/` | The crate. |
 | `site/` | The website and documentation, built with Russet. Railway deploys it from `main`. |
 | `examples/personal-site/` | A small example application. |
+| [Documentation](examples/documentation/) | Nested chapters, heading navigation, syntax themes and local search. |
+| [Publication](examples/publication/) | Authors, bundles, image variants, paginated archives and two feeds. |
 
 Run the checks of the crate:
 
