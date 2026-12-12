@@ -48,3 +48,11 @@ it took 165 seconds and produced an 89,527,240-byte executable. These were
 individual observations during other workspace activity, so their timing
 difference is indicative. The dependency stays enabled by default. Disable
 default features on the Russet dependency to skip the highlighter.
+
+## Additional workloads
+
+Run `python3 benches/compile.py` to compare a clean consumer build and an edit with highlighting off and on. The example skips Giallo and the workspace keeps dependency debug symbols off in development. The application itself retains debug information.
+
+Use `RUSSET_DELAY_MS=10 RUSSET_WORKERS=4 python3 benches/run.py 10` for 100 async routes alongside ten entries. Compare 1, 4 and 8 workers. One Linux development-profile smoke run measured 1394, 387 and 276 ms respectively, with identical output byte and file counts. This measures overlapping waits, not CPU throughput.
+
+Set `RUSSET_DATA=1000` to include a JSON array of that size. Set `RUSSET_IMAGES=500` to copy 500 SVG assets. These settings compose with the default fixture. The original measurements above remain the historical baseline.

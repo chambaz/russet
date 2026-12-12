@@ -82,3 +82,7 @@ set `fail_on_broken_links(false)`. The check command always fails on broken link
 | `RUSSET_DRAFTS` | In the server, shows drafts. |
 
 Both feed types support `.home("/")` to override the collection landing path and `.limit(50)` to change the default of 20 published, dated entries.
+
+## Concurrent rendering
+
+Use `render_concurrency(4)` for handlers that wait on independent services. The default is 1. Requests share a snapshot and have separate view contexts. Results, errors and crawl discovery are consumed in plan order. Handlers can start before an earlier failure is known. Keep build handlers read-only and size the bound for available memory and upstream rate limits. This overlaps async waits without parallelizing CPU work.
