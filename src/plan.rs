@@ -254,8 +254,14 @@ impl Plan {
                 };
                 candidates.push((entry.permalink.clone(), source));
                 for asset in &entry.assets {
-                    let file = asset.file_name().unwrap_or_default().to_string_lossy();
-                    let path = format!("{}{}", entry.permalink, encode_segment(&file));
+                    let file = entry
+                        .relative_asset(asset)
+                        .ok_or_else(|| BuildError::content(asset, "outside bundle"))?
+                        .iter()
+                        .map(|part| encode_segment(&part.to_string_lossy()))
+                        .collect::<Vec<_>>()
+                        .join("/");
+                    let path = format!("{}{}", entry.permalink, file);
                     validate_url_path(&path).map_err(|e| BuildError::content(asset, e))?;
                     let source = ExportSource::BundleFile {
                         collection: name.clone(),

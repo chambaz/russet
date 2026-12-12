@@ -511,3 +511,32 @@ async fn bundle_files_are_copied_whatever_their_size_and_hidden_content_is_skipp
         video
     );
 }
+
+#[tokio::test]
+async fn nested_assets_belong_to_the_nearest_bundle() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path();
+    write_files(
+        base,
+        &[
+            (
+                "content/blog/post/index.md",
+                "---\ntitle: Post\n---\n![A](images/a.png)",
+            ),
+            ("content/blog/post/images/a.png", "A"),
+            (
+                "content/blog/post/child/index.md",
+                "---\ntitle: Later\ndraft: true\n---\n",
+            ),
+            ("content/blog/post/child/images/b.png", "B"),
+        ],
+    );
+    let app = application(base, &[], true);
+    BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(read(base, "_site/blog/post/images/a.png"), "A");
+    assert!(!base.join("_site/blog/post/child/images/b.png").exists());
+    app.get("/blog/post/images/a.png").await.assert_status(200);
+}

@@ -21,7 +21,6 @@ use laravel::str::Str;
 use serde::Serialize;
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
-    fs,
     path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, Instant},
@@ -78,12 +77,15 @@ pub struct ContentEntry {
 }
 
 impl ContentEntry {
+    pub(crate) fn relative_asset<'a>(&self, file: &'a Path) -> Option<&'a Path> {
+        file.strip_prefix(self.source_path.parent()?).ok()
+    }
     /// Returns the source of the bundle file `name`, such as `photo.jpg` next to `index.md`.
     pub(crate) fn asset(&self, name: &str) -> Option<&Path> {
         self.assets
             .iter()
             .map(PathBuf::as_path)
-            .find(|path| path.file_name().is_some_and(|file| file == name))
+            .find(|path| self.relative_asset(path) == Some(Path::new(name)))
     }
 
     /// The front matter fields that Russet does not read, as the type of the collection.
@@ -175,9 +177,11 @@ impl RepositoryData {
             if !entry.assets.is_empty() {
                 let path = crate::links::decode(entry.permalink.trim_start_matches('/'));
                 for asset in &entry.assets {
-                    if let Some(file) = asset.file_name() {
-                        self.bundles
-                            .insert(format!("{path}{}", file.to_string_lossy()));
+                    if let Some(file) = entry.relative_asset(asset) {
+                        self.bundles.insert(format!(
+                            "{path}{}",
+                            file.to_string_lossy().replace('\\', "/")
+                        ));
                     }
                 }
             }
@@ -505,17 +509,15 @@ fn bundle_assets(index: &Path) -> Result<Vec<PathBuf>> {
         return Ok(vec![]);
     };
     let mut assets = vec![];
-    for entry in fs::read_dir(directory).map_err(|e| BuildError::file(directory, e))? {
-        let entry = entry.map_err(|e| BuildError::file(directory, e))?;
-        let path = entry.path();
-        let file_type = entry.file_type().map_err(|e| BuildError::file(&path, e))?;
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        if file_type.is_file()
-            && !name.starts_with('.')
-            && path.extension().is_none_or(|extension| extension != "md")
-        {
-            assets.push(path);
+    // A nested index owns its entire subtree, including when it is a draft.
+    for file in WalkDir::new(directory).into_iter().filter_entry(|e| {
+        e.depth() == 0
+            || !(e.file_name().to_string_lossy().starts_with('.')
+                || e.file_type().is_dir() && e.path().join("index.md").is_file())
+    }) {
+        let file = file.map_err(|e| BuildError::content(directory, e))?;
+        if file.file_type().is_file() && file.path().extension().is_none_or(|s| s != "md") {
+            assets.push(file.into_path());
         }
     }
     assets.sort();
@@ -524,6 +526,7 @@ fn bundle_assets(index: &Path) -> Result<Vec<PathBuf>> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
     use super::*;
 
     fn site(files: &[(&str, &str)]) -> (tempfile::TempDir, RussetConfig) {

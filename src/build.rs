@@ -274,8 +274,9 @@ fn bundle_source<'a>(
     slug: &str,
     output: &Path,
 ) -> Option<&'a Path> {
-    let name = output.file_name()?.to_str()?;
-    content.find(collection, slug)?.asset(name)
+    let entry = content.find(collection, slug)?;
+    let dir = crate::links::decode(entry.permalink.trim_matches('/'));
+    entry.asset(output.strip_prefix(dir).ok()?.to_str()?)
 }
 
 /// Renders every target of the plan, and every page that a crawl finds, into `staging`.

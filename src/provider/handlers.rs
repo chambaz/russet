@@ -82,8 +82,14 @@ pub(super) async fn path_entry(
     }
     // A path without a slash is a file of the root entry, such as `diagram.png` next to the
     // root `index.md`.
-    let (slug, file) = path.rsplit_once('/').unwrap_or(("", path));
-    bundle_file(collection, repository, slug, file).await
+    let mut parent = path;
+    while let Some((slug, _)) = parent.rsplit_once('/') {
+        if repository.find(&collection.name, slug).is_some() {
+            return bundle_file(collection, repository, slug, &path[slug.len() + 1..]).await;
+        }
+        parent = slug;
+    }
+    bundle_file(collection, repository, "", path).await
 }
 
 pub(super) async fn bundle_file(

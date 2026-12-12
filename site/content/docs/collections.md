@@ -62,7 +62,7 @@ content/blog/my-trip/
 
 In `index.md`, refer to the file by its name: `![The route](map.png)`. A file name can have spaces and other characters, such as `My Photo@2x.png`, and it needs no extension, such as `Makefile`. The root `index.md` of a `{path}` collection is a page bundle too.
 
-A build copies bundle files as they are, so a large file, such as a video, has no size limit. Only the files next to `index.md` are published: hidden files and the files of subfolders are not. Keep shared files in `public/`.
+A build copies bundle files as they are, so a large file, such as a video, has no size limit. Nested folders are copied recursively. Hidden files are skipped and a nested bundle owns its own files. Keep shared files in `public/`.
 
 ## Front matter
 
