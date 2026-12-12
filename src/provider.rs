@@ -8,6 +8,7 @@ use laravel::{
 };
 use std::sync::Arc;
 
+mod context;
 pub(crate) mod handlers;
 mod routes;
 mod snapshot;
@@ -45,6 +46,7 @@ impl ServiceProvider for RussetServiceProvider {
         let collections = config.collections.clone();
         let base = app.config().app.base_path.clone();
         app.views().minijinja(move |environment| {
+            context::register(environment);
             let highlighting = highlighting.clone();
             environment.add_filter("markdown", move |text: &str, options: Kwargs| {
                 let markdown = Markdown {
@@ -56,6 +58,7 @@ impl ServiceProvider for RussetServiceProvider {
             });
         });
         app.instance(BuildService);
+        app.middleware().append(context::layout);
         let debug = app.config().app.debug;
         if debug {
             app.instance(dev::Versions::default());
@@ -66,7 +69,10 @@ impl ServiceProvider for RussetServiceProvider {
         app.bind(move |app| {
             let live = Arc::clone(&live);
             async move {
-                if let Ok(snapshot) = SNAPSHOT.try_with(Clone::clone) {
+                if let Ok(snapshot) = context::REQUEST
+                    .try_with(Clone::clone)
+                    .or_else(|_| SNAPSHOT.try_with(Clone::clone))
+                {
                     return Ok(snapshot);
                 }
                 let config = app.config();

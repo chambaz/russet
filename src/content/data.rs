@@ -16,6 +16,12 @@ fn directory(dir: &Path) -> Result<Value> {
     let mut values = Map::new();
     for file in fs::read_dir(dir).map_err(|e| BuildError::file(dir, e))? {
         let path = file.map_err(|e| BuildError::file(dir, e))?.path();
+        if path
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with("."))
+        {
+            continue;
+        }
         if path.is_symlink() {
             return Err(BuildError::Symlink(path));
         }

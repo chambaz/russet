@@ -79,6 +79,12 @@ pub(super) fn entry(
     slug: &str,
 ) -> laravel::Result<Response> {
     let page = find(collection, repository, slug)?;
+    super::context::current(
+        "entry",
+        &page.permalink,
+        &page.title,
+        page.description.as_deref(),
+    );
     let data = data! { page => page, collection => &collection.name, site => site_data() };
     Ok(marked(
         render_view(
@@ -184,6 +190,16 @@ pub(super) fn index(
     let page_path = |page| collection.page_path(page).unwrap_or_default();
     let entries = repository.iter_collection(&collection.name);
     let (posts, pagination) = listing(entries, collection.per_page, page, page_path)?;
+    let section = repository.section(&collection.name);
+    super::context::current(
+        "collection",
+        &page_path(page),
+        section
+            .and_then(|s| s["title"].as_str())
+            .unwrap_or(&collection.name),
+        section.and_then(|s| s["description"].as_str()),
+    );
+    laravel::view::share("section", section);
     Ok(listing_response(
         collection,
         render_view(view(
@@ -199,6 +215,7 @@ pub(super) fn taxonomy_list(
     taxonomy: &Taxonomy,
     repository: &ContentRepository,
 ) -> Response {
+    super::context::current("taxonomy", &taxonomy.path, &taxonomy.name, None);
     let terms = repository.terms(&collection.name, &taxonomy.name);
     taxonomy_response(
         collection,
@@ -229,6 +246,7 @@ pub(super) fn term_page(
     let entries = repository.iter_term(&collection.name, &taxonomy.name, slug);
     let page_path = |page| taxonomy.term_path(slug, page);
     let (posts, pagination) = listing(entries, collection.per_page, page, page_path)?;
+    super::context::current("term", &page_path(page), &term.name, None);
     Ok(taxonomy_response(
         collection,
         taxonomy,

@@ -224,7 +224,7 @@ impl ContentRepository {
                 }
                 if file.file_type().is_file() && file.path() == root.join("_index.md") {
                     let path = file.path();
-                    let text = fs::read_to_string(path).map_err(|e| BuildError::file(path, e))?;
+                    let text = std::fs::read_to_string(path).map_err(|e| BuildError::file(path, e))?;
                     let (matter, body) =
                         front_matter::parse(&text).map_err(|e| BuildError::content(path, e))?;
                     if matter.title.trim().is_empty() {

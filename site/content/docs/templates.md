@@ -108,3 +108,21 @@ pub async fn home(content: Inject<ContentRepository>) -> View {
 The snapshot indexes slugs, tags, terms and files once. Listings read only the requested page from the ordered index. During a build, every request receives the same content, with drafts if the build includes them. In the server, the content reloads when a file changes in debug mode. See [Development](/docs/development/).
 
 `entry.markdown` is the Markdown source of the body, for example to publish each page as Markdown for AI agents.
+
+## Site data and queries
+
+Put TOML, JSON or YAML under `data/`. The filename without its extension is the key. Read `data/team/lead.toml` as `{{ data.team.lead }}`. Avoid duplicate keys such as `nav.yml` and `nav.json`. Russet parses the files once per build and refreshes them in debug mode.
+
+Place optional Markdown with a front matter title in `content/blog/_index.md`. This describes the listing and stays out of posts and feeds. On the listing, use `{% if section %}{{ section.title }}{{ section.content | safe }}{% endif %}`. The rendered body uses the collection's Markdown policy. Extra fields live under `section.data`.
+
+All request views receive `site` and `current`. Read `current.kind` (route, error for /404.html, entry, collection, taxonomy or term), `path`, `url`, `title` and `description` on that object. Ordinary routes default to the application name.
+
+Query the same draft-filtered snapshot as the Rust handlers.
+
+```jinja
+{% for post in entries("blog", limit=3) %}
+  <a href="{{ post.permalink }}">{{ post.title }}</a>
+{% endfor %}
+```
+
+Use `entry("blog", "hello")`, `section("blog")` and `terms("blog", "tags")` on ordinary pages. Missing entries and sections return none. Use `get_section("blog")` where the listing variable shadows the function.
