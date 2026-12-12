@@ -271,7 +271,7 @@ fn timestamp(date: Date) -> String {
 }
 
 /// Escapes text for XML and removes characters that XML 1.0 does not allow.
-fn escape(text: &str) -> String {
+pub(crate) fn escape(text: &str) -> String {
     let mut output = String::with_capacity(text.len());
     for c in text.chars() {
         match c {

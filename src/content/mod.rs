@@ -106,6 +106,7 @@ pub struct ContentRepository(Arc<RepositoryData>);
 
 #[derive(Debug, Default)]
 struct RepositoryData {
+    hashes: std::sync::Mutex<HashMap<PathBuf, String>>,
     data: serde_json::Value,
     sections: HashMap<String, serde_json::Value>,
     entries: Vec<ContentEntry>,
@@ -194,6 +195,27 @@ impl RepositoryData {
 }
 
 impl ContentRepository {
+    pub(crate) fn asset_hash(
+        &self,
+        path: &Path,
+        compute: impl FnOnce() -> std::io::Result<String>,
+    ) -> std::io::Result<String> {
+        if !crate::provider::in_build() {
+            return compute();
+        }
+        let mut hashes = self
+            .0
+            .hashes
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(hash) = hashes.get(path) {
+            return Ok(hash.clone());
+        }
+        let hash = compute()?;
+        hashes.insert(path.into(), hash.clone());
+        Ok(hash)
+    }
+
     /// Reads all configured collections below `base`.
     ///
     /// Drafts and future-dated entries are included only if `drafts` is true.

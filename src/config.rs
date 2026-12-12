@@ -77,6 +77,7 @@ pub struct RussetConfig {
     /// The custom steps of the build.
     pub(crate) tasks: Vec<Arc<dyn BuildTask>>,
     /// Errors from builder calls, reported by `validate`.
+    pub(crate) seo: crate::Seo,
     invalid: Vec<String>,
     ignored: Vec<String>,
     prefixes: Vec<String>,
@@ -102,6 +103,7 @@ impl Default for RussetConfig {
             max_body: 16 * 1024 * 1024,
             providers: vec![],
             tasks: vec![],
+            seo: crate::Seo::default(),
             invalid: vec![],
             ignored: vec![],
             prefixes: vec![],
@@ -110,6 +112,16 @@ impl Default for RussetConfig {
 }
 
 impl RussetConfig {
+    /// Sets social and search metadata defaults.
+    pub fn seo(&mut self, seo: crate::Seo) -> &mut Self {
+        self.seo = seo;
+        self
+    }
+    /// Read the configured metadata defaults.
+    pub fn get_seo(&self) -> &crate::Seo {
+        &self.seo
+    }
+
     /// Exempts one application path from crawling and link validation.
     pub fn ignore_link(&mut self, path: impl Into<String>) -> &mut Self {
         self.ignored.push(path.into());

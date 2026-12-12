@@ -8,7 +8,10 @@ use laravel::{
 };
 use std::sync::Arc;
 
+mod assets;
 mod context;
+mod seo;
+pub use seo::Seo;
 pub(crate) mod handlers;
 mod routes;
 mod snapshot;

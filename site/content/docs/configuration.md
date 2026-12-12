@@ -80,3 +80,5 @@ set `fail_on_broken_links(false)`. The check command always fails on broken link
 | `APP_URL` | The public URL of the site. See [Links and URLs](/docs/links/#the-site-url). |
 | `APP_DEBUG` | In the server, turns on content reload and live reload. |
 | `RUSSET_DRAFTS` | In the server, shows drafts. |
+
+Both feed types support `.home("/")` to override the collection landing path and `.limit(50)` to change the default of 20 published, dated entries.

@@ -127,3 +127,11 @@ Query the same draft-filtered snapshot as the Rust handlers.
 
 Use `entry("blog", "hello")`, `section("blog")` and `terms("blog", "tags")` on ordinary pages. Missing entries and sections return none. Use `get_section("blog")` where the listing variable shadows the function.
 Use `tagged("blog", "Rust")` to select tagged entries. Set `title` and `description` in `data/site.toml` to populate `site.title` and `site.description`.
+
+## Assets and social metadata
+
+Use `{{ asset_url("css/site.css", fingerprint=true) }}` in an attribute for a content-based query string. Pass a filename relative to an asset directory. The build caches each SHA-256 digest and applies the deployment prefix. Omit the flag for a plain path.
+
+Configure `config.seo(russet::Seo::new().title("Notes").description("Field notes").image("/cover.jpg").image_alt("Mountains"))`. Use `{{ seo() }}` once in the head for canonical, Open Graph, Twitter, date, indexing and feed tags. Override individual values with `{{ seo(title="Home", description="Welcome") }}`. For custom markup read `seo.title`, `seo.description`, `seo.canonical` and `seo.image`. Draft and 404 pages receive noindex when using the helper.
+
+Set `Highlighting::classes("github-light", "github-dark")` to emit class-based code. Link `/giallo-light.css` and `/giallo-dark.css` with matching prefers-color-scheme media queries, or toggle their media attributes in your theme switcher. These paths are reserved when class mode is active.

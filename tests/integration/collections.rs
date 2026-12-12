@@ -619,3 +619,54 @@ async fn editorial_context_works_on_routes_entries_and_listings() {
             .contains("duplicate data key")
     );
 }
+
+#[cfg(feature = "highlighting")]
+#[tokio::test]
+async fn metadata_assets_and_class_themes_work_below_a_prefix() {
+    let t = tempfile::tempdir().unwrap();
+    write_files(
+        t.path(),
+        &[
+            ("public/a.css", "abc"),
+            ("public/photo.jpg", "jpg"),
+            (
+                "content/blog/post.md",
+                "---\ntitle: Hello\ndate: 2020-01-01\n---\n```rust\nfn main(){}\n```",
+            ),
+            (
+                "resources/views/show.html",
+                r#"<head>{{ seo() }}<link rel="stylesheet" href="{{ asset_url('a.css',fingerprint=true) }}"></head>{{ seo.title }}{{ content }}"#,
+            ),
+        ],
+    );
+    let app = site(t.path(), "https://example.com/sub", |c| {
+        c.seo(
+            russet::Seo::new()
+                .title("Site")
+                .image("/photo.jpg")
+                .description("A & B"),
+        )
+        .syntax_highlighting(russet::Highlighting::classes("github-light", "github-dark"))
+        .collection(MarkdownCollection::new("blog").template("show"));
+    });
+    BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    let html = read(t.path(), "_site/blog/post/index.html");
+    for expected in [
+        "Hello - Site",
+        "A &amp; B",
+        "https://example.com/sub/blog/post/",
+        "/sub/a.css?v=ba7816bf8f01cfea4141",
+        "class=\"rs-",
+        "article:published_time",
+    ] {
+        assert!(html.contains(expected), "{expected}: {html}");
+    }
+    assert!(!html.contains("style="));
+    assert!(!html.contains("/sub/sub/"));
+    for theme in ["light", "dark"] {
+        assert!(read(t.path(), &format!("_site/giallo-{theme}.css")).contains("rs-"));
+    }
+}
