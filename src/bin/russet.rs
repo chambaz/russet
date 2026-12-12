@@ -60,3 +60,19 @@ fn main() -> ExitCode {
     eprintln!("Usage: russet new DIRECTORY");
     ExitCode::FAILURE
 }
+
+#[test]
+fn never_overwrites_an_existing_site() {
+    let temp = tempfile::tempdir().unwrap();
+    let site = temp.path().join("notes");
+    create(&site).unwrap();
+    fs::write(site.join("README.md"), "user edits").unwrap();
+    assert_eq!(
+        create(&site).unwrap_err().kind(),
+        io::ErrorKind::AlreadyExists
+    );
+    assert_eq!(
+        fs::read_to_string(site.join("README.md")).unwrap(),
+        "user edits"
+    );
+}

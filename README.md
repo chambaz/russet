@@ -21,6 +21,8 @@ Builds fail on broken internal links by default. Use
 `fail_on_broken_links(false)` to publish with warnings.
 
 ## Quick start
+From this checkout use `cargo install --path . --locked --no-default-features` followed by `russet new notes`. Inside notes run `cargo run -- russet:build` and commit Cargo.lock. See [the migration guide](site/content/docs/guides/zola.md).
+
 
 Add the package to a Laravel Rust application:
 

@@ -71,3 +71,17 @@ aside before installing the replacement and tries to restore it if the
 second rename fails. Readers may briefly see a missing path between
 renames. For continuous availability, deploy the completed site using
 your host's release mechanism. See [recovery after an interruption](/docs/guides/troubleshooting/#the-output-cannot-be-replaced).
+
+## Hosting recipes
+
+Set APP_URL to the public URL, including any deployment prefix. Build with `cargo run --locked -- russet:build`. Upload the contents of `_site/` without the internal manifest. Serve `404.html` with HTTP status 404.
+
+| Host | Configuration |
+|---|---|
+| Railway | Use the starter Dockerfile. Set APP_URL as a build argument. Caddy listens on PORT. |
+| GitHub Pages | Set APP_URL to the repository URL including /repository. Use actions/upload-pages-artifact with path _site, then actions/deploy-pages in a Pages-enabled workflow. |
+| Cloudflare Pages | Build in CI with Rust 1.99 or later, then use Pages direct upload for _site. |
+| Netlify | Set the build command above and publish directory _site. Install the Rust toolchain in the build environment. |
+| Static server | Copy the completed directory to a versioned release, configure index.html directory indexes and switch releases atomically. |
+
+The [starter](/docs/installation/) includes Dockerfile and Dockerfile.node. The latter runs npm ci and npm run assets before copying public into the Rust build. Both use BuildKit cache mounts and ship only Caddy and the generated files. Run `docker build --build-arg APP_URL=https://example.org -t notes .` after creating Cargo.lock.

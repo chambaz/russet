@@ -23,6 +23,7 @@
 - Correct singular command summaries and handle empty broken-link reports.
 
 ### Additions
+- Scaffold a standalone application with russet new and use the new migration and hosting guides.
 - Overlap independent asynchronous handlers with render_concurrency. Sequential rendering remains the default.
 - Fingerprint assets, generate SEO tags, configure feed home and limit, and optionally publish Giallo theme stylesheets.
 - Request views now receive data, site and current. Collection listings can render _index.md. Query entries and taxonomies directly in MiniJinja.
