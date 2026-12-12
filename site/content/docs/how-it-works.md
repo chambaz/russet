@@ -16,13 +16,13 @@ The plan has:
 - the listing pages, entries, bundle files and feeds of each [collection](/docs/collections/);
 - the files of `public/`.
 
-Russet checks the plan before it renders a page. Two sources that write the same file are an error. So is a file with the same path as a directory, such as `blog` and `blog/index.html`. Paths are compared without letter case, because some file systems ignore it.
+Russet checks the plan before it renders a page. Two sources that write the same file are an error. So is a file with the same path as a directory, such as `blog` and `blog/index.html`. Paths are compared without ASCII letter case, because some file systems ignore it.
 
 ## 2. Render
 
 For each page, Russet sends an anonymous `GET` request to the application router, in the same process. No network listener is used. The request goes through your middleware, handlers and views, as a request from a browser does.
 
-A page must return status `200` with the content type `text/html`. A path with a file extension, such as `/feed.json`, can return any content type. A route that redirects is published as a redirect page. Any other status fails the build. See [Export routes](/docs/routes/#what-a-route-can-return).
+A page must return status `200` with the content type `text/html`. A path with a file extension, such as `/feed.json`, can return any content type. A route that redirects is published as a redirect page. The custom error page at `/404.html` may return 404. Any other status fails the build. See [Export routes](/docs/routes/#what-a-route-can-return).
 
 ## 3. Rewrite links
 
@@ -36,7 +36,7 @@ Russet copies the files of `public/`, and writes `sitemap.xml`. Build tasks can 
 
 Russet checks every recorded link against the output. It reports each link to a path that is not in the output, and each link to a heading that the page does not have.
 
-The build writes all files to a staging folder next to the output. When every step succeeds, the staging folder replaces `_site/`. Pages that you removed from the site disappear from the output.
+Unless you select warning-only builds, a broken internal link stops publication. The build writes all files to a staging folder next to the output. When every step succeeds, the staging folder replaces `_site/`. Pages that you removed from the site disappear from the output.
 
 Two builds of the same output cannot run at the same time: the second fails. A lock file in the temporary folder of the system prevents it.
 

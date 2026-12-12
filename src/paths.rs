@@ -267,4 +267,22 @@ mod tests {
             Err(BuildError::Symlink(_))
         ));
     }
+
+    #[test]
+    fn encoded_segments_round_trip_and_canonical_paths_are_idempotent() {
+        let parts = [
+            "a", "b c", "é", "☕", "+", ",", "@", "#", "%", "-", "_", ".",
+        ];
+        for left in parts {
+            for right in parts {
+                let file = format!("file{left}{right}");
+                let encoded = encode_segment(&file);
+                assert_eq!(decode_segment(&encoded).unwrap(), file);
+                for suffix in ["", "/"] {
+                    let (url, path) = output_path(&format!("/docs/{encoded}{suffix}")).unwrap();
+                    assert_eq!(output_path(&url).unwrap(), (url, path));
+                }
+            }
+        }
+    }
 }

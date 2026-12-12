@@ -16,8 +16,13 @@ fn framework_error(error: BuildError) -> laravel::Error {
 
 fn report_broken_links(console: &mut Console, links: &[BrokenLink]) {
     for link in links {
+        let missing = if link.path.contains('#') {
+            "heading"
+        } else {
+            "page or file"
+        };
         console.warn(format!(
-            "Broken link: {} links to {}, which is not in the output",
+            "Broken link: {} links to missing {missing} {}",
             link.linked_from, link.path
         ));
     }
@@ -37,8 +42,8 @@ pub async fn build(
         Err(BuildError::BrokenLinks(links)) => {
             report_broken_links(console, &links);
             return Err(laravel::Error::msg(format!(
-                "{} broken links. The previous output has not been changed",
-                links.len()
+                "{}. The previous output has not been changed",
+                count(links.len(), "broken link")
             )));
         }
         Err(error) => return Err(framework_error(error)),
@@ -82,6 +87,7 @@ pub async fn list(
         .check(app, &options)
         .await
         .map_err(framework_error)?;
+    report_broken_links(console, &report.broken_links);
     for target in &report.targets {
         let redirect = target
             .redirect
@@ -114,15 +120,15 @@ pub async fn check(
         .map_err(framework_error)?;
     report_broken_links(console, &report.broken_links);
     if !report.broken_links.is_empty() {
-        return Err(laravel::Error::msg(format!(
-            "{} broken links",
-            report.broken_links.len()
+        return Err(laravel::Error::msg(count(
+            report.broken_links.len(),
+            "broken link",
         )));
     }
     console.success(format!(
-        "Validated {} pages and {} assets",
-        report.targets.len(),
-        report.assets
+        "Validated {} and {}",
+        count(report.targets.len(), "page"),
+        count(report.assets, "asset")
     ));
     Ok(())
 }

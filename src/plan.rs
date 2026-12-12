@@ -137,6 +137,7 @@ pub(crate) struct Plan {
     pub output: PathBuf,
     /// The output files that are in use. A crawl adds the pages that it finds.
     pub outputs: OutputPaths,
+    pub discovery: std::time::Duration,
 }
 
 impl Plan {
@@ -160,8 +161,10 @@ impl Plan {
         for path in sources.chain([&output]) {
             ensure_no_symlink(base, path)?;
         }
+        let started = std::time::Instant::now();
         let content = ContentRepository::discover(base, config, options.drafts)?;
 
+        let discovery = started.elapsed();
         let mut candidates: Vec<(String, ExportSource)> = config
             .routes
             .iter()
@@ -181,7 +184,7 @@ impl Plan {
         .await?;
         for collection in &config.collections {
             let name = &collection.name;
-            let entries = content.entries(name);
+            let entries = content.iter_collection(name);
             for page in 1..=collection.page_count(entries.len()) {
                 if let Some(path) = collection.page_path(page) {
                     let source = ExportSource::CollectionIndex {
@@ -286,6 +289,7 @@ impl Plan {
             site,
             output: base.join(output),
             outputs,
+            discovery,
         })
     }
 }
@@ -370,6 +374,11 @@ impl OutputPaths {
     pub(crate) fn contains(&self, path: &Path) -> bool {
         let key = PathBuf::from(path.to_string_lossy().to_ascii_lowercase());
         self.files.contains_key(&key)
+    }
+
+    /// Consume an immutable plan without cloning every file name.
+    pub(crate) fn into_files(self) -> HashSet<PathBuf> {
+        self.files.into_keys().collect()
     }
 
     /// The output files, in lowercase.

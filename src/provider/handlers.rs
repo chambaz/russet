@@ -1,0 +1,247 @@
+use super::{in_build, templates::site_data};
+use crate::{
+    ContentEntry, ContentRepository, ExportSource, Feed, MarkdownCollection, RussetConfig,
+    Taxonomy, paths::ensure_relative, site::SiteUrl,
+};
+use axum::http::header;
+use laravel::{prelude::*, view::Html};
+use serde::Serialize;
+use std::path::Path;
+
+/// Only the build consumes this marker. Middleware can modify the response body
+/// without losing the identity of the handler that produced it.
+fn marked(response: impl laravel::http::IntoResponse, source: ExportSource) -> Response {
+    let mut response = response.into_response();
+    if in_build() {
+        response.extensions_mut().insert(source);
+    }
+    response
+}
+
+pub(super) fn listing_response(
+    collection: &MarkdownCollection,
+    response: impl laravel::http::IntoResponse,
+) -> Response {
+    marked(
+        response,
+        ExportSource::CollectionIndex {
+            collection: collection.name.clone(),
+        },
+    )
+}
+
+pub(super) fn taxonomy_response(
+    collection: &MarkdownCollection,
+    taxonomy: &Taxonomy,
+    response: impl laravel::http::IntoResponse,
+) -> Response {
+    marked(
+        response,
+        ExportSource::Taxonomy {
+            collection: collection.name.clone(),
+            taxonomy: taxonomy.name.clone(),
+        },
+    )
+}
+
+fn find<'a>(
+    collection: &MarkdownCollection,
+    repository: &'a ContentRepository,
+    slug: &str,
+) -> laravel::Result<&'a ContentEntry> {
+    repository
+        .find(&collection.name, slug)
+        .ok_or_else(|| laravel::abort(404))
+}
+
+pub(super) fn entry(
+    collection: &MarkdownCollection,
+    repository: &ContentRepository,
+    slug: &str,
+) -> laravel::Result<Response> {
+    let page = find(collection, repository, slug)?;
+    let data = data! { page => page, collection => &collection.name, site => site_data() };
+    Ok(marked(
+        view(&page.template, data).with_html("content", Html::raw(page.body_html.clone())),
+        ExportSource::CollectionEntry {
+            collection: collection.name.clone(),
+            slug: page.slug.clone(),
+        },
+    ))
+}
+
+/// Serves the entry at `path`, or the bundle file at `path`, such as `guides/install/map.png`.
+pub(super) async fn path_entry(
+    collection: &MarkdownCollection,
+    repository: &ContentRepository,
+    path: &str,
+) -> laravel::Result<Response> {
+    let path = path.trim_end_matches('/');
+    if repository.find(&collection.name, path).is_some() {
+        return entry(collection, repository, path);
+    }
+    // A path without a slash is a file of the root entry, such as `diagram.png` next to the
+    // root `index.md`.
+    let (slug, file) = path.rsplit_once('/').unwrap_or(("", path));
+    bundle_file(collection, repository, slug, file).await
+}
+
+pub(super) async fn bundle_file(
+    collection: &MarkdownCollection,
+    repository: &ContentRepository,
+    slug: &str,
+    file: &str,
+) -> laravel::Result<Response> {
+    let path = find(collection, repository, slug)?
+        .asset(file)
+        .ok_or_else(|| laravel::abort(404))?;
+    let bytes = tokio::fs::read(path)
+        .await
+        .map_err(|e| laravel::Error::msg(format!("{}: {e}", path.display())))?;
+    let content_type = mime_guess::from_path(path).first_or_octet_stream();
+    Ok(marked(
+        ([(header::CONTENT_TYPE, content_type.to_string())], bytes),
+        ExportSource::BundleFile {
+            collection: collection.name.clone(),
+            slug: slug.to_owned(),
+        },
+    ))
+}
+
+/// The position of a listing page, for links to the other pages.
+#[derive(Serialize)]
+struct Pagination {
+    /// The number of this page, from 1.
+    page: usize,
+    pages: usize,
+    per_page: Option<usize>,
+    /// The number of entries on all pages.
+    total: usize,
+    previous: Option<String>,
+    next: Option<String>,
+}
+
+/// Page `page` of `entries`, in pages of `per_page`, and its position. `page_path` returns the
+/// URL path of a page. A page after the last is not found.
+fn listing<'a>(
+    entries: impl ExactSizeIterator<Item = &'a ContentEntry>,
+    per_page: Option<usize>,
+    page: usize,
+    page_path: impl Fn(usize) -> String,
+) -> laravel::Result<(Vec<&'a ContentEntry>, Pagination)> {
+    let pages = per_page.map_or(1, |per_page| entries.len().div_ceil(per_page).max(1));
+    if page == 0 || page > pages {
+        return Err(laravel::abort(404));
+    }
+    let pagination = Pagination {
+        page,
+        pages,
+        per_page,
+        total: entries.len(),
+        previous: (page > 1).then(|| page_path(page - 1)),
+        next: (page < pages).then(|| page_path(page + 1)),
+    };
+    let posts = match per_page {
+        Some(per_page) => entries.skip((page - 1) * per_page).take(per_page).collect(),
+        None => entries.collect(),
+    };
+    Ok((posts, pagination))
+}
+
+pub(super) fn index(
+    collection: &MarkdownCollection,
+    repository: &ContentRepository,
+    template: &str,
+    page: usize,
+) -> laravel::Result<Response> {
+    let page_path = |page| collection.page_path(page).unwrap_or_default();
+    let entries = repository.iter_collection(&collection.name);
+    let (posts, pagination) = listing(entries, collection.per_page, page, page_path)?;
+    Ok(listing_response(
+        collection,
+        view(
+            template,
+            data! { posts, pagination, collection => &collection.name, site => site_data() },
+        ),
+    ))
+}
+
+/// The list of the terms of a taxonomy.
+pub(super) fn taxonomy_list(
+    collection: &MarkdownCollection,
+    taxonomy: &Taxonomy,
+    repository: &ContentRepository,
+) -> Response {
+    let terms = repository.terms(&collection.name, &taxonomy.name);
+    taxonomy_response(
+        collection,
+        taxonomy,
+        view(
+            &taxonomy.list_view,
+            data! {
+                terms,
+                taxonomy => &taxonomy.name,
+                collection => &collection.name,
+                site => site_data(),
+            },
+        ),
+    )
+}
+
+/// Page `page` of the entries with the term whose URL segment is `slug`.
+pub(super) fn term_page(
+    collection: &MarkdownCollection,
+    taxonomy: &Taxonomy,
+    repository: &ContentRepository,
+    slug: &str,
+    page: usize,
+) -> laravel::Result<Response> {
+    let term = repository
+        .term(&collection.name, &taxonomy.name, slug)
+        .ok_or_else(|| laravel::abort(404))?;
+    let entries = repository.iter_term(&collection.name, &taxonomy.name, slug);
+    let page_path = |page| taxonomy.term_path(slug, page);
+    let (posts, pagination) = listing(entries, collection.per_page, page, page_path)?;
+    Ok(taxonomy_response(
+        collection,
+        taxonomy,
+        view(
+            &taxonomy.term_view,
+            data! {
+                term,
+                posts,
+                pagination,
+                taxonomy => &taxonomy.name,
+                collection => &collection.name,
+                site => site_data(),
+            },
+        ),
+    ))
+}
+
+pub(super) fn feed_response(
+    feed: &Feed,
+    collection: &MarkdownCollection,
+    repository: &ContentRepository,
+) -> laravel::Result<Response> {
+    let config = laravel::config();
+    let site = SiteUrl::parse(&config.app.url).map_err(|e| laravel::Error::msg(e.to_string()))?;
+    // A feed renders as a route, without the files of the build, so it looks for the file in
+    // the asset directories and the page bundles.
+    let base = &config.app.base_path;
+    let assets = &config.section::<RussetConfig>().assets;
+    let is_file = |path: &str| {
+        ensure_relative(Path::new(path)).is_ok()
+            && (assets.iter().any(|dir| base.join(dir).join(path).is_file())
+                || repository.has_bundle_file(path))
+    };
+    let xml = feed
+        .render(&site, &config.app.name, collection, repository, &is_file)
+        .map_err(|e| laravel::Error::msg(e.to_string()))?;
+    Ok(marked(
+        ([(header::CONTENT_TYPE, feed.content_type())], xml),
+        ExportSource::Feed {
+            collection: collection.name.clone(),
+        },
+    ))
+}

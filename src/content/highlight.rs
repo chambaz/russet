@@ -1,6 +1,8 @@
 //! Syntax highlighting of code blocks with the grammars and themes of VS Code.
 use crate::{BuildError, Result};
+#[cfg(feature = "highlighting")]
 use giallo::{HighlightOptions, HtmlRenderer, Registry, RenderOptions, ThemeVariant};
+#[cfg(feature = "highlighting")]
 use std::sync::OnceLock;
 
 /// The syntax highlighting of fenced code blocks in Markdown.
@@ -35,7 +37,23 @@ impl Highlighting {
             dark: Some(dark.into()),
         }
     }
+}
 
+#[cfg(not(feature = "highlighting"))]
+impl Highlighting {
+    fn unavailable() -> BuildError {
+        BuildError::config("syntax_highlighting requires the highlighting Cargo feature")
+    }
+    pub(crate) fn validate(&self) -> Result<()> {
+        Err(Self::unavailable())
+    }
+    pub(crate) fn render(&self, _code: &str, _language: &str) -> Result<String> {
+        Err(Self::unavailable())
+    }
+}
+
+#[cfg(feature = "highlighting")]
+impl Highlighting {
     pub(crate) fn validate(&self) -> Result<()> {
         let registry = registry().map_err(BuildError::config)?;
         for theme in [Some(&self.light), self.dark.as_ref()]
@@ -80,6 +98,7 @@ impl Highlighting {
 }
 
 /// The built-in grammars and themes. They are loaded on first use.
+#[cfg(feature = "highlighting")]
 fn registry() -> std::result::Result<&'static Registry, String> {
     static REGISTRY: OnceLock<std::result::Result<Registry, String>> = OnceLock::new();
     REGISTRY
@@ -94,7 +113,7 @@ fn registry() -> std::result::Result<&'static Registry, String> {
         .map_err(|e| format!("the syntax highlighting data could not be loaded: {e}"))
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "highlighting"))]
 mod tests {
     use super::*;
 

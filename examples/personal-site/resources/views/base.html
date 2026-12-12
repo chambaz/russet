@@ -1,3 +1,25 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{% block title %}Russet{% endblock %}</title><link rel="stylesheet" href="/css/site.css"></head>
-<body><header><a class="brand" href="/">Russet<span>.</span></a><nav><a href="/about/">About</a><a href="/projects/rust/">Projects</a><a href="/blog/">Blog</a></nav></header><main>{% block content %}{% endblock %}</main><footer>Built with Laravel Rust · Published as static HTML</footer></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Russet{% endblock %}</title>
+  <link rel="stylesheet" href="/css/site.css">
+  <link rel="alternate" type="application/rss+xml" title="Blog" href="/rss.xml">
+  <link rel="alternate" type="application/atom+xml" title="Blog" href="/atom.xml">
+</head>
+<body>
+  <header>
+    <a class="brand" href="/">Russet<span>.</span></a>
+    <nav aria-label="Main">
+      <a href="/about/">About</a>
+      <a href="/projects/rust/">Projects</a>
+      <a href="/blog/">Blog</a>
+      <a href="/tags/">Tags</a>
+      <a href="/rss.xml">RSS</a>
+    </nav>
+  </header>
+  <main>{% block content %}{% endblock %}</main>
+  <footer>Built with Laravel Rust · Published as static HTML</footer>
+</body>
+</html>

@@ -12,8 +12,8 @@ use laravel::http::{Next, Request, Response, middleware};
 use std::{
     hash::{DefaultHasher, Hash, Hasher},
     path::{Path, PathBuf},
-    sync::LazyLock,
-    time::SystemTime,
+    sync::{LazyLock, Mutex, PoisonError},
+    time::{Duration, Instant, SystemTime},
 };
 use walkdir::WalkDir;
 
@@ -78,14 +78,38 @@ pub(crate) fn version(base: &Path, config: &RussetConfig) -> String {
     format!("{}-{:x}", *BOOT, fingerprint([base], skip))
 }
 
-/// The handler of [`VERSION_PATH`].
-pub(crate) async fn current_version() -> String {
+/// Shared by tabs of one application. Polling is cached independently from
+/// the content repository. A page render always refreshes the version.
+#[derive(Default)]
+pub(crate) struct Versions(Mutex<Option<(Instant, String)>>);
+
+impl Versions {
+    fn get(&self, refresh: bool, scan: impl FnOnce() -> String) -> String {
+        let mut cached = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if !refresh
+            && let Some((stamp, value)) = cached.as_ref()
+            && stamp.elapsed() < Duration::from_millis(250)
+        {
+            return value.clone();
+        }
+        let value = scan();
+        *cached = Some((Instant::now(), value.clone()));
+        value
+    }
+}
+
+async fn current_version(refresh: bool) -> laravel::Result<String> {
+    let versions = laravel::resolve::<Versions>().await?;
     let config = laravel::config();
     let base = config.app.base_path.clone();
     let site = config.section::<RussetConfig>().clone();
-    tokio::task::spawn_blocking(move || version(&base, &site))
+    tokio::task::spawn_blocking(move || versions.get(refresh, || version(&base, &site)))
         .await
-        .unwrap_or_default()
+        .map_err(|e| laravel::Error::msg(e.to_string()))
+}
+
+pub(crate) async fn poll() -> laravel::Result<String> {
+    current_version(false).await
 }
 
 /// Adds the live reload script to each HTML page that is not part of a build.
@@ -110,7 +134,7 @@ pub(crate) async fn live_reload(request: Request, next: Next) -> laravel::Result
             Body::from(bytes),
         )));
     };
-    let html = insert_script(&html, &script(&current_version().await));
+    let html = insert_script(&html, &script(&current_version(true).await?));
     parts.headers.remove(header::CONTENT_LENGTH);
     parts
         .headers
@@ -151,6 +175,23 @@ fn insert_script(html: &str, script: &str) -> String {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn version_polls_share_one_scan_and_page_requests_refresh_it() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let versions = Versions::default();
+        let scans = AtomicUsize::new(0);
+        let scan = || scans.fetch_add(1, Ordering::SeqCst).to_string();
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| assert_eq!(versions.get(false, scan), "0"));
+            }
+        });
+        assert_eq!(versions.get(true, scan), "1");
+        assert_eq!(versions.get(false, scan), "1");
+        versions.0.lock().unwrap().as_mut().unwrap().0 -= Duration::from_secs(1);
+        assert_eq!(versions.get(false, scan), "2");
+    }
 
     #[test]
     fn the_script_goes_before_the_end_of_the_body() {

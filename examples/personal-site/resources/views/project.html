@@ -1,1 +1,12 @@
-{% extends "base" %}{% block content %}<p class="kicker">PARAMETERIZED ROUTE</p><h1>{{ slug }}</h1><p>A project rendered by a Laravel handler with a route parameter.</p>{% endblock %}
+{% extends "base" %}
+{% block title %}Project · {{ slug }}{% endblock %}
+{% block content %}
+  <p class="kicker">PARAMETERIZED ROUTE</p>
+  <h1>{{ slug }}</h1>
+  <p>A project rendered by a Laravel handler with a route parameter.</p>
+  <nav aria-label="Projects">
+    <a href="/projects/rust/">Rust</a>
+    <a href="/projects/laravel/">Laravel</a>
+    <a href="/projects/russet/">Russet</a>
+  </nav>
+{% endblock %}

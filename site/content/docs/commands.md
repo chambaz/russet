@@ -15,7 +15,7 @@ laravel russet:build [--drafts]
 
 - `--drafts` includes drafts and future-dated entries, and writes to `_site-drafts/`.
 
-It prints a warning for each broken link. It fails, and changes nothing, if a page fails to render, or if it finds a broken link and `fail_on_broken_links` is on.
+A failed render or broken internal link leaves the previous output in place. Use `fail_on_broken_links(false)` to publish with warnings. This setting only affects broken links.
 
 ## russet:check
 
@@ -42,7 +42,7 @@ laravel russet:list [--drafts]
 /old/        registered      old/index.html  -> /new/
 ```
 
-It renders every page, so it also shows redirects and pages that a crawl finds.
+It warns about broken links and renders every page, so it also shows redirects and pages that a crawl finds.
 
 ## russet:serve
 

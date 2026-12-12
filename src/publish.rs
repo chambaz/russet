@@ -138,6 +138,14 @@ pub(crate) fn publish(stage: TempDir, output: &Path) -> Result<()> {
             return Err(BuildError::Symlink(entry.into_path()));
         }
     }
+    replace(stage, output, |from, to| fs::rename(from, to))
+}
+
+fn replace(
+    stage: TempDir,
+    output: &Path,
+    install: impl FnOnce(&Path, &Path) -> io::Result<()>,
+) -> Result<()> {
     let parent = output
         .parent()
         .ok_or_else(|| BuildError::InvalidPath(output.display().to_string()))?;
@@ -150,7 +158,7 @@ pub(crate) fn publish(stage: TempDir, output: &Path) -> Result<()> {
     if had_output {
         fs::rename(output, &previous).map_err(|e| BuildError::file(output, e))?;
     }
-    if let Err(error) = fs::rename(stage.path(), output) {
+    if let Err(error) = install(stage.path(), output) {
         if had_output && let Err(restore) = fs::rename(&previous, output) {
             let saved = backup.keep();
             return Err(BuildError::Publish(format!(
@@ -259,5 +267,25 @@ mod tests {
         lock(&temp.path().join("_site-drafts")).unwrap();
         drop(first);
         lock(&output).unwrap();
+    }
+
+    #[test]
+    fn a_failed_second_rename_restores_previous_files() {
+        let temp = tempfile::tempdir().unwrap();
+        let output = temp.path().join("out");
+        managed(&output);
+        fs::write(output.join("last"), "previous").unwrap();
+        let pending = stage(&output).unwrap();
+        // The replacement cannot be installed when the second rename fails.
+        let result = replace(pending, &output, |_, _| {
+            Err(io::Error::other("simulated rename failure"))
+        });
+        assert!(
+            result
+                .unwrap_err()
+                .to_string()
+                .contains("simulated rename failure")
+        );
+        assert_eq!(fs::read_to_string(output.join("last")).unwrap(), "previous");
     }
 }

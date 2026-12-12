@@ -53,7 +53,7 @@ pub enum BuildError {
     #[error("refusing to replace unmanaged output directory {}", .0.display())]
     UnmanagedOutput(PathBuf),
     /// Pages link to paths that are not in the output, and the configuration does not allow it.
-    #[error("{} broken links, such as {} on {}", .0.len(), .0[0].path, .0[0].linked_from)]
+    #[error("{}", describe_links(.0))]
     BrokenLinks(Vec<crate::BrokenLink>),
     /// A registered build task failed.
     #[error("build task {name} failed: {error}")]
@@ -62,6 +62,16 @@ pub enum BuildError {
         #[source]
         error: Box<BuildError>,
     },
+    /// The next discovered page exceeds a configured crawl limit.
+    #[error("crawl limit {limit} exceeded at {path} (linked from {from})")]
+    CrawlLimit {
+        limit: String,
+        path: String,
+        from: String,
+    },
+    /// A task removed a file required by the export plan.
+    #[error("build task removed the output of {0}")]
+    MissingOutput(String),
     /// The new output could not replace the previous output.
     #[error("publication failed: {0}")]
     Publish(String),
@@ -111,6 +121,11 @@ impl BuildError {
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum RenderFailure {
+    #[error("invalid URL: {0}")]
+    InvalidUrl(String),
+    /// The router served a different handler at a managed URL.
+    #[error("expected {expected}, but another handler rendered this URL ({actual})")]
+    UnexpectedSource { expected: String, actual: String },
     #[error("HTTP {0}, expected 200 OK")]
     Status(StatusCode),
     #[error("expected text/html, received {}", if .0.is_empty() { "no content type" } else { .0 })]
@@ -121,4 +136,17 @@ pub enum RenderFailure {
     Body(String),
     #[error("response is not valid UTF-8")]
     InvalidUtf8,
+}
+
+fn describe_links(links: &[crate::BrokenLink]) -> String {
+    match links.first() {
+        Some(first) => format!(
+            "{} broken link{} ({} on {})",
+            links.len(),
+            if links.len() == 1 { "" } else { "s" },
+            first.path,
+            first.linked_from
+        ),
+        None => "0 broken links".to_owned(),
+    }
 }

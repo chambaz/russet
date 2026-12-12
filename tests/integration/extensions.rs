@@ -1,0 +1,153 @@
+use super::*;
+
+#[laravel::http::middleware]
+async fn verify_export_request(
+    request: Request,
+    next: laravel::http::Next,
+) -> laravel::Result<Response> {
+    if request.header("accept") != Some("text/html") || request.header("cookie").is_some() {
+        return Err(laravel::abort(403));
+    }
+    Ok(next.run(request).await)
+}
+
+struct Projects;
+#[async_trait::async_trait]
+impl russet::RouteProvider for Projects {
+    async fn paths(&self, _: &Application) -> russet::Result<Vec<String>> {
+        Ok(vec!["/projects/rust".into()])
+    }
+}
+struct AdditionalFile;
+impl russet::BuildTask for AdditionalFile {
+    fn name(&self) -> &str {
+        "additional-file"
+    }
+    fn stage(&self) -> russet::BuildStage {
+        russet::BuildStage::BeforePublish
+    }
+    fn run(&self, context: &russet::BuildContext<'_>) -> russet::Result<()> {
+        assert!(context.base.join("Cargo.toml").exists() || context.base.is_dir());
+        let name = if context.publishing {
+            "extra.txt"
+        } else {
+            "checked.txt"
+        };
+        fs::write(context.staging.join(name), "extra")?;
+        Ok(())
+    }
+}
+#[tokio::test]
+async fn native_middleware_injection_and_extensions() {
+    struct Greeting(&'static str);
+    let t = tempfile::tempdir().unwrap();
+    let app = Application::configure()
+        .for_testing(t.path())
+        .with_env("APP_URL", "https://example.com/docs/")
+        .with_providers(|p| {
+            p.add(RussetServiceProvider);
+        })
+        .with_config(|c, _| {
+            c.section_mut::<RussetConfig>()
+                .route_provider(Projects)
+                .build_task(AdditionalFile);
+        })
+        .with_services(|s| {
+            s.instance(Greeting("Injected"));
+        })
+        .with_middleware(|m, _| {
+            m.append(verify_export_request);
+        })
+        .with_routing(|r, _| {
+            r.routes(|r| {
+                r.get(
+                    "/projects/{slug}",
+                    |Params(slug): Params<String>, greeting: Inject<Greeting>| async move {
+                        Html::raw(format!("<p>{} {slug}</p>", greeting.0))
+                    },
+                );
+            });
+        })
+        .create();
+    let report = BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(report.targets.len(), 1);
+    assert!(
+        fs::read_to_string(t.path().join("_site/projects/rust/index.html"))
+            .unwrap()
+            .contains("Injected rust")
+    );
+    assert!(t.path().join("_site/extra.txt").exists());
+    assert!(
+        fs::read_to_string(t.path().join("_site/sitemap.xml"))
+            .unwrap()
+            .contains("https://example.com/docs/projects/rust/")
+    );
+}
+
+struct ChangeHtml(russet::BuildStage);
+impl russet::BuildTask for ChangeHtml {
+    fn name(&self) -> &str {
+        "edit-html"
+    }
+    fn stage(&self) -> russet::BuildStage {
+        self.0
+    }
+    fn run(&self, context: &russet::BuildContext<'_>) -> russet::Result<()> {
+        fs::write(
+            context.staging.join("index.html"),
+            r#"<a href="/guide/extra.html#new">Updated</a>"#,
+        )?;
+        fs::write(
+            context.staging.join("extra.html"),
+            r#"<h2 id="new">New</h2><a href="/guide/#gone">Removed</a><img src="/guide/missing.png">"#,
+        )?;
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn validation_uses_final_html_after_tasks() {
+    for stage in [
+        russet::BuildStage::AfterRender,
+        russet::BuildStage::BeforePublish,
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let app = Application::configure()
+            .for_testing(temp.path())
+            .with_env("APP_URL", "https://example.com/guide")
+            .with_providers(|p| {
+                p.add(RussetServiceProvider);
+            })
+            .with_config(move |c, _| {
+                c.section_mut::<RussetConfig>()
+                    .route("/")
+                    .build_task(ChangeHtml(stage));
+            })
+            .with_routing(|r, _| {
+                r.routes(|r| {
+                    r.get("/", || async {
+                        Html::raw(r#"<h1 id="gone">Old</h1><a href="/old">old link</a>"#)
+                    });
+                });
+            })
+            .create();
+        let options = BuildOptions::default();
+        let report = BuildService.check(&app, &options).await.unwrap();
+        assert_eq!(
+            report
+                .broken_links
+                .iter()
+                .map(|l| (&*l.linked_from, &*l.path))
+                .collect::<Vec<_>>(),
+            [("/extra.html", "/missing.png"), ("/extra.html", "/#gone")]
+        );
+        assert!(matches!(
+            BuildService.build(&app, &options).await,
+            Err(BuildError::BrokenLinks(_))
+        ));
+        assert!(!temp.path().join("_site").exists());
+    }
+}

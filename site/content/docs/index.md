@@ -14,7 +14,7 @@ You build the site as an ordinary Laravel Rust application: routes, handlers, mi
 
 - **Exports routes.** Each page is a route of your application. Russet sends each route an anonymous `GET` request in the same process, and saves the response. See [Export routes](/docs/routes/).
 - **Publishes Markdown.** A collection is a folder of Markdown files with front matter. Russet gives each file a route, a page and a place in feeds and the sitemap. See [Markdown collections](/docs/collections/).
-- **Fixes links.** Links in each page get the URL that the published site uses. The build reports every link to a page, a file or a heading that does not exist. See [Links and URLs](/docs/links/).
+- **Fixes links.** Links in each page get the URL that the published site uses. The build reports missing internal pages, files and heading anchors in supported HTML attributes. See [Links and URLs](/docs/links/).
 - **Builds safely.** A build writes to a staging folder. It replaces the output only if every page succeeds. See [Deployment](/docs/deployment/).
 
 ## When to use it
@@ -26,5 +26,5 @@ It does not suit pages that change for each reader, such as an account page, or 
 ## Next steps
 
 1. [Install Russet](/docs/installation/) in a Laravel Rust application.
-2. Read [how a build works](/docs/how-it-works/).
+2. Build a [portfolio](/docs/tutorial/) and read [how a build works](/docs/how-it-works/).
 3. [Export routes](/docs/routes/) and add [Markdown collections](/docs/collections/).

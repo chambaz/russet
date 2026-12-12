@@ -1,0 +1,13 @@
+{% for post in posts %}
+  <article class="entry">
+    {% if post.date %}<time>{{ post.date }}</time>{% endif %}
+    <h2><a href="{{ post.permalink }}">{{ post.title }}</a></h2>
+    {% if post.description %}<p>{{ post.description }}</p>{% endif %}
+  </article>
+{% endfor %}
+{% if pagination.previous or pagination.next %}
+  <nav aria-label="Pagination">
+    {% if pagination.previous %}<a rel="prev" href="{{ pagination.previous }}">Newer</a>{% endif %}
+    {% if pagination.next %}<a rel="next" href="{{ pagination.next }}">Older</a>{% endif %}
+  </nav>
+{% endif %}

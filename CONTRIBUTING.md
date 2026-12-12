@@ -1,3 +1,34 @@
 # Contributing
 
 Use Rust 1.99 or newer. Run formatting, Clippy and the workspace test suite before submitting a change. Include a test for new route, content or publishing behavior. Prefer public Laravel Rust APIs over private framework internals. Keep the package route-first and avoid introducing required external services. Never publish release artifacts without maintainer approval.
+
+## Checking a change
+
+From the repository root, run the following checks with the lockfile in place.
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+cargo test -p russet --locked --no-default-features
+cargo doc --locked --no-deps
+cargo +1.99.0 check --locked --workspace --all-targets
+```
+
+## Verifying the published files
+
+Use Python 3.11 or later, Node 24 and a clean checkout. In each application,
+copy `.env.example` to `.env` if the latter does not exist. Build the stylesheet
+with `npm ci` and `npm run css` in `site/`. These checks replace both
+applications' generated output and use a temporary consumer application.
+
+```sh
+python3 scripts/verify_sites.py
+cargo package --locked
+python3 scripts/verify_package.py
+```
+
+The website check compares complete inventories, verifies repeat builds,
+parses XML and exercises prefix and draft deployments. The package check
+compiles the tutorial and the route provider from the documentation.
+For timing and memory comparisons, see [publishing benchmarks](benches/README.md).

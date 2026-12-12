@@ -100,8 +100,7 @@ impl Feed {
             .and_then(|(path, _)| output_path(path).ok())
             .map_or_else(|| "/".to_owned(), |(canonical, _)| canonical);
         let entries: Vec<_> = content
-            .entries(&collection.name)
-            .into_iter()
+            .iter_collection(&collection.name)
             .filter(|entry| !entry.draft)
             .filter_map(|entry| Some((entry, entry.date?)))
             .take(FEED_ENTRIES)

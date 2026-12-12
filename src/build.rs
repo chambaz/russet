@@ -4,7 +4,6 @@ use crate::{
     export::{self, Rendered},
     feed,
     links::{self, Linker},
-    paths::ensure_relative,
     plan::{OutputPaths, Plan},
     publish::{self, GENERATOR, MANIFEST, SCHEMA_VERSION},
     site::SiteUrl,
@@ -12,10 +11,12 @@ use crate::{
 use laravel::Application;
 use serde::Serialize;
 use std::{
-    collections::{BTreeMap, HashMap, HashSet, VecDeque},
+    collections::VecDeque,
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
+mod validation;
+use validation::SiteLinks;
 
 /// Options for one build.
 #[derive(Debug, Clone, Default)]
@@ -32,6 +33,23 @@ impl BuildOptions {
     }
 }
 
+/// Wall-clock time spent in the stages of a single check or build.
+/// Custom tasks and staging setup are included only in the overall elapsed time.
+#[derive(Debug, Clone, Default, Serialize)]
+#[non_exhaustive]
+pub struct BuildTimings {
+    /// Content loading and indexing, excluding Markdown rendering.
+    pub discovery: Duration,
+    pub markdown: Duration,
+    /// Application boot, route providers and output planning.
+    pub planning: Duration,
+    /// Router requests, link rewriting and crawl discovery.
+    pub rendering: Duration,
+    /// File writes, asset copies, generated metadata and replacement.
+    pub writing: Duration,
+    pub validation: Duration,
+}
+
 /// The result of a successful build or check.
 #[derive(Debug, Clone, Serialize)]
 #[non_exhaustive]
@@ -44,6 +62,7 @@ pub struct BuildReport {
     /// Links in exported pages to site paths that the output does not have.
     pub broken_links: Vec<BrokenLink>,
     pub elapsed: Duration,
+    pub timings: BuildTimings,
     /// The absolute output directory.
     pub output: PathBuf,
 }
@@ -133,8 +152,15 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
         assets,
         site,
         output,
-        mut outputs,
+        outputs,
+        discovery,
     } = Plan::create(app, options).await?;
+    let mut timings = BuildTimings {
+        planning: started.elapsed().saturating_sub(discovery),
+        discovery: discovery.saturating_sub(content.markdown_time()),
+        markdown: content.markdown_time(),
+        ..Default::default()
+    };
     let config = app.config().section::<RussetConfig>();
     let base = app.config().app.base_path.as_path();
     let (_lock, stage) = if publish {
@@ -159,11 +185,16 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
 
     run_tasks(BuildStage::BeforeRender, &targets)?;
     // Collection handlers and injected repositories read this snapshot during the requests.
-    let rendering = render_pages(app, config, &site, targets, &mut outputs, staging);
-    let (targets, links) = crate::provider::with_snapshot(content.clone(), rendering).await?;
-    let broken_fragments = links.broken_fragments();
+    let start = Instant::now();
+    let rendering = render_pages(app, config, &site, &content, targets, outputs, staging);
+    let (targets, links, writing) =
+        crate::provider::with_snapshot(content.clone(), rendering).await?;
+    timings.rendering = start.elapsed().saturating_sub(writing);
+    timings.writing = writing;
+
     run_tasks(BuildStage::AfterRender, &targets)?;
 
+    let start = Instant::now();
     for asset in &assets {
         publish::copy_new(staging, &asset.output_path, &asset.source)?;
     }
@@ -171,33 +202,29 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
         let sitemap = feed::sitemap(&site, &targets, &content);
         publish::write_new(staging, Path::new("sitemap.xml"), sitemap.as_bytes())?;
     }
+    timings.writing += start.elapsed();
     run_tasks(BuildStage::BeforePublish, &targets)?;
 
-    let mut broken_links: Vec<BrokenLink> = links
-        .paths
-        .into_iter()
-        .filter(|(path, _)| !published_file_exists(staging, path))
-        .map(|(path, linked_from)| BrokenLink { path, linked_from })
-        .collect();
-    broken_links.extend(broken_fragments);
-    let manifest = serde_json::json!({
-        "schema_version": SCHEMA_VERSION,
-        "generator": GENERATOR,
-        "version": env!("CARGO_PKG_VERSION"),
-        "site_url": site.as_str(),
-        "pages": targets,
-    });
-    let manifest =
-        serde_json::to_vec_pretty(&manifest).map_err(|e| BuildError::Publish(e.to_string()))?;
-    publish::write_new(staging, Path::new(MANIFEST), &manifest)?;
+    let start = Instant::now();
+    let links = if config.tasks.is_empty() {
+        links
+    } else {
+        SiteLinks::from_staging(staging, &site, &targets)?
+    };
+    let broken_links = links.validate(staging);
+    timings.validation = start.elapsed();
     if publish && config.fail_on_broken_links && !broken_links.is_empty() {
         return Err(BuildError::BrokenLinks(broken_links));
     }
+    let start = Instant::now();
+    write_manifest(staging, &site, &targets)?;
     if publish {
         publish::publish(stage, &output)?;
     }
 
+    timings.writing += start.elapsed();
     Ok(BuildReport {
+        timings,
         targets,
         assets: assets.len(),
         collections: config.collections.len(),
@@ -207,55 +234,26 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
     })
 }
 
-/// Returns true if the output has the published site path `path`: the file, or for a path that
-/// ends in `/`, its `index.html`. The path can be percent-encoded, such as `/My%20Photo.png`.
-fn published_file_exists(root: &Path, path: &str) -> bool {
-    let decoded = links::decode(path);
-    let relative = Path::new(decoded.trim_start_matches('/'));
-    if relative.as_os_str().is_empty() {
-        return root.join("index.html").is_file();
+fn write_manifest(staging: &Path, site: &SiteUrl, targets: &[ExportTarget]) -> Result<()> {
+    // Borrow targets while serializing. Avoid constructing a second tree of JSON values.
+    #[derive(Serialize)]
+    struct Manifest<'a> {
+        generator: &'a str,
+        pages: &'a [ExportTarget],
+        schema_version: u64,
+        site_url: &'a str,
+        version: &'a str,
     }
-    if ensure_relative(relative).is_err() {
-        return false;
-    }
-    let file = root.join(relative);
-    match decoded.ends_with('/') {
-        true => file.join("index.html").is_file(),
-        false => file.is_file(),
-    }
-}
-
-/// The links of all exported pages.
-#[derive(Default)]
-struct SiteLinks {
-    /// Each site path that a page links to, and the first page that links to it.
-    paths: BTreeMap<String, String>,
-    /// Each site path and fragment that a page links to, and the first page that links to it.
-    fragments: BTreeMap<(String, String), String>,
-    /// The ids of each HTML page, by its published path.
-    ids: HashMap<String, HashSet<String>>,
-}
-
-impl SiteLinks {
-    /// Links to an HTML page of the site whose fragment is not an id of that page.
-    ///
-    /// `#top` needs no id: browsers go to the top of the page.
-    fn broken_fragments(&self) -> Vec<BrokenLink> {
-        self.fragments
-            .iter()
-            .filter(|((path, fragment), _)| {
-                !fragment.eq_ignore_ascii_case("top")
-                    && self
-                        .ids
-                        .get(path)
-                        .is_some_and(|ids| !ids.contains(fragment))
-            })
-            .map(|((path, fragment), linked_from)| BrokenLink {
-                path: format!("{path}#{fragment}"),
-                linked_from: linked_from.clone(),
-            })
-            .collect()
-    }
+    let manifest = Manifest {
+        generator: GENERATOR,
+        pages: targets,
+        schema_version: SCHEMA_VERSION,
+        site_url: site.as_str(),
+        version: env!("CARGO_PKG_VERSION"),
+    };
+    let bytes =
+        serde_json::to_vec_pretty(&manifest).map_err(|e| BuildError::Publish(e.to_string()))?;
+    publish::write_new(staging, Path::new(MANIFEST), &bytes)
 }
 
 /// Renders every target of the plan, and every page that a crawl finds, into `staging`.
@@ -265,18 +263,26 @@ async fn render_pages(
     app: &Application,
     config: &RussetConfig,
     site: &SiteUrl,
+    content: &ContentRepository,
     planned: Vec<ExportTarget>,
-    outputs: &mut OutputPaths,
+    mut outputs: OutputPaths,
     staging: &Path,
-) -> Result<(Vec<ExportTarget>, SiteLinks)> {
-    let files = outputs.files();
+) -> Result<(Vec<ExportTarget>, SiteLinks, Duration)> {
+    let mut writing = Duration::ZERO;
+    // A static plan no longer needs collision bookkeeping during rendering.
+    let files = if config.crawl {
+        outputs.files()
+    } else {
+        std::mem::take(&mut outputs).into_files()
+    };
     let is_file = |path: &str| files.contains(Path::new(&path.to_ascii_lowercase()));
     let linker = Linker::new(site, &is_file);
     let mut targets = Vec::with_capacity(planned.len());
-    let mut queue = VecDeque::from(planned);
+    let mut queue: VecDeque<_> = planned.into_iter().map(|t| (t, 0usize)).collect();
+    let mut discovered = 0;
     let mut site_links = SiteLinks::default();
-    while let Some(mut target) = queue.pop_front() {
-        let rendered = export::render(app, site, &target, config)
+    while let Some((mut target, depth)) = queue.pop_front() {
+        let rendered = export::render(app, site, &target, config, content)
             .await
             .map_err(|reason| BuildError::Render {
                 path: target.request_path.clone(),
@@ -286,37 +292,37 @@ async fn render_pages(
                 },
                 reason,
             })?;
-        let (bytes, anchors, resources) = match rendered {
-            Rendered::File(bytes) => (bytes, vec![], vec![]),
+        let (bytes, links) = match rendered {
+            Rendered::File(bytes) => (bytes, links::PageLinks::default()),
             Rendered::Page(html) => {
                 let (html, links) = linker.rewrite(&target.canonical_path, &html)?;
-                for (path, fragment) in links.fragments {
-                    site_links
-                        .fragments
-                        .entry((path, fragment))
-                        .or_insert_with(|| target.canonical_path.clone());
-                }
-                site_links
-                    .ids
-                    .insert(target.canonical_path.clone(), links.ids);
                 target.noindex = links.noindex;
-                (html.into_bytes(), links.anchors, links.resources)
+                (html.into_bytes(), links)
             }
             Rendered::Redirect(location) => {
                 // A relative location resolves from the URL that was requested.
                 let link = linker.resolve(&target.request_path, &location);
-                let (published, anchors) = match link {
-                    Some(link) => (link.published, vec![link.path]),
-                    None => (location, vec![]),
+                let mut links = links::PageLinks::default();
+                let published = match link {
+                    Some(link) => {
+                        if let Some(fragment) = link.fragment {
+                            links.fragments.push((link.path.clone(), fragment));
+                        }
+                        links.anchors.push(link.path);
+                        link.published
+                    }
+                    None => location,
                 };
                 let page = links::redirect_page(&published);
                 target.redirect = Some(published);
-                (page.into_bytes(), anchors, vec![])
+                (page.into_bytes(), links)
             }
         };
+        let start = Instant::now();
         publish::write_new(staging, &target.output_path, &bytes)?;
+        writing += start.elapsed();
         if config.crawl {
-            for path in &anchors {
+            for path in &links.anchors {
                 let source = ExportSource::Crawled {
                     from: target.canonical_path.clone(),
                 };
@@ -325,19 +331,29 @@ async fn render_pages(
                     && let Ok(found) = ExportTarget::new(path, source)
                     && !outputs.contains(&found.output_path)
                 {
+                    if depth >= config.max_crawl_depth || discovered >= config.max_crawl_pages {
+                        let limit = if depth >= config.max_crawl_depth {
+                            format!("max_crawl_depth={}", config.max_crawl_depth)
+                        } else {
+                            format!("max_crawl_pages={}", config.max_crawl_pages)
+                        };
+                        return Err(BuildError::CrawlLimit {
+                            limit,
+                            path: path.clone(),
+                            from: target.canonical_path.clone(),
+                        });
+                    }
+                    discovered += 1;
                     outputs.insert_target(&found)?;
-                    queue.push_back(found);
+                    queue.push_back((found, depth + 1));
                 }
             }
         }
-        for path in anchors.into_iter().chain(resources) {
-            site_links
-                .paths
-                .entry(path)
-                .or_insert_with(|| target.canonical_path.clone());
+        if config.tasks.is_empty() {
+            site_links.record(&target.canonical_path, links);
         }
         targets.push(target);
     }
     targets.sort_by(|a, b| a.canonical_path.cmp(&b.canonical_path));
-    Ok((targets, site_links))
+    Ok((targets, site_links, writing))
 }

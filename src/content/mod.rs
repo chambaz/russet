@@ -20,10 +20,11 @@ use jiff::{ZonedDateTime, civil::Date};
 use laravel::str::Str;
 use serde::Serialize;
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
     sync::Arc,
+    time::{Duration, Instant},
 };
 use walkdir::WalkDir;
 
@@ -88,11 +89,91 @@ impl ContentEntry {
 ///
 /// Inject it into a handler with `Inject<ContentRepository>`.
 #[derive(Debug, Clone, Default)]
-pub struct ContentRepository {
-    entries: Arc<Vec<ContentEntry>>,
-    names: Arc<BTreeSet<String>>,
-    /// The terms of each taxonomy, by collection and taxonomy name, sorted by name.
-    terms: Arc<BTreeMap<(String, String), Vec<Term>>>,
+pub struct ContentRepository(Arc<RepositoryData>);
+
+#[derive(Debug, Default)]
+struct RepositoryData {
+    entries: Vec<ContentEntry>,
+    collections: HashMap<String, CollectionIndex>,
+    bundles: HashSet<String>,
+    markdown_time: Duration,
+}
+
+/// Positions refer to the final sorted snapshot. Membership lists inherit its order.
+#[derive(Debug, Default)]
+struct CollectionIndex {
+    positions: Vec<usize>,
+    slugs: HashMap<String, usize>,
+    tags: HashMap<String, Vec<usize>>,
+    taxonomies: HashMap<String, TermIndex>,
+}
+
+#[derive(Debug, Default)]
+struct TermIndex {
+    terms: Vec<Term>,
+    positions: HashMap<String, Vec<usize>>,
+    slugs: HashMap<String, usize>,
+}
+
+impl RepositoryData {
+    fn index(&mut self, config: &RussetConfig) -> Result<()> {
+        for c in &config.collections {
+            self.collections.entry(c.name.clone()).or_default();
+        }
+        for ((collection, name), terms) in collect_terms(config, &self.entries)? {
+            let slugs = terms
+                .iter()
+                .enumerate()
+                .map(|(i, term)| (term.slug.clone(), i))
+                .collect();
+            self.collections
+                .get_mut(&collection)
+                .expect("configured collection")
+                .taxonomies
+                .insert(
+                    name,
+                    TermIndex {
+                        terms,
+                        slugs,
+                        ..Default::default()
+                    },
+                );
+        }
+        for (i, entry) in self.entries.iter().enumerate() {
+            let index = self
+                .collections
+                .get_mut(&entry.collection)
+                .expect("configured collection");
+            index.positions.push(i);
+            index.slugs.insert(entry.slug.clone(), i);
+            for tag in &entry.tags {
+                let positions = index.tags.entry(tag.clone()).or_default();
+                if positions.last() != Some(&i) {
+                    positions.push(i);
+                }
+            }
+            for (name, links) in &entry.terms {
+                let taxonomy = index.taxonomies.get_mut(name).expect("configured taxonomy");
+                for link in links {
+                    taxonomy
+                        .positions
+                        .entry(link.slug.clone())
+                        .or_default()
+                        .push(i);
+                }
+            }
+            if !entry.assets.is_empty() {
+                let path = crate::links::decode(entry.permalink.trim_start_matches('/'));
+                for asset in &entry.assets {
+                    if let Some(file) = asset.file_name() {
+                        self.bundles
+                            .insert(format!("{path}{}", file.to_string_lossy()));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 impl ContentRepository {
@@ -101,6 +182,7 @@ impl ContentRepository {
     /// Drafts and future-dated entries are included only if `drafts` is true.
     pub(crate) fn discover(base: &Path, config: &RussetConfig, drafts: bool) -> Result<Self> {
         let today = ZonedDateTime::now().date();
+        let mut markdown_time = Duration::ZERO;
         let markdown = |collection: &MarkdownCollection| Markdown {
             raw_html: collection.raw_html,
             smart_punctuation: config.smart_punctuation,
@@ -121,8 +203,14 @@ impl ContentRepository {
                 {
                     continue;
                 }
-                let entry =
-                    read_entry(&root, file.path(), collection, markdown(collection), today)?;
+                let entry = read_entry(
+                    &root,
+                    file.path(),
+                    collection,
+                    markdown(collection),
+                    today,
+                    &mut markdown_time,
+                )?;
                 if !slugs.insert(entry.slug.clone()) {
                     return Err(BuildError::content(
                         file.path(),
@@ -140,75 +228,100 @@ impl ContentRepository {
                 .then_with(|| a.collection.cmp(&b.collection))
                 .then_with(|| a.slug.cmp(&b.slug))
         });
-        let terms = collect_terms(config, &entries)?;
-        Ok(Self {
-            entries: entries.into(),
-            names: Arc::new(config.collections.iter().map(|c| c.name.clone()).collect()),
-            terms: Arc::new(terms),
-        })
+        let mut data = RepositoryData {
+            entries,
+            markdown_time,
+            ..Default::default()
+        };
+        data.index(config)?;
+        Ok(Self(Arc::new(data)))
     }
 
-    /// The names of all configured collections.
+    pub(crate) fn markdown_time(&self) -> Duration {
+        self.0.markdown_time
+    }
+
+    /// The names of all configured collections, including empty ones.
     pub fn collections(&self) -> BTreeSet<&str> {
-        self.names.iter().map(String::as_str).collect()
+        self.0.collections.keys().map(String::as_str).collect()
     }
 
+    fn select<'a>(
+        &'a self,
+        positions: Option<&'a Vec<usize>>,
+    ) -> impl ExactSizeIterator<Item = &'a ContentEntry> {
+        positions
+            .map_or(&[][..], Vec::as_slice)
+            .iter()
+            .map(|&i| &self.0.entries[i])
+    }
+    pub(crate) fn iter_collection(
+        &self,
+        name: &str,
+    ) -> impl ExactSizeIterator<Item = &ContentEntry> {
+        self.select(self.0.collections.get(name).map(|c| &c.positions))
+    }
     /// The entries of one collection, newest first.
     pub fn entries(&self, collection: &str) -> Vec<&ContentEntry> {
-        self.entries
-            .iter()
-            .filter(|e| e.collection == collection)
-            .collect()
+        self.iter_collection(collection).collect()
     }
 
+    /// Find one entry by collection and slug.
     pub fn find(&self, collection: &str, slug: &str) -> Option<&ContentEntry> {
-        self.entries
-            .iter()
-            .find(|e| e.collection == collection && e.slug == slug)
+        let i = self.0.collections.get(collection)?.slugs.get(slug)?;
+        self.0.entries.get(*i)
     }
 
-    /// The entries of one collection that have the tag, newest first.
+    /// The entries with the exact tag, newest first.
     pub fn tagged(&self, collection: &str, tag: &str) -> Vec<&ContentEntry> {
-        self.entries(collection)
-            .into_iter()
-            .filter(|e| e.tags.iter().any(|t| t == tag))
-            .collect()
+        self.select(
+            self.0
+                .collections
+                .get(collection)
+                .and_then(|c| c.tags.get(tag)),
+        )
+        .collect()
     }
 
-    /// The terms of a taxonomy of a collection, sorted by name. Terms come only from entries
-    /// in the build, so a draft adds no term.
+    fn taxonomy(&self, collection: &str, taxonomy: &str) -> Option<&TermIndex> {
+        self.0.collections.get(collection)?.taxonomies.get(taxonomy)
+    }
+
+    /// The terms of a taxonomy sorted by name.
     pub fn terms(&self, collection: &str, taxonomy: &str) -> &[Term] {
-        self.terms
-            .get(&(collection.to_owned(), taxonomy.to_owned()))
-            .map_or(&[], Vec::as_slice)
+        self.taxonomy(collection, taxonomy)
+            .map_or(&[], |t| t.terms.as_slice())
     }
 
-    /// The entries of a collection with the term whose URL segment is `slug`, such as
-    /// `laravel-rust`, newest first.
+    pub(crate) fn term(&self, collection: &str, taxonomy: &str, slug: &str) -> Option<&Term> {
+        let t = self.taxonomy(collection, taxonomy)?;
+        t.terms.get(*t.slugs.get(slug)?)
+    }
+
+    pub(crate) fn iter_term(
+        &self,
+        collection: &str,
+        taxonomy: &str,
+        slug: &str,
+    ) -> impl ExactSizeIterator<Item = &ContentEntry> {
+        self.select(
+            self.taxonomy(collection, taxonomy)
+                .and_then(|t| t.positions.get(slug)),
+        )
+    }
+
+    /// The entries with the given term slug, newest first.
     pub fn term_entries(&self, collection: &str, taxonomy: &str, slug: &str) -> Vec<&ContentEntry> {
-        self.entries(collection)
-            .into_iter()
-            .filter(|entry| {
-                entry
-                    .terms
-                    .get(taxonomy)
-                    .is_some_and(|terms| terms.iter().any(|term| term.slug == slug))
-            })
-            .collect()
+        self.iter_term(collection, taxonomy, slug).collect()
     }
 
-    /// The entries of all collections, newest first.
+    /// All entries in the snapshot, newest first.
     pub fn all(&self) -> &[ContentEntry] {
-        &self.entries
+        &self.0.entries
     }
 
-    /// Returns true if `path`, a decoded site path without the leading slash such as
-    /// `blog/trip/map.png`, is a bundle file of an entry.
     pub(crate) fn has_bundle_file(&self, path: &str) -> bool {
-        self.entries.iter().any(|entry| {
-            path.strip_prefix(entry.permalink.trim_start_matches('/'))
-                .is_some_and(|name| entry.asset(name).is_some())
-        })
+        self.0.bundles.contains(path)
     }
 }
 
@@ -222,6 +335,7 @@ fn read_entry(
     collection: &MarkdownCollection,
     markdown: Markdown<'_>,
     today: Date,
+    markdown_time: &mut Duration,
 ) -> Result<ContentEntry> {
     let source = std::fs::read_to_string(path).map_err(|e| BuildError::file(path, e))?;
     let (matter, body) = front_matter::parse(&source).map_err(|e| BuildError::content(path, e))?;
@@ -280,7 +394,9 @@ fn read_entry(
             "a page bundle with files needs a permalink that ends in {slug}/ or {path}/",
         ));
     }
+    let start = Instant::now();
     let document = markdown.render(body)?;
+    *markdown_time += start.elapsed();
     Ok(ContentEntry {
         collection: collection.name.clone(),
         permalink,

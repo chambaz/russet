@@ -12,10 +12,11 @@ use serde::Serialize;
 /// such as `/tags/rust/`. A term page lists the entries with the term, newest first, and has
 /// pages of the same size as the listing of the collection.
 ///
-/// ```ignore
+/// ```
+/// use russet::{MarkdownCollection,Taxonomy};
 /// MarkdownCollection::new("blog")
 ///     .taxonomy("tags")
-///     .taxonomy(Taxonomy::new("categories").path("/topics/").views("blog.topics", "blog.topic"))
+///     .taxonomy(Taxonomy::new("categories").path("/topics/").views("blog.topics", "blog.topic"));
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Taxonomy {

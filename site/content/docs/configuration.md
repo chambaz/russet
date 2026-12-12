@@ -26,11 +26,22 @@ config
 | `asset_dir(path)` | `public` | Adds a folder whose files are copied to the output. |
 | `syntax_highlighting(highlighting)` | None | Highlights fenced code blocks. |
 | `smart_punctuation(bool)` | `false` | Writes typographic quotes, dashes and ellipses. |
-| `fail_on_broken_links(bool)` | `false` | Makes `russet:build` fail on a broken link. |
+| `fail_on_broken_links(bool)` | `true` | Makes `russet:build` fail on a broken link. |
 | `serve_drafts(bool)` | `RUSSET_DRAFTS` | Shows drafts in the server. |
+| `sitemap(bool)` | `true` | Generates sitemap.xml. |
+| `timeout(Duration)` | 30 seconds | Limits each request. |
+| `max_body(usize)` | 16 MiB | Limits response size in bytes. |
+| `max_crawl_pages(usize)` | 10,000 | Limits newly discovered pages. |
+| `max_crawl_depth(usize)` | 32 | Limits hops from planned pages. |
 | `build_task(task)` | | Adds a build task. |
 
-The fields `sitemap` (default `true`), `timeout` (default 30 seconds) and `max_body` (default 16 MiB) are public, so you can set them directly.
+## Migrating existing applications
+
+Replace direct assignments to `sitemap`, `timeout` and `max_body` with the methods above.
+Read their values with `sitemap_enabled()`, `request_timeout()` and `body_limit()`.
+The crawl limits have getters `crawl_page_limit()` and `crawl_depth_limit()`.
+All limits must be positive. For the previous warning-only behaviour on builds,
+set `fail_on_broken_links(false)`. The check command always fails on broken links.
 
 ## MarkdownCollection
 

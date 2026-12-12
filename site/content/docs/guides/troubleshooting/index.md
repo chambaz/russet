@@ -1,0 +1,45 @@
+---
+title: Troubleshooting
+description: Find the source of a failed build or a missing page.
+---
+
+## A page is missing
+
+Run `cargo run -- russet:list` and check the source and output path. Supply
+concrete values for parameterised routes. For a missing article, check
+`draft`, the publication date and the file extension. Compare with
+`russet:list --drafts`. Restart the development server after adding a root
+`index.md` to a path collection.
+
+## A route reports the wrong source
+
+Look for a registered application route with the same URL as the entry.
+Move that route or change the collection permalink. If middleware rebuilds a
+response, preserve its extensions. An ordinary page must return HTML with
+status 200. The exported `/404.html` route may also return 404.
+
+## A heading or image is missing
+
+Run `russet:check`. Follow the referring page in the report. Check the
+generated heading ID, including any numeric suffix. Relative links resolve
+from the published page URL. Build CSS before publishing and keep generated
+assets in a configured asset directory. For a prefix deployment, include the
+prefix in `APP_URL` once and write application links without it.
+
+## A file fails validation
+
+Read the reported source filename. Check the YAML or TOML delimiters and
+required fields, including those of any custom type. Drafts are parsed too.
+If a link points to a draft, remove the link or publish the draft first.
+
+## The output cannot be replaced
+
+Check that another build is not using the same directory. Russet will not
+replace a nonempty directory without a recognised manifest. Choose an empty
+output location and inspect existing files before moving anything.
+
+If a process was interrupted between renames, look next to the output for a
+`.russet-backup-*` directory containing `previous/`. Stop other builds, keep
+a copy, verify its manifest and pages, and restore that directory to the
+missing output path. If an output already exists, inspect both copies first.
+A normal rendering or validation failure needs no recovery.

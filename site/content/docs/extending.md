@@ -62,6 +62,11 @@ config.section_mut::<RussetConfig>().build_task(Robots);
 
 A task that returns an error fails the build, and the output does not change. Use `publishing` to skip slow work, such as a search index, in a check.
 
+When tasks are registered, Russet reads the final staged HTML after
+`BeforePublish` and checks the resulting links and IDs, including new HTML
+files. Tasks write published URLs including the deployment prefix. The
+final check does not rewrite their files or run another crawl.
+
 ## Builds from code
 
 `BuildService` runs a build or a check from Rust, for example in a test:
@@ -73,4 +78,12 @@ let report = BuildService.check(&app, &BuildOptions::default()).await?;
 assert!(report.broken_links.is_empty());
 ```
 
-`build` publishes and `check` does not. Both return a `BuildReport` with the pages, the number of assets, the broken links and the time.
+`build` publishes and `check` does not. Both return a `BuildReport` with the pages, the number of assets, the broken links and the time. The Rust `check` method returns broken links in the report so callers can inspect all failures. The CLI exits unsuccessfully when that list is nonempty.
+
+Use `report.elapsed` for the full duration. The fields of `report.timings`
+measure discovery, Markdown, planning, rendering, writing and validation.
+Setup and custom tasks contribute to elapsed time separately.
+
+Each request in a build receives the same content snapshot. Pass a clone of
+the repository to any independent Tokio task that needs it, since task-local
+state belongs to the current task.

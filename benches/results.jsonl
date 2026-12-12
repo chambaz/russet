@@ -1,0 +1,8 @@
+{"version": "current", "entries": 100, "files": 222, "bytes": 188255, "lookup_ms": 0.0049, "build_ms": 38.9503, "discovery_ms": 3.2754, "markdown_ms": 0.6734, "planning_ms": 0.7341, "rendering_ms": 27.3383, "writing_ms": 6.7708, "validation_ms": 0.2163, "peak_kib": 18424}
+{"version": "baseline", "entries": 100, "files": 222, "bytes": 185470, "lookup_ms": 0.021, "build_ms": 40.3543, "peak_kib": 18228}
+{"version": "current", "entries": 1000, "files": 1182, "bytes": 997386, "lookup_ms": 0.0471, "build_ms": 258.542, "discovery_ms": 28.5584, "markdown_ms": 7.844, "planning_ms": 3.0822, "rendering_ms": 179.9215, "writing_ms": 33.2626, "validation_ms": 2.0325, "peak_kib": 22168}
+{"version": "baseline", "entries": 1000, "files": 1182, "bytes": 983570, "lookup_ms": 1.7676, "build_ms": 261.1143, "peak_kib": 22512}
+{"version": "current", "entries": 5000, "files": 5562, "bytes": 4700520, "lookup_ms": 0.5098, "build_ms": 1398.6555, "discovery_ms": 148.6819, "markdown_ms": 36.2672, "planning_ms": 18.8885, "rendering_ms": 971.8552, "writing_ms": 219.0495, "validation_ms": 12.7659, "peak_kib": 37764}
+{"version": "baseline", "entries": 5000, "files": 5562, "bytes": 4637215, "lookup_ms": 53.047, "build_ms": 1984.7189, "peak_kib": 41520}
+{"version": "current", "entries": 10000, "files": 11012, "bytes": 9315370, "lookup_ms": 1.2035, "build_ms": 2715.6921, "discovery_ms": 285.3873, "markdown_ms": 67.0977, "planning_ms": 33.1983, "rendering_ms": 1888.9229, "writing_ms": 383.8933, "validation_ms": 23.9524, "peak_kib": 57460}
+{"version": "baseline", "entries": 10000, "files": 11012, "bytes": 9190065, "lookup_ms": 356.7492, "build_ms": 5214.8367, "peak_kib": 65252}

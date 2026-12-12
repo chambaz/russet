@@ -63,3 +63,11 @@ COPY --from=build /app/_site /srv
 ## In CI
 
 Run `laravel russet:check` on each pull request. It fails on a page that does not render, and on a broken link.
+
+## Interrupted builds
+
+Russet stages the site beside the output. It moves the previous directory
+aside before installing the replacement and tries to restore it if the
+second rename fails. Readers may briefly see a missing path between
+renames. For continuous availability, deploy the completed site using
+your host's release mechanism. See [recovery after an interruption](/docs/guides/troubleshooting/#the-output-cannot-be-replaced).

@@ -13,19 +13,19 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace
       # Only the crate: the example and the website are applications whose library is named
       # app, as Laravel Rust expects, so their documentation would share one directory.
-      - run: cargo doc --no-deps
+      - run: cargo doc --locked --no-deps
       - run: cargo package --list
       - name: Build sample website
         working-directory: examples/personal-site
         shell: bash
         run: |
           cp .env.example .env
-          cargo run -- russet:check
-          cargo run -- russet:build
+          cargo run --locked -- russet:check
+          cargo run --locked -- russet:build
           test -f _site/index.html
           test -f _site/blog/hello-world/index.html
           test -f _site/tags/rust/index.html
@@ -47,7 +47,24 @@ jobs:
           npm ci
           npm run css
           cp .env.example .env
-          cargo run --locked -- russet:check
+          cp ../examples/personal-site/.env.example ../examples/personal-site/.env
+          python3 ../scripts/verify_sites.py
+  compatibility:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.99.0
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check --locked --workspace --all-targets
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked -p russet --no-default-features
+      - run: cargo package --locked
+      - run: python3 scripts/verify_package.py
   dependency-policy:
     runs-on: ubuntu-latest
     steps:

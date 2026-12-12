@@ -1,5 +1,5 @@
 use laravel::{Application, prelude::*, view::View};
-use russet::{MarkdownCollection, RussetConfig, RussetServiceProvider, Taxonomy};
+use russet::{Feed, MarkdownCollection, RussetConfig, RussetServiceProvider, Taxonomy};
 fn main() -> std::process::ExitCode {
     Application::configure()
         .with_providers(|p| {
@@ -9,18 +9,23 @@ fn main() -> std::process::ExitCode {
             c.section_mut::<RussetConfig>()
                 .route("/")
                 .route("/about")
-                .route("/projects/rust")
+                .route("/404.html")
+                .routes_from("/projects/{slug}", ["rust", "laravel", "russet"])
                 .collection(
                     MarkdownCollection::new("blog")
                         .template("post")
                         .index("/blog/", "blog")
+                        .paginate(2)
                         .taxonomy(Taxonomy::new("tags").views("tags", "tag"))
-                        .feed("/rss.xml"),
+                        .feed("/rss.xml")
+                        .feed(Feed::atom("/atom.xml")),
                 );
         })
         .with_routing(|r, _| {
             r.routes(|route| {
                 route.get("/", home);
+                route.get("/404.html", not_found);
+                route.fallback(not_found);
                 route.get("/about", about);
                 route.get("/projects/{slug}", project);
             });
@@ -35,4 +40,8 @@ async fn about() -> View {
 }
 async fn project(Params(slug): Params<String>) -> View {
     view("project", data! {slug})
+}
+
+async fn not_found() -> View {
+    view("404", ()).with_status(404)
 }

@@ -2,6 +2,26 @@
 
 ## 0.1.0 (unreleased)
 
+### Breaking changes
+
+- Builds fail on broken internal links by default. Use `fail_on_broken_links(false)` to publish with warnings.
+- Replace direct writes to `sitemap`, `timeout` and `max_body` with builder methods of the same names. Read them through `sitemap_enabled()`, `request_timeout()` and `body_limit()`.
+- The crawler allows 10,000 additional pages and 32 hops by default. Adjust with `max_crawl_pages` and `max_crawl_depth`.
+- Managed pages must come from their configured handlers. Remove competing routes and preserve response extensions in middleware.
+
+### Fixes
+
+- Check headings across query-only and explicit index links, resolve article links in feeds, and rewrite mixed responsive image candidates.
+- Link adjacent pages in the default archive. Check final staged HTML when using build tasks.
+- Correct singular command summaries and handle empty broken-link reports.
+
+### Additions
+
+- Build stage timings, ordered content indexes, shared development version polling and a repeatable publishing benchmark.
+- A portfolio tutorial, troubleshooting guide and expanded personal site.
+
+### Earlier preview changes
+
 - The crate is named `russet`. The configuration is `RussetConfig`, the service provider is `RussetServiceProvider`, and the default views are `russet::post` and `russet::collection`, which an application overrides in `resources/views/vendor/russet/`. Its commands are `russet:build`, `russet:check`, `russet:list` and `russet:serve`, and `RUSSET_DRAFTS=true` shows drafts in the server. The output manifest is `.russet-manifest.json`; delete an output folder made before the rename once, because a build does not replace a folder without a manifest.
 - Native Laravel Rust service provider and commands.
 - In-process application route publishing, Markdown collections, static assets, RSS and sitemap.

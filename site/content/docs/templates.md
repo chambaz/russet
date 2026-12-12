@@ -105,6 +105,6 @@ pub async fn home(content: Inject<ContentRepository>) -> View {
 | `all()` | The entries of all collections. |
 | `collections()` | The names of the collections. |
 
-During a build, every request receives the same content, with drafts if the build includes them. In the server, the content reloads when a file changes in debug mode. See [Development](/docs/development/).
+The snapshot indexes slugs, tags, terms and files once. Listings read only the requested page from the ordered index. During a build, every request receives the same content, with drafts if the build includes them. In the server, the content reloads when a file changes in debug mode. See [Development](/docs/development/).
 
 `entry.markdown` is the Markdown source of the body, for example to publish each page as Markdown for AI agents.

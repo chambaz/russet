@@ -38,7 +38,12 @@ pub async fn share_layout(request: Request, next: Next) -> laravel::Result<Respo
         let content = laravel::resolve::<ContentRepository>().await?;
         if let Some(entry) = content.find("docs", &slug) {
             let (previous, next) = navigation::neighbors(&content, &slug);
-            let file = if slug.is_empty() { "index" } else { &slug };
+            let file = entry
+                .source_path
+                .strip_prefix(laravel::config().app.base_path.join("content/docs"))
+                .map_err(|e| laravel::Error::msg(e.to_string()))?
+                .to_string_lossy()
+                .replace('\\', "/");
             laravel::view::share(
                 "docs",
                 DocsPage {
@@ -50,7 +55,7 @@ pub async fn share_layout(request: Request, next: Next) -> laravel::Result<Respo
                         .iter()
                         .filter(|heading| matches!(heading.level, 2 | 3))
                         .collect(),
-                    edit_url: format!("{REPOSITORY}/edit/main/site/content/docs/{file}.md"),
+                    edit_url: format!("{REPOSITORY}/edit/main/site/content/docs/{file}"),
                 },
             );
         }

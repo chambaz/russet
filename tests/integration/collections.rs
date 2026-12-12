@@ -1,0 +1,475 @@
+use super::*;
+
+fn blog(base: &Path, files: &[(&str, &str)]) -> Application {
+    for (path, content) in files {
+        let path = base.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+    fs::create_dir_all(base.join("resources/views")).unwrap();
+    fs::write(
+        base.join("resources/views/list.html"),
+        "{% for post in posts %}<a href=\"{{ post.permalink }}\">{{ post.title }}</a>{% endfor %}\
+         <p>{{ pagination.page }}/{{ pagination.pages }} of {{ pagination.total }}</p>\
+         {% if pagination.previous %}<a rel=\"prev\" href=\"{{ pagination.previous }}\">Newer</a>{% endif %}\
+         {% if pagination.next %}<a rel=\"next\" href=\"{{ pagination.next }}\">Older</a>{% endif %}",
+    )
+    .unwrap();
+    fs::write(
+        base.join("resources/views/post.html"),
+        "<link rel=\"canonical\" href=\"{{ site.url }}{{ page.permalink }}\"><h1>{{ page.title }}</h1><p>{{ page.data.author }}, {{ page.reading_time }} min</p>\
+         {% for h in page.toc %}<a href=\"#{{ h.id }}\">{{ h.title }}</a>{% endfor %}{{ content }}\
+         <footer>{{ \"Made with **care**\" | markdown(inline=true) }}</footer>",
+    )
+    .unwrap();
+    Application::configure()
+        .for_testing(base)
+        .with_env("APP_URL", "https://example.com/site")
+        .with_env("APP_NAME", "Example")
+        .with_providers(|p| {
+            p.add(RussetServiceProvider);
+        })
+        .with_config(|c, _| {
+            let config = c.section_mut::<RussetConfig>();
+            #[cfg(feature = "highlighting")]
+            config.syntax_highlighting(russet::Highlighting::light_dark(
+                "github-light",
+                "github-dark",
+            ));
+            config.collection(
+                MarkdownCollection::new("writing")
+                    .front_matter::<Post>()
+                    .template("post")
+                    .index("/writing/", "list")
+                    .paginate(2)
+                    .feed(Feed::atom("/writing/atom.xml").title("Writing"))
+                    .feed("/rss.xml"),
+            );
+        })
+        .create()
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+struct Post {
+    author: String,
+}
+
+fn post(day: u32) -> String {
+    format!(
+        "---\ntitle: Post {day}\ndate: 2020-01-{day:02}\nauthor: Adam\n---\n## Part one\n\nText.\n"
+    )
+}
+
+#[tokio::test]
+async fn collections_paginate_bundle_files_highlight_code_and_publish_feeds() {
+    let t = tempfile::tempdir().unwrap();
+    let essay = "---\ntitle: Essay\ndate: 2020-02-01\nauthor: Adam\n---\n## Setup\n\n![Chart](chart.png)\n\n```rust\nfn main() {}\n```\n";
+    let app = blog(
+        t.path(),
+        &[
+            ("content/writing/one.md", &post(1)),
+            ("content/writing/two.md", &post(2)),
+            ("content/writing/three.md", &post(3)),
+            ("content/writing/essay/index.md", essay),
+            ("content/writing/essay/chart.png", "png"),
+        ],
+    );
+    let report = BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    let paths: Vec<_> = report
+        .targets
+        .iter()
+        .map(|t| (t.canonical_path.as_str(), t.source.to_string()))
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            ("/rss.xml", "feed:writing".to_owned()),
+            ("/writing/", "collection:writing".to_owned()),
+            ("/writing/atom.xml", "feed:writing".to_owned()),
+            ("/writing/essay/", "markdown:writing".to_owned()),
+            ("/writing/essay/chart.png", "file:writing".to_owned()),
+            ("/writing/one/", "markdown:writing".to_owned()),
+            ("/writing/page/1/", "collection:writing".to_owned()),
+            ("/writing/page/2/", "collection:writing".to_owned()),
+            ("/writing/three/", "markdown:writing".to_owned()),
+            ("/writing/two/", "markdown:writing".to_owned()),
+        ]
+    );
+    assert!(report.broken_links.is_empty(), "{:?}", report.broken_links);
+
+    let first = read(t.path(), "_site/writing/index.html");
+    assert!(first.contains(r#"<a href="/site/writing/essay/">Essay</a><a href="/site/writing/three/">Post 3</a><p>1/2 of 4</p>"#), "{first}");
+    assert!(
+        first.contains(r#"<a rel="next" href="/site/writing/page/2/">"#),
+        "{first}"
+    );
+    let second = read(t.path(), "_site/writing/page/2/index.html");
+    assert!(second.contains("Post 2") && second.contains("Post 1") && second.contains("2/2"));
+    assert!(
+        second.contains(r#"<a rel="prev" href="/site/writing/">"#),
+        "{second}"
+    );
+
+    let essay = read(t.path(), "_site/writing/essay/index.html");
+    for expected in [
+        r#"<link rel="canonical" href="https://example.com/site/writing/essay/">"#,
+        "<p>Adam, 1 min</p>",
+        r##"<a href="#setup">Setup</a>"##,
+        r#"<h2 id="setup">"#,
+        r#"<img src="/site/writing/essay/chart.png" alt="Chart" />"#,
+        #[cfg(feature = "highlighting")]
+        "light-dark(",
+        "<footer>Made with <strong>care</strong></footer>",
+    ] {
+        assert!(essay.contains(expected), "{expected}\n{essay}");
+    }
+    assert_eq!(read(t.path(), "_site/writing/essay/chart.png"), "png");
+
+    let atom = read(t.path(), "_site/writing/atom.xml");
+    assert!(atom.contains("<title>Writing</title>"), "{atom}");
+    assert!(
+        atom.contains("<id>https://example.com/site/writing/essay/</id>"),
+        "{atom}"
+    );
+    assert!(
+        atom.contains("src=&quot;https://example.com/site/writing/essay/chart.png&quot;"),
+        "{atom}"
+    );
+    let first = report
+        .targets
+        .iter()
+        .find(|t| t.canonical_path == "/writing/page/1/")
+        .unwrap();
+    assert_eq!(first.redirect.as_deref(), Some("/site/writing/"));
+    assert!(read(t.path(), "_site/rss.xml").contains("<title>Post 3</title>"));
+    let sitemap = read(t.path(), "_site/sitemap.xml");
+    assert!(sitemap.contains("/site/writing/page/2/") && !sitemap.contains("atom.xml"));
+}
+
+#[tokio::test]
+async fn collection_routes_serve_the_same_content_without_a_build() {
+    let t = tempfile::tempdir().unwrap();
+    let app = blog(
+        t.path(),
+        &[
+            ("content/writing/one.md", &post(1)),
+            (
+                "content/writing/essay/index.md",
+                "---\ntitle: Essay\nauthor: A\n---\n",
+            ),
+            ("content/writing/essay/chart.png", "png"),
+        ],
+    );
+    app.get("/writing/").await.assert_ok();
+    app.get("/writing/page/2").await.assert_status(404);
+    app.get("/writing/page/1").await.assert_status(301);
+    let file = app.get("/writing/essay/chart.png").await;
+    file.assert_ok().assert_header("content-type", "image/png");
+    app.get("/writing/essay/missing.png")
+        .await
+        .assert_status(404);
+    let feed = app.get("/writing/atom.xml").await;
+    feed.assert_ok()
+        .assert_header("content-type", "application/atom+xml; charset=utf-8");
+    assert!(feed.text().contains("Post 1"));
+}
+
+#[tokio::test]
+async fn a_file_that_does_not_match_the_front_matter_type_fails_the_build() {
+    let t = tempfile::tempdir().unwrap();
+    let app = blog(
+        t.path(),
+        &[("content/writing/bad.md", "---\ntitle: Bad\n---\n")],
+    );
+    let error = BuildService
+        .check(&app, &BuildOptions::default())
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("bad.md") && error.contains("missing field `author`"),
+        "{error}"
+    );
+}
+
+#[tokio::test]
+async fn path_collections_serve_nested_pages_and_bundle_files() {
+    let t = tempfile::tempdir().unwrap();
+    for (path, content) in [
+        (
+            "content/docs/cli/install.md",
+            "---\ntitle: Install\n---\nSee [the map](/docs/guides/map/).",
+        ),
+        (
+            "content/docs/guides/map/index.md",
+            "---\ntitle: Map\n---\n![Map](map.png)",
+        ),
+        ("content/docs/guides/map/map.png", "png"),
+    ] {
+        let path = t.path().join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+    let app = Application::configure()
+        .for_testing(t.path())
+        .with_env("APP_URL", "https://example.com")
+        .with_providers(|p| {
+            p.add(RussetServiceProvider);
+        })
+        .with_config(|c, _| {
+            c.section_mut::<RussetConfig>().collection(
+                MarkdownCollection::new("docs")
+                    .permalink("/docs/{path}/")
+                    .index("/docs/", "russet::collection"),
+            );
+        })
+        .create();
+    app.get("/docs/cli/install/").await.assert_ok();
+    app.get("/docs/cli/install").await.assert_ok();
+    app.get("/docs/guides/map/map.png")
+        .await
+        .assert_ok()
+        .assert_header("content-type", "image/png");
+    app.get("/docs/guides/missing/").await.assert_status(404);
+    app.get("/docs/").await.assert_ok();
+
+    let report = BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    let paths: Vec<_> = report
+        .targets
+        .iter()
+        .map(|t| t.canonical_path.as_str())
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            "/docs/",
+            "/docs/cli/install/",
+            "/docs/guides/map/",
+            "/docs/guides/map/map.png"
+        ]
+    );
+    assert!(report.broken_links.is_empty(), "{:?}", report.broken_links);
+    assert!(
+        read(t.path(), "_site/docs/guides/map/index.html")
+            .contains(r#"src="/docs/guides/map/map.png""#)
+    );
+}
+
+#[tokio::test]
+async fn bundle_files_can_have_any_safe_name() {
+    let t = tempfile::tempdir().unwrap();
+    for (path, content) in [
+        (
+            "content/blog/trip/index.md",
+            "---\ntitle: Trip\n---\n![Photo](My%20Photo@2x.png)",
+        ),
+        ("content/blog/trip/My Photo@2x.png", "png"),
+    ] {
+        let path = t.path().join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+    let app = application(t.path(), &[], true);
+    app.get("/blog/trip/My%20Photo%402x.png").await.assert_ok();
+    let report = BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(read(t.path(), "_site/blog/trip/My Photo@2x.png"), "png");
+    assert!(report.broken_links.is_empty(), "{:?}", report.broken_links);
+    assert!(
+        report
+            .targets
+            .iter()
+            .any(|t| t.canonical_path == "/blog/trip/My%20Photo%402x.png")
+    );
+}
+
+#[tokio::test]
+async fn a_root_index_publishes_the_start_of_a_path_collection() {
+    let t = tempfile::tempdir().unwrap();
+    for (path, content) in [
+        (
+            "content/docs/index.md",
+            "---\ntitle: Welcome\n---\nSee [install](/docs/install/).",
+        ),
+        ("content/docs/install.md", "---\ntitle: Install\n---\n"),
+    ] {
+        let path = t.path().join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+    let app = Application::configure()
+        .for_testing(t.path())
+        .with_env("APP_URL", "https://example.com")
+        .with_providers(|p| {
+            p.add(RussetServiceProvider);
+        })
+        .with_config(|c, _| {
+            c.section_mut::<RussetConfig>()
+                .collection(MarkdownCollection::new("docs").permalink("/docs/{path}/"));
+        })
+        .create();
+    assert!(app.get("/docs/").await.text().contains("Welcome"));
+    let report = BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    assert!(read(t.path(), "_site/docs/index.html").contains("Welcome"));
+    assert!(report.broken_links.is_empty(), "{:?}", report.broken_links);
+}
+
+#[tokio::test]
+async fn the_root_entry_of_a_path_collection_publishes_its_files() {
+    let t = tempfile::tempdir().unwrap();
+    write_files(
+        t.path(),
+        &[
+            (
+                "content/docs/index.md",
+                "---\ntitle: Welcome\n---\n![Diagram](diagram.png)",
+            ),
+            ("content/docs/diagram.png", "png"),
+        ],
+    );
+    let app = docs(t.path(), false);
+    app.get("/docs/diagram.png")
+        .await
+        .assert_ok()
+        .assert_header("content-type", "image/png");
+    let report = BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(read(t.path(), "_site/docs/diagram.png"), "png");
+    assert!(report.broken_links.is_empty(), "{:?}", report.broken_links);
+}
+
+#[tokio::test]
+async fn a_draft_root_entry_is_left_out_with_export_routes() {
+    let t = tempfile::tempdir().unwrap();
+    write_files(
+        t.path(),
+        &[
+            (
+                "content/docs/index.md",
+                "---\ntitle: Welcome\ndraft: true\n---\n",
+            ),
+            ("content/docs/install.md", "---\ntitle: Install\n---\n"),
+        ],
+    );
+    let report = BuildService
+        .build(&docs(t.path(), true), &BuildOptions::default())
+        .await
+        .unwrap();
+    let pages: Vec<_> = report
+        .targets
+        .iter()
+        .map(|t| t.canonical_path.as_str())
+        .collect();
+    assert_eq!(pages, ["/docs/install/"]);
+    let drafts = BuildOptions::default().with_drafts(true);
+    let report = BuildService
+        .check(&docs(t.path(), true), &drafts)
+        .await
+        .unwrap();
+    assert!(report.targets.iter().any(|t| t.canonical_path == "/docs/"));
+}
+
+#[tokio::test]
+async fn default_listing_links_all_pages() {
+    for size in 0..=4 {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path();
+        fs::create_dir_all(base.join("content/blog")).unwrap();
+        for n in 0..size {
+            write_post(base, &format!("post-{n}.md"), "title: Article");
+        }
+        let app = Application::configure()
+            .for_testing(base)
+            .with_providers(|p| {
+                p.add(RussetServiceProvider);
+            })
+            .with_config(|c, _| {
+                c.section_mut::<RussetConfig>().collection(
+                    MarkdownCollection::new("blog")
+                        .index("/blog/", "russet::collection")
+                        .paginate(1),
+                );
+            })
+            .create();
+        BuildService
+            .build(&app, &BuildOptions::default())
+            .await
+            .unwrap();
+        for page in 1..=size.max(1) {
+            let path = if page == 1 {
+                "_site/blog/index.html".into()
+            } else {
+                format!("_site/blog/page/{page}/index.html")
+            };
+            let html = read(base, &path);
+            assert_eq!(html.contains("rel=\"prev\""), page > 1);
+            assert_eq!(html.contains("rel=\"next\""), page < size);
+            assert_eq!(html.contains("<nav"), size > 1);
+        }
+    }
+}
+
+#[tokio::test]
+async fn indexed_queries_preserve_order_and_distinct_membership() {
+    let t = tempfile::tempdir().unwrap();
+    for i in 0..60 {
+        write_post(
+            t.path(),
+            &format!("article-{i}.md"),
+            &format!(
+                "title: Post {i}\ndate: 2020-01-{:02}\ntags: [common, common, tag-{}]\ndraft: {}",
+                i % 28 + 1,
+                i % 7,
+                i % 11 == 0
+            ),
+        );
+    }
+    let app = Application::configure()
+        .for_testing(t.path())
+        .with_providers(|p| {
+            p.add(RussetServiceProvider);
+        })
+        .with_config(|c, _| {
+            c.section_mut::<RussetConfig>()
+                .collection(MarkdownCollection::new("blog").taxonomy("tags"));
+        })
+        .create();
+    app.boot().await.unwrap();
+    let repo = app.resolve::<ContentRepository>().await;
+    assert_eq!(repo.all().len(), 54);
+    for e in repo.all() {
+        assert!(std::ptr::eq(repo.find("blog", &e.slug).unwrap(), e));
+    }
+    for term in repo.terms("blog", "tags") {
+        let expected = repo
+            .all()
+            .iter()
+            .filter(|e| e.tags.contains(&term.name))
+            .map(|e| &e.slug)
+            .collect::<Vec<_>>();
+        for entries in [
+            repo.tagged("blog", &term.name),
+            repo.term_entries("blog", "tags", &term.slug),
+        ] {
+            assert_eq!(
+                entries.iter().map(|e| &e.slug).collect::<Vec<_>>(),
+                expected
+            );
+        }
+    }
+    assert!(repo.entries("missing").is_empty());
+    assert!(repo.find("missing", "article-1").is_none());
+}

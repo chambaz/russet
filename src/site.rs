@@ -31,9 +31,15 @@ impl SiteUrl {
         self.0.path().trim_end_matches('/')
     }
 
+    pub(crate) fn same_origin(&self, other: &Url) -> bool {
+        self.0.scheme() == other.scheme()
+            && self.0.host_str() == other.host_str()
+            && self.0.port() == other.port()
+    }
+
     /// The scheme, host and port, such as `https://example.com`.
-    pub(crate) fn origin(&self) -> String {
-        self.0.origin().ascii_serialization()
+    pub(crate) fn origin(&self) -> &str {
+        &self.0[..url::Position::BeforePath]
     }
 
     /// The host and port, for the `Host` request header.

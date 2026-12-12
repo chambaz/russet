@@ -1,5 +1,8 @@
 //! Renders one route through the application router, without a network listener.
-use crate::{ExportTarget, RenderFailure, RussetConfig, paths::is_page, site::SiteUrl};
+use crate::{
+    ContentRepository, ExportSource, ExportTarget, RenderFailure, RussetConfig, paths::is_page,
+    site::SiteUrl,
+};
 use axum::{
     body::{Body, to_bytes},
     extract::ConnectInfo,
@@ -32,6 +35,7 @@ pub(crate) async fn render(
     site: &SiteUrl,
     target: &ExportTarget,
     config: &RussetConfig,
+    content: &ContentRepository,
 ) -> Result<Rendered, RenderFailure> {
     let path = target.request_path.as_str();
     let page = is_page(&target.output_path);
@@ -42,7 +46,7 @@ pub(crate) async fn render(
         .header(header::HOST, site.authority())
         .extension(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 0))))
         .body(Body::empty())
-        .map_err(|e| RenderFailure::Body(e.to_string()))?;
+        .map_err(|e| RenderFailure::InvalidUrl(e.to_string()))?;
     let response = async {
         let response = app
             .clone()
@@ -51,6 +55,37 @@ pub(crate) async fn render(
             .await
             .unwrap_or_else(|never| match never {});
         let status = response.status();
+        let source = &target.source;
+        if (status.is_success() || status.is_redirection())
+            && !matches!(
+                source,
+                ExportSource::Registered
+                    | ExportSource::Route
+                    | ExportSource::Programmatic
+                    | ExportSource::Crawled { .. }
+            )
+            && response.extensions().get::<ExportSource>() != Some(source)
+        {
+            let expected = match source {
+                ExportSource::CollectionEntry { collection, slug } => content
+                    .find(collection, slug)
+                    .map(|entry| entry.source_path.display().to_string())
+                    .unwrap_or_else(|| source.to_string()),
+                _ => source.to_string(),
+            };
+            let actual = response
+                .extensions()
+                .get::<ExportSource>()
+                .map(ToString::to_string)
+                .or_else(|| {
+                    app.routes()
+                        .iter()
+                        .find(|r| r.uri.trim_end_matches('/') == path.trim_end_matches('/'))
+                        .map(|r| r.handler.clone())
+                })
+                .unwrap_or_else(|| "unmarked response".to_string());
+            return Err(RenderFailure::UnexpectedSource { expected, actual });
+        }
         let location = header_value(&response, header::LOCATION);
         let content_type = header_value(&response, header::CONTENT_TYPE).unwrap_or_default();
         if page

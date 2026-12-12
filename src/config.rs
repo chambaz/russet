@@ -30,8 +30,10 @@ const PRIVATE_ASSETS: [&str; 5] = ["src", "storage", ".git", ".env", "target"];
 ///
 /// The service provider registers the defaults. Change them in `with_config`:
 ///
-/// ```ignore
-/// config.section_mut::<RussetConfig>().route("/").route("/about");
+/// ```
+/// use russet::RussetConfig;
+/// let mut config = RussetConfig::default();
+/// config.route("/").route("/about");
 /// ```
 ///
 /// All paths are relative to the base directory of the application.
@@ -46,9 +48,11 @@ pub struct RussetConfig {
     pub routes: Vec<String>,
     pub collections: Vec<MarkdownCollection>,
     /// Whether to write `sitemap.xml`. The default is true.
-    pub sitemap: bool,
+    pub(crate) sitemap: bool,
     /// Whether to export the pages that exported pages link to. The default is false.
     pub crawl: bool,
+    pub(crate) max_crawl_pages: usize,
+    pub(crate) max_crawl_depth: usize,
     /// Whether to export every `GET` route and redirect route of the application that has no
     /// parameters. The default is false.
     pub export_routes: bool,
@@ -57,15 +61,15 @@ pub struct RussetConfig {
     /// Whether Markdown writes typographic quotes, dashes and ellipses. The default is false.
     pub smart_punctuation: bool,
     /// Whether `russet:build` fails if a page links to a path that is not in the output. The
-    /// default is false: the build reports such links. `russet:check` always fails on them.
+    /// default is true. Set to false to publish with warnings. `russet:check` always fails on them.
     pub fail_on_broken_links: bool,
     /// Whether the server shows drafts and future-dated entries. The default is the value of
     /// `RUSSET_DRAFTS`, or false. A build includes drafts only with `--drafts`.
     pub serve_drafts: bool,
     /// The time limit for one route. The default is 30 seconds.
-    pub timeout: Duration,
+    pub(crate) timeout: Duration,
     /// The maximum size of one response body in bytes. The default is 16 MiB.
-    pub max_body: usize,
+    pub(crate) max_body: usize,
     pub providers: Vec<Arc<dyn RouteProvider>>,
     pub tasks: Vec<Arc<dyn BuildTask>>,
     /// Errors from builder calls, reported by `validate`.
@@ -81,11 +85,13 @@ impl Default for RussetConfig {
             collections: vec![],
             sitemap: true,
             crawl: false,
+            max_crawl_pages: 10_000,
+            max_crawl_depth: 32,
             export_routes: false,
             highlighting: None,
             smart_punctuation: false,
             serve_drafts: false,
-            fail_on_broken_links: false,
+            fail_on_broken_links: true,
             timeout: Duration::from_secs(30),
             max_body: 16 * 1024 * 1024,
             providers: vec![],
@@ -96,6 +102,56 @@ impl Default for RussetConfig {
 }
 
 impl RussetConfig {
+    /// Whether to write sitemap.xml.
+    pub fn sitemap(&mut self, value: bool) -> &mut Self {
+        self.sitemap = value;
+        self
+    }
+    /// Whether to write sitemap.xml.
+    pub fn sitemap_enabled(&self) -> bool {
+        self.sitemap
+    }
+
+    /// Maximum duration per render.
+    pub fn timeout(&mut self, value: Duration) -> &mut Self {
+        self.timeout = value;
+        self
+    }
+    /// Maximum duration per render.
+    pub fn request_timeout(&self) -> Duration {
+        self.timeout
+    }
+
+    /// Maximum response size in bytes.
+    pub fn max_body(&mut self, value: usize) -> &mut Self {
+        self.max_body = value;
+        self
+    }
+    /// Maximum response size in bytes.
+    pub fn body_limit(&self) -> usize {
+        self.max_body
+    }
+
+    /// Maximum number of newly discovered pages.
+    pub fn max_crawl_pages(&mut self, value: usize) -> &mut Self {
+        self.max_crawl_pages = value;
+        self
+    }
+    /// Maximum number of newly discovered pages.
+    pub fn crawl_page_limit(&self) -> usize {
+        self.max_crawl_pages
+    }
+
+    /// Maximum distance from an explicitly planned page.
+    pub fn max_crawl_depth(&mut self, value: usize) -> &mut Self {
+        self.max_crawl_depth = value;
+        self
+    }
+    /// Maximum distance from an explicitly planned page.
+    pub fn crawl_depth_limit(&self) -> usize {
+        self.max_crawl_depth
+    }
+
     pub fn output_dir(&mut self, path: impl Into<PathBuf>) -> &mut Self {
         self.output = path.into();
         self
@@ -216,16 +272,19 @@ impl RussetConfig {
         if let Some(message) = self.invalid.first() {
             return Err(BuildError::config(message.clone()));
         }
-        ensure_relative(&self.output)?;
         if let Some(highlighting) = &self.highlighting {
             highlighting.validate()?;
         }
-        if first_component_in(&self.output, &RESERVED_OUTPUT) {
-            return Err(BuildError::config(format!(
-                "output directory {} must not replace an application directory",
-                self.output.display()
-            )));
+        self.validate_limits()?;
+        self.validate_collections()?;
+        self.validate_directories()?;
+        for path in &self.routes {
+            validate_url_path(path)?;
         }
+        Ok(())
+    }
+
+    fn validate_collections(&self) -> Result<()> {
         let mut names = std::collections::BTreeSet::new();
         for collection in &self.collections {
             collection.validate()?;
@@ -235,6 +294,30 @@ impl RussetConfig {
                     collection.name
                 )));
             }
+        }
+        Ok(())
+    }
+
+    fn validate_limits(&self) -> Result<()> {
+        if self.timeout.is_zero()
+            || self.max_body == 0
+            || self.max_crawl_pages == 0
+            || self.max_crawl_depth == 0
+        {
+            return Err(BuildError::config(
+                "timeout, max_body, max_crawl_pages and max_crawl_depth must be positive",
+            ));
+        }
+        Ok(())
+    }
+
+    fn validate_directories(&self) -> Result<()> {
+        ensure_relative(&self.output)?;
+        if first_component_in(&self.output, &RESERVED_OUTPUT) {
+            return Err(BuildError::config(format!(
+                "output directory {} must not replace an application directory",
+                self.output.display()
+            )));
         }
         for asset in &self.assets {
             ensure_relative(asset)?;
@@ -328,13 +411,15 @@ impl MarkdownCollection {
     /// with [`ContentEntry::data`](crate::ContentEntry::data). Templates receive it as `page.data`. Without this call, the
     /// data is a [`Metadata`](crate::Metadata) map.
     ///
-    /// ```ignore
+    /// ```
+    /// use russet::MarkdownCollection;
+    /// use serde::{Deserialize, Serialize};
     /// #[derive(Deserialize, Serialize)]
     /// struct Post {
     ///     author: String,
     /// }
     ///
-    /// MarkdownCollection::new("blog").front_matter::<Post>()
+    /// MarkdownCollection::new("blog").front_matter::<Post>();
     /// ```
     pub fn front_matter<T>(mut self) -> Self
     where
@@ -645,5 +730,42 @@ mod tests {
             duplicate.contains("duplicate collection blog"),
             "{duplicate}"
         );
+    }
+
+    #[test]
+    fn positive_limits_and_strict_links_are_the_defaults() {
+        let c = RussetConfig::default();
+        assert!(c.fail_on_broken_links);
+        assert_eq!(c.crawl_page_limit(), 10000);
+        assert_eq!(c.crawl_depth_limit(), 32);
+        for set in [
+            |c: &mut RussetConfig| {
+                c.max_crawl_depth(0);
+            },
+            |c: &mut RussetConfig| {
+                c.max_crawl_pages(0);
+            },
+            |c: &mut RussetConfig| {
+                c.max_body(0);
+            },
+            |c: &mut RussetConfig| {
+                c.timeout(Duration::ZERO);
+            },
+        ] {
+            assert!(error(set).contains("positive"));
+        }
+    }
+    #[test]
+    fn pagination_covers_every_entry_once() {
+        for size in 1..=32 {
+            let collection = MarkdownCollection::new("blog")
+                .index("/blog/", "list")
+                .paginate(size);
+            for count in 0..=256 {
+                let pages = collection.page_count(count);
+                assert!(pages >= 1 && pages * size >= count);
+                assert!(pages == 1 || (pages - 1) * size < count);
+            }
+        }
     }
 }

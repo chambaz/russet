@@ -71,7 +71,7 @@ sitemap.xml  404.html
           {"icon": "route", "title": "Routes are pages", "text": "Each page goes through the router, the middleware and the views of your application. Handlers can read services, files and databases.", "href": "/docs/routes/"},
           {"icon": "file-text", "title": "Typed Markdown", "text": "Collections of Markdown files with TOML or YAML front matter, read into your own Rust types. A file that does not match fails the build.", "href": "/docs/collections/"},
           {"icon": "shield-check", "title": "Safe builds", "text": "A build writes to a staging folder, and replaces the output only when every page succeeds. A failed build changes nothing.", "href": "/docs/deployment/"},
-          {"icon": "link", "title": "Links that work", "text": "Links get the path prefix and the trailing slash of the published site. Every link and every heading anchor is checked.", "href": "/docs/links/"},
+          {"icon": "link", "title": "Links that work", "text": "Links get the path prefix and the trailing slash of the published site. Builds fail on missing internal pages, files and heading anchors.", "href": "/docs/links/"},
           {"icon": "refresh", "title": "A fast dev loop", "text": "Run the application as a server. Pages reload when you edit content, views or files, and drafts show while you write.", "href": "/docs/development/"},
           {"icon": "rocket", "title": "Deploy anywhere", "text": "The output is HTML, feeds, a sitemap and your assets. Any static host can serve it, with no Rust on the server.", "href": "/docs/deployment/"}
         ] %}

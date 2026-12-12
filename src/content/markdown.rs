@@ -439,6 +439,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "highlighting")]
     fn highlights_fenced_code_blocks_when_enabled() {
         let source = "```rust,linenos\nfn main() {}\n```\n\n```\n<b>\n```";
         let plain = render(source).html;
@@ -459,5 +460,27 @@ mod tests {
         assert_eq!(highlighted.matches("<pre").count(), 2, "{highlighted}");
         assert!(highlighted.contains("style="), "{highlighted}");
         assert!(highlighted.contains("&lt;b&gt;"), "{highlighted}");
+    }
+
+    #[test]
+    fn generated_heading_ids_stay_unique_across_suffix_collisions() {
+        for text in ["Example", "Café", "Hello, world!", "Two words"] {
+            let mut doc = String::new();
+            for n in 1..=24 {
+                doc.push_str(&format!(
+                    "## {text}
+
+## {text}-{n}
+
+"
+                ));
+            }
+            let headings = render(&doc).headings;
+            assert_eq!(headings.len(), 48);
+            assert_eq!(
+                headings.iter().map(|h| &h.id).collect::<HashSet<_>>().len(),
+                48
+            );
+        }
     }
 }

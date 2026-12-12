@@ -16,7 +16,6 @@ pub fn configure() -> ApplicationBuilder {
             config
                 .section_mut::<RussetConfig>()
                 .export_routes(true)
-                .fail_on_broken_links(true)
                 .smart_punctuation(true)
                 .syntax_highlighting(Highlighting::light_dark("github-light", "github-dark"))
                 .collection(

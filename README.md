@@ -11,6 +11,15 @@ Russet publishes a [Laravel Rust](https://laravel.com/rust) application as a sta
 > [!NOTE]
 > Russet is a preview. It works with Laravel Rust 0.3.0 and is not on crates.io yet. It is an independent project, not an official Laravel package.
 
+| Russet | Laravel Rust | Minimum Rust |
+|---|---|---|
+| 0.1.x preview | 0.3.0 | 1.99 |
+
+Try the [personal site](examples/personal-site/README.md) with Cargo, or
+follow the [portfolio tutorial](https://russet.up.railway.app/docs/tutorial/).
+Builds fail on broken internal links by default. Use
+`fail_on_broken_links(false)` to publish with warnings.
+
 ## Quick start
 
 Add the package to a Laravel Rust application:
@@ -47,7 +56,7 @@ Upload `_site/` to any static host. Read the [installation guide](https://russet
 - [Route export](https://russet.up.railway.app/docs/routes/): routes, redirects and files, with route providers for pages with parameters, and opt-in crawling.
 - [Markdown collections](https://russet.up.railway.app/docs/collections/): typed front matter, page bundles, pagination, taxonomies such as tags, and RSS and Atom feeds.
 - [Markdown](https://russet.up.railway.app/docs/markdown/): syntax highlighting, heading anchors, GitHub alerts and safe defaults.
-- [Links](https://russet.up.railway.app/docs/links/): deployment prefixes, trailing slashes, and a check of every link and anchor.
+- [Links](https://russet.up.railway.app/docs/links/): deployment prefixes, trailing slashes, and validation of internal HTML links and anchors.
 - [Development](https://russet.up.railway.app/docs/development/): content reload, live reload and drafts in the application server.
 - [Deployment](https://russet.up.railway.app/docs/deployment/): staged builds that replace the output only when every page succeeds.
 
@@ -73,7 +82,7 @@ Work on the website:
 cd site
 npm install
 laravel dev       # the application server, with Tailwind CSS in watch mode
-npm run check     # build the CSS, render every page and check every link
+npm run check     # build the CSS, render every page and check internal links
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). MIT licensed.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for package and website checks and the [benchmark results](benches/README.md). MIT licensed.

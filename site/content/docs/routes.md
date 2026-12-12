@@ -49,28 +49,49 @@ config
 
 When the values come from your application, such as products in a database, write a route provider. Russet calls it at the start of each build:
 
+Here is a provider backed by a local text file. Add `async-trait` with
+`cargo add async-trait`. Create `projects.txt` at the application root with
+one slug per line, such as `rust` and `laravel`. Keep the project handler
+from the [tutorial](/docs/tutorial/) and replace `routes_from` with
+`.route_provider(Projects)`. The provider runs once at the start of each build.
+
 ```rust
 use laravel::Application;
 use russet::{Result, RouteProvider};
 
-pub struct Products;
+struct Projects;
 
 #[async_trait::async_trait]
-impl RouteProvider for Products {
+impl RouteProvider for Projects {
     async fn paths(&self, app: &Application) -> Result<Vec<String>> {
-        let catalog = app.resolve::<Catalog>().await;
-        Ok(catalog.slugs().map(|slug| format!("/products/{slug}")).collect())
+        let file = app.config().app.base_path.join("projects.txt");
+        let input = std::fs::read_to_string(file)?;
+        Ok(input.lines()
+            .map(str::trim)
+            .filter(|slug| !slug.is_empty())
+            .map(|slug| format!("/projects/{slug}"))
+            .collect())
     }
 }
-
-config.section_mut::<RussetConfig>().route_provider(Products);
 ```
+
+## Conflicting routes
+
+If a native handler takes the URL of a Markdown entry or another managed
+target, the build stops even when that handler returns a successful response.
+Move one of the routes. Middleware that replaces a managed response must
+preserve its response extensions so Russet can verify its source.
 
 ## Follow links
 
 `crawl(true)` also publishes each page that a published page links to with `<a href>`. The routes that you select are the start. This finds pages with parameters without a provider, such as each post that a listing links to.
 
 A link that the application cannot render fails the build, and the error names the page with the link. Turn on `crawl` only if every page that a link can reach is public.
+
+The crawler follows at most 10,000 new pages and 32 links from a planned
+page. Repeated URLs and planned targets do not use the page allowance.
+Change these bounds with `max_crawl_pages` and `max_crawl_depth`. A limit
+stops the build and reports the referring URL.
 
 ## What a route can return
 

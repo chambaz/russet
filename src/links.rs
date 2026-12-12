@@ -53,6 +53,8 @@ enum Form {
     Keep,
     /// Every link becomes an absolute URL.
     Absolute,
+    /// Inspect URLs that already contain the deployment prefix.
+    Published,
 }
 
 /// Rewrites links for the published site.
@@ -91,7 +93,7 @@ impl<'a> Linker<'a> {
 
     /// Resolves `link` from the page at the published path `page`, such as `/blog/post/`.
     ///
-    /// Returns `None` for a link to another site, for a link without a path, such as `#top`,
+    /// Returns `None` for a link to another site,
     /// and for a scheme such as `mailto:`.
     pub(crate) fn resolve(&self, page: &str, link: &str) -> Option<SiteLink> {
         self.resolve_from(&self.page_url(page)?, link, Form::Keep)
@@ -99,17 +101,29 @@ impl<'a> Linker<'a> {
 
     fn resolve_from(&self, base: &Url, link: &str, form: Form) -> Option<SiteLink> {
         let link = link.trim();
-        if link.is_empty() || link.starts_with(['#', '?']) {
+        if link.is_empty() {
             return None;
         }
         let url = base.join(link).ok()?;
-        if url.origin().ascii_serialization() != self.site.origin() {
+        if !self.site.same_origin(&url) {
             return None;
         }
-        let path = self.published_path(url.path());
-        let is_absolute = link.starts_with("//") || Url::parse(link).is_ok();
+        let path = if form == Form::Published {
+            let relative = url.path().strip_prefix(self.site.prefix())?;
+            if relative.is_empty() {
+                "/".to_owned()
+            } else if relative.starts_with('/') {
+                relative.to_owned()
+            } else {
+                return None;
+            }
+        } else {
+            self.published_path(url.path())
+        };
+        let is_absolute =
+            link.starts_with("//") || (link.contains(':') && Url::parse(link).is_ok());
         let mut published = if is_absolute || form == Form::Absolute {
-            self.site.origin()
+            self.site.origin().to_owned()
         } else {
             String::new()
         };
@@ -123,7 +137,7 @@ impl<'a> Linker<'a> {
             published.push('#');
             published.push_str(fragment);
         }
-        let fragment = url.fragment().map(decode);
+        let fragment = url.fragment().filter(|f| !f.is_empty()).map(decode);
         Some(SiteLink {
             path,
             published,
@@ -146,6 +160,16 @@ impl<'a> Linker<'a> {
         Ok(self.rewrite_as(page, html, Form::Absolute)?.0)
     }
 
+    /// Read final HTML without modifying the file or adding a second prefix.
+    pub(crate) fn inspect(&self, page: &str, html: &str) -> Result<PageLinks> {
+        self.rewrite_as(
+            &format!("{}{page}", self.site.prefix()),
+            html,
+            Form::Published,
+        )
+        .map(|(_, links)| links)
+    }
+
     fn rewrite_as(&self, page: &str, html: &str, form: Form) -> Result<(String, PageLinks)> {
         let failed = |reason: String| BuildError::Render {
             path: page.to_owned(),
@@ -166,12 +190,20 @@ impl<'a> Linker<'a> {
                     if let Some(fragment) = resolved.fragment {
                         links.fragments.push((resolved.path.clone(), fragment));
                     }
-                    links.anchors.push(resolved.path);
+                    if !link.trim().starts_with(['#', '?']) || *base.borrow() != page_url {
+                        links.anchors.push(resolved.path);
+                    }
                 }
                 Kind::Resource => links.resources.push(resolved.path),
                 Kind::Action => {}
             }
-            Some(resolved.published)
+            if form == Form::Published
+                || (form == Form::Keep && link.trim().starts_with(['#', '?']))
+            {
+                None
+            } else {
+                Some(resolved.published)
+            }
         };
         let handler = element!("*", |element| {
             let tag = element.tag_name();
@@ -190,19 +222,10 @@ impl<'a> Linker<'a> {
             if let Some(id) = element.get_attribute("id") {
                 links.borrow_mut().ids.insert(id);
             }
-            if tag == "a" {
-                if let Some(name) = element.get_attribute("name") {
-                    links.borrow_mut().ids.insert(name);
-                }
-                if let Some(fragment) = element
-                    .get_attribute("href")
-                    .as_deref()
-                    .and_then(|href| href.strip_prefix('#'))
-                    && !fragment.is_empty()
-                {
-                    let path = self.published_path(base.borrow().path());
-                    links.borrow_mut().fragments.push((path, decode(fragment)));
-                }
+            if tag == "a"
+                && let Some(name) = element.get_attribute("name")
+            {
+                links.borrow_mut().ids.insert(name);
             }
             for name in URL_ATTRIBUTES {
                 let Some(value) = element.get_attribute(name) else {
@@ -217,21 +240,11 @@ impl<'a> Linker<'a> {
                     element.set_attribute(name, &published)?;
                 }
             }
-            if let Some(value) = element.get_attribute("srcset")
-                && !value.contains("data:")
-            {
-                let candidates: Vec<String> = value
-                    .split(',')
-                    .map(|candidate| {
-                        let candidate = candidate.trim();
-                        let (url, descriptor) = candidate
-                            .split_once(char::is_whitespace)
-                            .unwrap_or((candidate, ""));
-                        let url = publish(url, Kind::Resource).unwrap_or_else(|| url.to_owned());
-                        format!("{url} {descriptor}").trim().to_owned()
-                    })
-                    .collect();
-                element.set_attribute("srcset", &candidates.join(", "))?;
+            if let Some(value) = element.get_attribute("srcset") {
+                let updated = rewrite_srcset(&value, |url| publish(url, Kind::Resource));
+                if updated != value {
+                    element.set_attribute("srcset", &updated)?;
+                }
             }
             if tag == "meta"
                 && element
@@ -257,6 +270,47 @@ impl<'a> Linker<'a> {
             .map_err(|error| failed(format!("HTML could not be parsed: {error}")))?;
         Ok((html, links.into_inner()))
     }
+}
+
+/// A candidate URL runs up to ASCII whitespace. Commas inside a URL (including
+/// data URIs) belong to it. A trailing comma ends a descriptorless candidate.
+/// Replace only the URL slices so spacing and descriptors survive unchanged.
+fn rewrite_srcset(input: &str, mut rewrite: impl FnMut(&str) -> Option<String>) -> String {
+    let bytes = input.as_bytes();
+    let mut out = String::with_capacity(input.len());
+    let mut cursor = 0;
+    let mut copied = 0;
+    while cursor < bytes.len() {
+        if bytes[cursor].is_ascii_whitespace() || bytes[cursor] == b',' {
+            cursor += 1;
+            continue;
+        }
+        let start = cursor;
+        while cursor < bytes.len() && !bytes[cursor].is_ascii_whitespace() {
+            cursor += 1;
+        }
+        let token = &input[start..cursor];
+        let url = token.trim_end_matches(',');
+        if let Some(new) = rewrite(url) {
+            out.push_str(&input[copied..start]);
+            out.push_str(&new);
+            copied = start + url.len();
+        }
+        if url.len() == token.len() {
+            let mut in_parens = false;
+            while cursor < bytes.len() {
+                match bytes[cursor] {
+                    b'(' => in_parens = true,
+                    b')' => in_parens = false,
+                    b',' if !in_parens => break,
+                    _ => {}
+                }
+                cursor += 1;
+            }
+        }
+    }
+    out.push_str(&input[copied..]);
+    out
 }
 
 /// Decodes a percent-encoded path or fragment, such as `My%20Photo.png`.
@@ -364,7 +418,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             output,
-            r##"<a href="https://example.com/docs/about/">A</a> <img src="https://example.com/docs/blog/post/photo.jpg"> <a href="#note">N</a> <a href="https://other.example/">O</a>"##
+            r##"<a href="https://example.com/docs/about/">A</a> <img src="https://example.com/docs/blog/post/photo.jpg"> <a href="https://example.com/docs/blog/post/#note">N</a> <a href="https://other.example/">O</a>"##
         );
     }
 
@@ -372,8 +426,6 @@ mod tests {
     fn other_links_are_not_changed() {
         for link in [
             "",
-            "#top",
-            "?page=2",
             "https://other.example/about",
             "http://example.com/about",
             "https://example.com:8443/about",
@@ -532,5 +584,38 @@ mod tests {
         let (_, links) =
             rewrite(&site, "/", r#"<meta name="description" content="noindex">"#).unwrap();
         assert!(!links.noindex);
+    }
+
+    #[test]
+    fn rewriting_and_inspection_agree_on_published_paths() {
+        for prefix in ["", "/guide", "/guide/v2"] {
+            let root = site(&format!("https://example.com{prefix}"));
+            let linker = Linker::new(&root, &no_files);
+            for target in [
+                "/",
+                "/blog",
+                "/a%20b/",
+                "../x",
+                "/guide/report.html",
+                "?q=1",
+                "#local",
+            ] {
+                let html = format!(r#"<a href="{target}">go</a>"#);
+                let (published, original) = linker.rewrite("/page/", &html).unwrap();
+                assert_eq!(linker.inspect("/page/", &published).unwrap(), original);
+            }
+        }
+    }
+
+    #[test]
+    fn responsive_urls_keep_descriptors_commas_and_whitespace() {
+        let input = "data:image/png;base64,ABCD 1x,  /a,b.png 2x,
+/icon.svg, /other.png 600w";
+        let out = rewrite_srcset(input, |s| s.starts_with('/').then(|| format!("/prefix{s}")));
+        assert_eq!(
+            out,
+            "data:image/png;base64,ABCD 1x,  /prefix/a,b.png 2x,
+/prefix/icon.svg, /prefix/other.png 600w"
+        );
     }
 }

@@ -37,10 +37,20 @@ The build records each link of each page, and each `id` of each page. After it w
 
 `#top` needs no `id`. A link with a percent-encoded path, such as `/files/My%20Photo.png`, is checked by its decoded name.
 
-`russet:build` reports broken links as warnings. `russet:check` fails on them. To make the build fail too, without a change to the output:
+The checker identifies a document by its output file. A heading on `/about/`
+can also be reached through `/about/index.html#team`. Query parameters do
+not select another document. A link such as `?print=true#team` still needs a
+matching heading. Feed content resolves these references to absolute article URLs.
+
+The checker validates local page and resource paths in supported attributes,
+including individual local candidates mixed with data URIs in `srcset`. It
+checks fragments on anchor links to rendered HTML pages. External sites, form
+actions, URLs in CSS and JavaScript, and links inside feed XML are outside
+the check. A repeated problem reports its first referring page.
+
+Both `russet:build` and `russet:check` fail on broken links by default. To publish
+with warnings while keeping the check command strict, use the following setting.
 
 ```rust
-config.section_mut::<RussetConfig>().fail_on_broken_links(true);
+config.section_mut::<RussetConfig>().fail_on_broken_links(false);
 ```
-
-This site turns it on, so each link in this documentation is checked.

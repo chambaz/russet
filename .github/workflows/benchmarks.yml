@@ -1,0 +1,17 @@
+name: Publishing benchmarks
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  publishing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: python3 benches/run.py | tee publishing.jsonl
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: publishing-benchmarks
+          path: publishing.jsonl

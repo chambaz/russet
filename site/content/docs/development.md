@@ -30,6 +30,8 @@ With `APP_DEBUG=true`, the server helps you while you edit:
 - **Content reload.** When a file of a collection changes, the next request reads the content again. A file with an error shows the error page until you fix it.
 - **Live reload.** Each HTML page gets a small script. Once a second, it asks the server for the version of the project, and reloads the page when the version changes.
 
+Tabs share a version scan for up to 250 milliseconds. The next page request still checks content immediately.
+
 The version changes when a file of the project changes, such as content, a view, a file in `data/` or a file in `public/`. It also changes when the server restarts. Changes in `src/`, `target/`, `node_modules/`, `storage/`, hidden folders and the output folders are ignored. A change to Rust code needs a new build of the application: restart the server. Open pages reload when the server is back.
 
 A build never has the script, even in debug mode. Without debug mode, the server reads the content once and adds no script.
@@ -54,4 +56,4 @@ These commands use `_site-drafts/`, so a draft build never replaces the real out
 laravel russet:check
 ```
 
-This renders every page and checks every link, without a change to the output. Run it in CI. See [Commands](/docs/commands/).
+This renders every page and checks internal links, without a change to the output. Run it in CI. See [Commands](/docs/commands/).

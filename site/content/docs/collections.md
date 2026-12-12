@@ -96,6 +96,10 @@ A file that does not match `Post` fails the build, with the file name and the fi
 
 An entry with `draft = true`, or with a date in the future, is not published. It is left out of listings, feeds and the sitemap. `russet:build --drafts` includes drafts, and writes to `_site-drafts/`. While you work, `RUSSET_DRAFTS=true` shows them in the server. See [Development](/docs/development/#drafts).
 
+Russet takes the calendar date from a date-time and compares it with the
+build machine’s local date. A time later today counts as today. Schedule
+another build to make future posts appear when the date changes.
+
 ## Listings
 
 `.index(path, view)` adds a listing page. Its view receives the entries, newest first. Entries without a date come last.

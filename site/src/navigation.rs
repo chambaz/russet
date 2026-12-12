@@ -18,7 +18,7 @@ pub struct Section {
 pub const SECTIONS: &[Section] = &[
     Section {
         label: "Get started",
-        pages: &["", "installation", "how-it-works"],
+        pages: &["", "installation", "tutorial", "how-it-works"],
     },
     Section {
         label: "Guides",
@@ -30,6 +30,7 @@ pub const SECTIONS: &[Section] = &[
             "links",
             "development",
             "deployment",
+            "guides/troubleshooting",
         ],
     },
     Section {
@@ -123,15 +124,26 @@ mod tests {
                 assert!(listed.insert(page.to_string()), "{page} is listed twice");
             }
         }
-        let files: BTreeSet<String> = std::fs::read_dir("content/docs")
-            .unwrap()
-            .map(|entry| entry.unwrap().path())
-            .filter(|path| path.extension().is_some_and(|e| e == "md"))
-            .map(|path| {
-                let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
-                if stem == "index" { String::new() } else { stem }
-            })
-            .collect();
+        fn discover(dir: &std::path::Path, files: &mut BTreeSet<String>) {
+            for item in std::fs::read_dir(dir).unwrap() {
+                let path = item.unwrap().path();
+                if path.is_dir() {
+                    discover(&path, files);
+                } else if path.extension().is_some_and(|e| e == "md")
+                    && !path.ends_with("_index.md")
+                {
+                    let relative = path.strip_prefix("content/docs").unwrap();
+                    let slug = if relative.ends_with("index.md") {
+                        relative.parent().unwrap().to_owned()
+                    } else {
+                        relative.with_extension("")
+                    };
+                    assert!(files.insert(slug.to_string_lossy().replace('\\', "/")));
+                }
+            }
+        }
+        let mut files = BTreeSet::new();
+        discover(std::path::Path::new("content/docs"), &mut files);
         assert_eq!(listed, files);
     }
 }
