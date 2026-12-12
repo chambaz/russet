@@ -36,6 +36,10 @@ pub async fn build(
     #[arg(long)] drafts: bool,
 ) -> laravel::Result<()> {
     console.info("Building static site...");
+    let (exact, prefixes) = app.config().section::<RussetConfig>().link_exemptions();
+    if !exact.is_empty() || !prefixes.is_empty() {
+        console.info(format!("Link exemptions {exact:?}, subtrees {prefixes:?}"));
+    }
     let options = BuildOptions::default().with_drafts(drafts);
     let report = match BuildService.build(app, &options).await {
         Ok(report) => report,
@@ -82,6 +86,10 @@ pub async fn list(
     console: &mut Console,
     #[arg(long)] drafts: bool,
 ) -> laravel::Result<()> {
+    let (exact, prefixes) = app.config().section::<RussetConfig>().link_exemptions();
+    if !exact.is_empty() || !prefixes.is_empty() {
+        console.info(format!("Link exemptions {exact:?}, subtrees {prefixes:?}"));
+    }
     let options = BuildOptions::default().with_drafts(drafts);
     let report = BuildService
         .check(app, &options)
@@ -113,6 +121,10 @@ pub async fn check(
     console: &mut Console,
     #[arg(long)] drafts: bool,
 ) -> laravel::Result<()> {
+    let (exact, prefixes) = app.config().section::<RussetConfig>().link_exemptions();
+    if !exact.is_empty() || !prefixes.is_empty() {
+        console.info(format!("Link exemptions {exact:?}, subtrees {prefixes:?}"));
+    }
     let options = BuildOptions::default().with_drafts(drafts);
     let report = BuildService
         .check(app, &options)

@@ -42,7 +42,13 @@ impl SiteLinks {
         }
     }
 
-    pub(super) fn validate(self, staging: &Path) -> Vec<BrokenLink> {
+    pub(super) fn validate(
+        mut self,
+        staging: &Path,
+        config: &crate::RussetConfig,
+    ) -> Vec<BrokenLink> {
+        self.paths.retain(|path, _| !config.ignores(path));
+        self.fragments.retain(|(path, _), _| !config.ignores(path));
         let fragments = self.broken_fragments();
         let mut missing: Vec<_> = self
             .paths

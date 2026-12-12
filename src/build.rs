@@ -222,7 +222,7 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
     } else {
         SiteLinks::from_staging(staging, &site, &targets)?
     };
-    let broken_links = links.validate(staging);
+    let broken_links = links.validate(staging, config);
     timings.validation = start.elapsed();
     if publish && config.fail_on_broken_links && !broken_links.is_empty() {
         return Err(BuildError::BrokenLinks(broken_links));
@@ -357,6 +357,9 @@ async fn render_pages(
         writing += start.elapsed();
         if config.crawl {
             for path in &links.anchors {
+                if config.ignores(path) {
+                    continue;
+                }
                 let source = ExportSource::Crawled {
                     from: target.canonical_path.clone(),
                 };

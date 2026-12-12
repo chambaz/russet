@@ -77,6 +77,8 @@ pub struct RussetConfig {
     pub(crate) tasks: Vec<Arc<dyn BuildTask>>,
     /// Errors from builder calls, reported by `validate`.
     invalid: Vec<String>,
+    ignored: Vec<String>,
+    prefixes: Vec<String>,
 }
 
 impl Default for RussetConfig {
@@ -100,11 +102,36 @@ impl Default for RussetConfig {
             providers: vec![],
             tasks: vec![],
             invalid: vec![],
+            ignored: vec![],
+            prefixes: vec![],
         }
     }
 }
 
 impl RussetConfig {
+    /// Exempts one application path from crawling and link validation.
+    pub fn ignore_link(&mut self, path: impl Into<String>) -> &mut Self {
+        self.ignored.push(path.into());
+        self
+    }
+    /// Exempts an entire route subtree, matching on segment boundaries.
+    pub fn ignore_link_prefix(&mut self, path: impl Into<String>) -> &mut Self {
+        self.prefixes.push(path.into());
+        self
+    }
+    /// Exact exemptions and exempt subtrees.
+    pub fn link_exemptions(&self) -> (&[String], &[String]) {
+        (&self.ignored, &self.prefixes)
+    }
+    pub(crate) fn ignores(&self, path: &str) -> bool {
+        let path = path.trim_end_matches('/');
+        self.ignored.iter().any(|p| p.trim_end_matches('/') == path)
+            || self.prefixes.iter().any(|prefix| {
+                path.strip_prefix(prefix.trim_end_matches('/'))
+                    .is_some_and(|s| s.is_empty() || s.starts_with('/'))
+            })
+    }
+
     /// Returns the configured timeout.
     pub fn get_timeout(&self) -> Duration {
         self.timeout
@@ -354,7 +381,12 @@ impl RussetConfig {
         self.validate_limits()?;
         self.validate_collections()?;
         self.validate_directories()?;
-        for path in &self.routes {
+        for path in self
+            .routes
+            .iter()
+            .chain(&self.ignored)
+            .chain(&self.prefixes)
+        {
             validate_url_path(path)?;
         }
         Ok(())

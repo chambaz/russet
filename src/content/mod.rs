@@ -526,8 +526,8 @@ fn bundle_assets(index: &Path) -> Result<Vec<PathBuf>> {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
     use super::*;
+    use std::fs;
 
     fn site(files: &[(&str, &str)]) -> (tempfile::TempDir, RussetConfig) {
         let temp = tempfile::tempdir().unwrap();

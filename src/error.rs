@@ -140,6 +140,9 @@ impl BuildError {
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum RenderFailure {
+    /// The view failed to render.
+    #[error("{0}")]
+    Template(String),
     /// The path does not make a valid request URL.
     #[error("invalid URL: {0}")]
     InvalidUrl(String),
