@@ -32,17 +32,25 @@ use walkdir::WalkDir;
 #[derive(Debug, Clone, Serialize)]
 #[non_exhaustive]
 pub struct ContentEntry {
+    /// The name of the collection.
     pub collection: String,
+    /// The URL segment of the entry, or its path in a `{path}` collection.
     pub slug: String,
+    /// The `title` field of the front matter.
     pub title: String,
+    /// The `description` field of the front matter.
     pub description: Option<String>,
     /// The URL path of the entry in the application, such as `/blog/hello/`.
     pub permalink: String,
+    /// The publication date. Entries are sorted by it, newest first.
     pub date: Option<Date>,
+    /// The date of the last change, for the sitemap and Atom feeds.
     pub updated: Option<Date>,
     /// True if the entry is marked as a draft or has a date in the future.
     pub draft: bool,
+    /// The `tags` field of the front matter.
     pub tags: Vec<String>,
+    /// The view of the entry.
     pub template: String,
     /// The front matter fields that Russet does not read. Read it with [`Self::data`].
     data: EntryData,
@@ -52,11 +60,13 @@ pub struct ContentEntry {
     pub word_count: usize,
     /// The reading time of the body in minutes, rounded up.
     pub reading_time: usize,
+    /// The HTML of the body. Views receive it as `content`.
     #[serde(skip_serializing)]
     pub body_html: String,
     /// The Markdown source of the body, without the front matter.
     #[serde(skip_serializing)]
     pub markdown: String,
+    /// The absolute path of the Markdown file.
     #[serde(skip_serializing)]
     pub source_path: PathBuf,
     /// The files next to `index.md` in a page bundle, such as images.
@@ -192,7 +202,14 @@ impl ContentRepository {
         for collection in &config.collections {
             let mut slugs = BTreeSet::new();
             let root = base.join(&collection.directory);
-            for file in WalkDir::new(&root).sort_by_file_name() {
+            // Hidden files and folders, such as `.obsidian/` and `.DS_Store`, are not content.
+            let files = WalkDir::new(&root)
+                .sort_by_file_name()
+                .into_iter()
+                .filter_entry(|file| {
+                    file.depth() == 0 || !file.file_name().to_string_lossy().starts_with('.')
+                });
+            for file in files {
                 let file = file.map_err(|e| BuildError::content(&root, e))?;
                 if file.file_type().is_symlink() {
                     return Err(BuildError::Symlink(file.into_path()));
@@ -557,6 +574,20 @@ mod tests {
     #[derive(Debug, serde::Deserialize, Serialize)]
     struct Post {
         author: String,
+    }
+
+    #[test]
+    fn hidden_files_and_folders_are_not_content() {
+        let repo = discover(
+            &[
+                ("content/blog/a.md", "---\ntitle: A\n---\n"),
+                ("content/blog/.draft.md", "not an entry"),
+                ("content/blog/.obsidian/notes.md", "not an entry"),
+            ],
+            false,
+        )
+        .unwrap();
+        assert_eq!(repo.all().len(), 1);
     }
 
     #[test]

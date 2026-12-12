@@ -50,7 +50,8 @@ impl Markdown<'_> {
     /// Converts Markdown to HTML.
     ///
     /// Each heading gets an `id` from its text, unless it has one, such as `## Install {#setup}`.
-    /// Links and images with a scheme other than `http`, `https` or `mailto` point to `#`.
+    /// Links and images with a scheme that a browser can run, such as `javascript:`, point to
+    /// `#`.
     pub(crate) fn render(&self, markdown: &str) -> Result<Document> {
         let mut options = Options::ENABLE_TABLES
             | Options::ENABLE_STRIKETHROUGH

@@ -149,8 +149,10 @@ impl<'a> Linker<'a> {
     /// page with its links.
     ///
     /// The attributes `href`, `src`, `poster`, `action` and `srcset` of all elements are
-    /// rewritten. The `content` of a `<meta>` element is rewritten if it is an absolute URL of
-    /// the site. Relative links resolve from `<base href>` if the page has one.
+    /// rewritten. So are `imagesrcset` of `<link>`, `data` of `<object>`, `formaction` of
+    /// `<button>` and `<input>`, and `xlink:href` of SVG `<use>` and `<image>`. The `content` of
+    /// a `<meta>` element is rewritten if it is an absolute URL of the site. Relative links
+    /// resolve from `<base href>` if the page has one.
     pub(crate) fn rewrite(&self, page: &str, html: &str) -> Result<(String, PageLinks)> {
         self.rewrite_as(page, html, Form::Keep)
     }
@@ -240,10 +242,31 @@ impl<'a> Linker<'a> {
                     element.set_attribute(name, &published)?;
                 }
             }
-            if let Some(value) = element.get_attribute("srcset") {
+            // Attributes of a few elements only, so other elements are not searched for them.
+            let (extra, candidates): (&[&str], &str) = match tag.as_str() {
+                "object" => (&["data"], ""),
+                "use" | "image" | "feimage" => (&["xlink:href"], ""),
+                "button" | "input" => (&["formaction"], ""),
+                "link" => (&[], "imagesrcset"),
+                _ => (&[], "srcset"),
+            };
+            for &name in extra {
+                let kind = match name {
+                    "formaction" => Kind::Action,
+                    _ => Kind::Resource,
+                };
+                if let Some(value) = element.get_attribute(name)
+                    && let Some(published) = publish(&value, kind)
+                {
+                    element.set_attribute(name, &published)?;
+                }
+            }
+            if !candidates.is_empty()
+                && let Some(value) = element.get_attribute(candidates)
+            {
                 let updated = rewrite_srcset(&value, |url| publish(url, Kind::Resource));
                 if updated != value {
-                    element.set_attribute("srcset", &updated)?;
+                    element.set_attribute(candidates, &updated)?;
                 }
             }
             if tag == "meta"
@@ -484,6 +507,26 @@ mod tests {
                 "/img/a@2x.png",
                 "/img/p.jpg",
             ]
+        );
+    }
+
+    #[test]
+    fn rewrites_the_attributes_of_single_elements() {
+        let html = r##"<link rel="preload" as="image" imagesrcset="/a.png 1x, /b.png 2x"><object data="/guide.pdf"></object><svg><use xlink:href="/sprite.svg#home"/><use xlink:href="#local"/></svg><form><button formaction="/send">Send</button></form><p data="/not-a-link"></p>"##;
+        let (output, links) = rewrite(&site("https://example.com/docs"), "/", html).unwrap();
+        for expected in [
+            r#"imagesrcset="/docs/a.png 1x, /docs/b.png 2x""#,
+            r#"<object data="/docs/guide.pdf">"#,
+            r##"xlink:href="/docs/sprite.svg#home""##,
+            r##"<use xlink:href="#local"/>"##,
+            r#"<button formaction="/docs/send/">"#,
+            r#"<p data="/not-a-link">"#,
+        ] {
+            assert!(output.contains(expected), "{expected}\n{output}");
+        }
+        assert_eq!(
+            links.resources,
+            ["/a.png", "/b.png", "/guide.pdf", "/sprite.svg", "/"]
         );
     }
 

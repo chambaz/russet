@@ -46,6 +46,7 @@ pub struct RussetConfig {
     pub assets: Vec<PathBuf>,
     /// The URL paths to export.
     pub routes: Vec<String>,
+    /// The Markdown collections.
     pub collections: Vec<MarkdownCollection>,
     /// Whether to write `sitemap.xml`. The default is true.
     pub(crate) sitemap: bool,
@@ -70,7 +71,9 @@ pub struct RussetConfig {
     pub(crate) timeout: Duration,
     /// The maximum size of one response body in bytes. The default is 16 MiB.
     pub(crate) max_body: usize,
+    /// The providers of URL paths that are known only at build time.
     pub providers: Vec<Arc<dyn RouteProvider>>,
+    /// The custom steps of the build.
     pub tasks: Vec<Arc<dyn BuildTask>>,
     /// Errors from builder calls, reported by `validate`.
     invalid: Vec<String>,
@@ -152,6 +155,7 @@ impl RussetConfig {
         self.max_crawl_depth
     }
 
+    /// Sets the output directory. A build with drafts uses the same name with `-drafts`.
     pub fn output_dir(&mut self, path: impl Into<PathBuf>) -> &mut Self {
         self.output = path.into();
         self
@@ -187,6 +191,7 @@ impl RussetConfig {
         self
     }
 
+    /// Adds a Markdown collection.
     pub fn collection(&mut self, collection: MarkdownCollection) -> &mut Self {
         self.collections.push(collection);
         self
@@ -249,6 +254,7 @@ impl RussetConfig {
         self
     }
 
+    /// Adds a custom step to the build.
     pub fn build_task(&mut self, task: impl BuildTask + 'static) -> &mut Self {
         self.tasks.push(Arc::new(task));
         self
@@ -363,6 +369,7 @@ fn first_component_in(path: &Path, names: &[&str]) -> bool {
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct MarkdownCollection {
+    /// The name of the collection, such as `blog`.
     pub name: String,
     /// The source directory. The default is `content/<name>`.
     pub directory: PathBuf,
@@ -377,6 +384,7 @@ pub struct MarkdownCollection {
     pub index: Option<(String, String)>,
     /// The number of entries on one listing page. The default is all entries on one page.
     pub per_page: Option<usize>,
+    /// The RSS and Atom feeds.
     pub feeds: Vec<Feed>,
     /// The taxonomies, such as `tags`.
     pub taxonomies: Vec<Taxonomy>,
@@ -387,6 +395,7 @@ pub struct MarkdownCollection {
 }
 
 impl MarkdownCollection {
+    /// A collection of the files in `content/<name>`, published at `/<name>/{slug}/`.
     pub fn new(name: impl Into<String>) -> Self {
         let name = name.into();
         Self {
@@ -429,6 +438,7 @@ impl MarkdownCollection {
         self
     }
 
+    /// Sets the source directory, relative to the base directory of the application.
     pub fn directory(mut self, path: impl Into<PathBuf>) -> Self {
         self.directory = path.into();
         self
@@ -445,6 +455,7 @@ impl MarkdownCollection {
         self
     }
 
+    /// Sets the view of an entry. The `template` field of the front matter replaces it.
     pub fn template(mut self, name: impl Into<String>) -> Self {
         self.template = name.into();
         self

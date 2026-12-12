@@ -26,7 +26,7 @@ Each link of a published page to the site is rewritten to the URL that the publi
 
 A path that ends in a segment with a dot is a file. A path to a file of the output keeps its form, even without an extension. Every other path is a page, and gets a trailing slash.
 
-These attributes are rewritten: `href`, `src`, `srcset`, `poster` and `action`. So is the `content` of a `<meta>` element that is an absolute URL of the site, such as `og:url`. A relative link resolves from the published URL of its page, or from `<base href>`, as a browser resolves it. URLs in CSS, JavaScript and other files are not rewritten.
+These attributes are rewritten: `href`, `src`, `srcset`, `poster` and `action`. So are `imagesrcset` of `<link>`, `data` of `<object>`, `formaction` of buttons, and `xlink:href` of SVG `<use>` and `<image>`. So is the `content` of a `<meta>` element that is an absolute URL of the site, such as `og:url`. A relative link resolves from the published URL of its page, or from `<base href>`, as a browser resolves it. URLs in CSS, JavaScript, inline styles, `<meta http-equiv="refresh">` and other files are not rewritten.
 
 ## Broken links
 

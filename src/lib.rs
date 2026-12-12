@@ -3,6 +3,7 @@
 //! Register [`RussetServiceProvider`], select routes and collections in
 //! [`RussetConfig`], then run the `russet:build` command. Each page is rendered through the
 //! application router, so handlers, middleware and views behave as they do on a server.
+#![warn(missing_docs)]
 mod build;
 mod config;
 mod console;

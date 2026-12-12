@@ -30,6 +30,7 @@ pub struct ExportTarget {
     pub canonical_path: String,
     /// The output file relative to the output directory, such as `about/index.html`.
     pub output_path: PathBuf,
+    /// Where the target comes from.
     pub source: ExportSource,
     /// The location that the route redirects to. It is known only after the route is rendered.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -74,20 +75,41 @@ pub enum ExportSource {
     /// A path from a [`RouteProvider`].
     Programmatic,
     /// The listing page of a collection.
-    CollectionIndex { collection: String },
+    CollectionIndex {
+        /// The name of the collection.
+        collection: String,
+    },
     /// One entry of a collection.
-    CollectionEntry { collection: String, slug: String },
+    CollectionEntry {
+        /// The name of the collection.
+        collection: String,
+        /// The slug of the entry.
+        slug: String,
+    },
     /// A file of a page bundle, such as an image next to `index.md`.
-    BundleFile { collection: String, slug: String },
+    BundleFile {
+        /// The name of the collection.
+        collection: String,
+        /// The slug of the entry that has the file.
+        slug: String,
+    },
     /// The feed of a collection.
-    Feed { collection: String },
+    Feed {
+        /// The name of the collection.
+        collection: String,
+    },
     /// The list of terms of a taxonomy, or a page of one term.
     Taxonomy {
+        /// The name of the collection.
         collection: String,
+        /// The name of the taxonomy.
         taxonomy: String,
     },
     /// A page that a crawl found through a link on the page `from`.
-    Crawled { from: String },
+    Crawled {
+        /// The URL path of the page that has the link.
+        from: String,
+    },
 }
 
 impl fmt::Display for ExportSource {

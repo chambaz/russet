@@ -16,7 +16,12 @@ pub enum BuildError {
     InvalidPath(String),
     /// A content file could not be read, parsed or validated.
     #[error("{}: {message}", path.display())]
-    Content { path: PathBuf, message: String },
+    Content {
+        /// The content file.
+        path: PathBuf,
+        /// What is wrong with the file.
+        message: String,
+    },
     /// Two sources write the same output file, or a file and a directory share a name.
     #[error(
         "output collision: {} ({origin}) with {} ({existing_origin})",
@@ -24,9 +29,13 @@ pub enum BuildError {
         existing_path.display()
     )]
     Collision {
+        /// The output file of the second source.
         path: PathBuf,
+        /// The second source.
         origin: String,
+        /// The output file of the first source.
         existing_path: PathBuf,
+        /// The first source.
         existing_origin: String,
     },
     /// A route did not return a page that can be published.
@@ -35,9 +44,11 @@ pub enum BuildError {
         linked_from.as_ref().map(|page| format!(" (linked from {page})")).unwrap_or_default()
     )]
     Render {
+        /// The URL path that was requested.
         path: String,
         /// The page whose link a crawl followed to find this path.
         linked_from: Option<String>,
+        /// Why the response cannot be published.
         reason: RenderFailure,
     },
     /// A symbolic link was found where only regular files and directories are allowed.
@@ -58,15 +69,20 @@ pub enum BuildError {
     /// A registered build task failed.
     #[error("build task {name} failed: {error}")]
     Task {
+        /// The name of the task.
         name: String,
+        /// The error of the task.
         #[source]
         error: Box<BuildError>,
     },
     /// The next discovered page exceeds a configured crawl limit.
     #[error("crawl limit {limit} exceeded at {path} (linked from {from})")]
     CrawlLimit {
+        /// The limit and its value, such as `max_crawl_pages=10000`.
         limit: String,
+        /// The URL path that exceeds the limit.
         path: String,
+        /// The page that links to the path.
         from: String,
     },
     /// A task removed a file required by the export plan.
@@ -81,10 +97,13 @@ pub enum BuildError {
     /// A file operation failed.
     #[error("{}: {error}", path.display())]
     File {
+        /// The file or directory.
         path: PathBuf,
+        /// The error of the operation.
         #[source]
         error: io::Error,
     },
+    /// An input or output error without a path.
     #[error(transparent)]
     Io(#[from] io::Error),
     /// An error from a route provider or a build task.
@@ -121,19 +140,30 @@ impl BuildError {
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum RenderFailure {
+    /// The path does not make a valid request URL.
     #[error("invalid URL: {0}")]
     InvalidUrl(String),
     /// The router served a different handler at a managed URL.
     #[error("expected {expected}, but another handler rendered this URL ({actual})")]
-    UnexpectedSource { expected: String, actual: String },
+    UnexpectedSource {
+        /// The source that the export plan expects, such as a Markdown file.
+        expected: String,
+        /// The handler that rendered the URL.
+        actual: String,
+    },
+    /// The status is not `200 OK`, and the response is not a redirect.
     #[error("HTTP {0}, expected 200 OK")]
     Status(StatusCode),
+    /// A page has a content type other than `text/html`.
     #[error("expected text/html, received {}", if .0.is_empty() { "no content type" } else { .0 })]
     ContentType(String),
+    /// The response took longer than the configured timeout.
     #[error("request timeout after {0:?}")]
     Timeout(Duration),
+    /// The body could not be read, or is larger than the configured limit.
     #[error("response body: {0}")]
     Body(String),
+    /// The body of a page is not UTF-8.
     #[error("response is not valid UTF-8")]
     InvalidUtf8,
 }

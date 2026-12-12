@@ -34,7 +34,7 @@ A fence can have a title, such as `` ```rust title="src/lib.rs" ``. The code blo
 
 ## Headings
 
-Each heading gets an `id`, as GitHub makes it: `## Getting started` gets `id="getting-started"`. A second heading with the same text gets `-1`. To set the `id`, write `## Getting started {#start}`. Other heading attributes are dropped.
+Each heading gets an `id`, as GitHub makes it: `## Getting started` gets `id="getting-started"`. A second heading with the same text gets `-1`. To set the `id`, write `## Getting started {#start}`. Classes, such as `{.lead}`, are kept. Other heading attributes are dropped.
 
 The headings of an entry are in `page.toc`, for a table of contents. An entry also has `page.word_count` and `page.reading_time` in minutes.
 
