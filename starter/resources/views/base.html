@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {{ seo() }}
+  <link rel="stylesheet" href="{{ asset_url('site.css', fingerprint=true) }}">
+</head>
+<body>
+  <header><a href="/">{{ site.title }}</a></header>
+  <main>{% block content %}{% endblock %}</main>
+  <footer><a href="/atom.xml">Subscribe via Atom</a></footer>
+</body>
+</html>
