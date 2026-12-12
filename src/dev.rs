@@ -18,7 +18,7 @@ use std::{
 use walkdir::WalkDir;
 
 /// The route that returns the version of the project.
-pub(crate) const VERSION_PATH: &str = "/_static/version";
+pub(crate) const VERSION_PATH: &str = "/_russet/version";
 
 /// The largest page that gets the live reload script.
 const MAX_PAGE: usize = 16 * 1024 * 1024;

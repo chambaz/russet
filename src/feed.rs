@@ -6,7 +6,7 @@ use crate::{
     paths::{is_page, output_path},
     site::SiteUrl,
 };
-use jiff::{ZonedDateTime, civil::Date};
+use jiff::civil::Date;
 use std::{collections::HashMap, fmt::Write};
 
 /// The maximum number of entries in one feed.
@@ -126,7 +126,7 @@ impl Feed {
                     .iter()
                     .map(|(entry, date)| entry.updated.unwrap_or(*date))
                     .max()
-                    .unwrap_or_else(|| ZonedDateTime::now().date());
+                    .unwrap_or(Date::constant(1970, 1, 1));
                 atom_header(&mut xml, &feed, updated);
                 for (entry, date) in entries {
                     atom_entry(&mut xml, site, &linker, entry, date)?;

@@ -207,6 +207,7 @@ impl<'a> Linker<'a> {
                 Some(resolved.published)
             }
         };
+        let mut explicit_ids = HashSet::new();
         let handler = element!("*", |element| {
             let tag = element.tag_name();
             if tag == "base"
@@ -222,6 +223,9 @@ impl<'a> Linker<'a> {
                 return Ok(());
             }
             if let Some(id) = element.get_attribute("id") {
+                if !explicit_ids.insert(id.clone()) {
+                    return Err(format!("duplicate id {id:?} on {page}").into());
+                }
                 links.borrow_mut().ids.insert(id);
             }
             if tag == "a"

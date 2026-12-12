@@ -41,40 +41,40 @@ const PRIVATE_ASSETS: [&str; 5] = ["src", "storage", ".git", ".env", "target"];
 #[non_exhaustive]
 pub struct RussetConfig {
     /// The output directory. The default is `_site`.
-    pub output: PathBuf,
+    pub(crate) output: PathBuf,
     /// Directories whose files are copied to the output root. The default is `public`.
-    pub assets: Vec<PathBuf>,
+    pub(crate) assets: Vec<PathBuf>,
     /// The URL paths to export.
-    pub routes: Vec<String>,
+    pub(crate) routes: Vec<String>,
     /// The Markdown collections.
-    pub collections: Vec<MarkdownCollection>,
+    pub(crate) collections: Vec<MarkdownCollection>,
     /// Whether to write `sitemap.xml`. The default is true.
     pub(crate) sitemap: bool,
     /// Whether to export the pages that exported pages link to. The default is false.
-    pub crawl: bool,
+    pub(crate) crawl: bool,
     pub(crate) max_crawl_pages: usize,
     pub(crate) max_crawl_depth: usize,
     /// Whether to export every `GET` route and redirect route of the application that has no
     /// parameters. The default is false.
-    pub export_routes: bool,
+    pub(crate) export_routes: bool,
     /// The syntax highlighting of code blocks in Markdown. The default is none.
-    pub highlighting: Option<Highlighting>,
+    pub(crate) highlighting: Option<Highlighting>,
     /// Whether Markdown writes typographic quotes, dashes and ellipses. The default is false.
-    pub smart_punctuation: bool,
+    pub(crate) smart_punctuation: bool,
     /// Whether `russet:build` fails if a page links to a path that is not in the output. The
     /// default is true. Set to false to publish with warnings. `russet:check` always fails on them.
-    pub fail_on_broken_links: bool,
+    pub(crate) fail_on_broken_links: bool,
     /// Whether the server shows drafts and future-dated entries. The default is the value of
     /// `RUSSET_DRAFTS`, or false. A build includes drafts only with `--drafts`.
-    pub serve_drafts: bool,
+    pub(crate) serve_drafts: bool,
     /// The time limit for one route. The default is 30 seconds.
     pub(crate) timeout: Duration,
     /// The maximum size of one response body in bytes. The default is 16 MiB.
     pub(crate) max_body: usize,
     /// The providers of URL paths that are known only at build time.
-    pub providers: Vec<Arc<dyn RouteProvider>>,
+    pub(crate) providers: Vec<Arc<dyn RouteProvider>>,
     /// The custom steps of the build.
-    pub tasks: Vec<Arc<dyn BuildTask>>,
+    pub(crate) tasks: Vec<Arc<dyn BuildTask>>,
     /// Errors from builder calls, reported by `validate`.
     invalid: Vec<String>,
 }
@@ -105,6 +105,76 @@ impl Default for RussetConfig {
 }
 
 impl RussetConfig {
+    /// Returns the configured timeout.
+    pub fn get_timeout(&self) -> Duration {
+        self.timeout
+    }
+    /// Returns the configured sitemap.
+    pub fn get_sitemap(&self) -> bool {
+        self.sitemap
+    }
+    /// Returns the configured max_body.
+    pub fn get_max_body(&self) -> usize {
+        self.max_body
+    }
+    /// Returns the configured max_crawl_pages.
+    pub fn get_max_crawl_pages(&self) -> usize {
+        self.max_crawl_pages
+    }
+    /// Returns the configured max_crawl_depth.
+    pub fn get_max_crawl_depth(&self) -> usize {
+        self.max_crawl_depth
+    }
+
+    /// Returns the configured output.
+    pub fn get_output(&self) -> &Path {
+        &self.output
+    }
+    /// Returns the configured assets.
+    pub fn get_assets(&self) -> &[PathBuf] {
+        &self.assets
+    }
+    /// Returns the configured routes.
+    pub fn get_routes(&self) -> &[String] {
+        &self.routes
+    }
+    /// Returns the configured collections.
+    pub fn get_collections(&self) -> &[MarkdownCollection] {
+        &self.collections
+    }
+    /// Returns the configured crawl.
+    pub fn get_crawl(&self) -> bool {
+        self.crawl
+    }
+    /// Returns the configured export routes.
+    pub fn get_export_routes(&self) -> bool {
+        self.export_routes
+    }
+    /// Returns the configured highlighting.
+    pub fn get_highlighting(&self) -> &Option<Highlighting> {
+        &self.highlighting
+    }
+    /// Returns the configured smart punctuation.
+    pub fn get_smart_punctuation(&self) -> bool {
+        self.smart_punctuation
+    }
+    /// Returns the configured fail on broken links.
+    pub fn get_fail_on_broken_links(&self) -> bool {
+        self.fail_on_broken_links
+    }
+    /// Returns the configured serve drafts.
+    pub fn get_serve_drafts(&self) -> bool {
+        self.serve_drafts
+    }
+    /// Returns the configured providers.
+    pub fn get_providers(&self) -> &[Arc<dyn RouteProvider>] {
+        &self.providers
+    }
+    /// Returns the configured tasks.
+    pub fn get_tasks(&self) -> &[Arc<dyn BuildTask>] {
+        &self.tasks
+    }
+
     /// Whether to write sitemap.xml.
     pub fn sitemap(&mut self, value: bool) -> &mut Self {
         self.sitemap = value;

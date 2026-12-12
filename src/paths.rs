@@ -38,7 +38,8 @@ fn decode_segment(segment: &str) -> Option<String> {
         .decode_utf8()
         .ok()?
         .into_owned();
-    let safe = decoded != "."
+    let safe = portable(&decoded)
+        && decoded != "."
         && decoded != ".."
         && !decoded.contains(['/', '\\'])
         && !decoded.chars().any(char::is_control);
@@ -121,12 +122,51 @@ pub(crate) fn is_page(output: &Path) -> bool {
         .is_some_and(|extension| extension == "html")
 }
 
+fn portable(name: &str) -> bool {
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end()
+        .to_ascii_uppercase();
+    !name.ends_with([' ', '.'])
+        && !name.contains(['<', '>', ':', '"', '/', '\\', '|', '?', '*'])
+        && !name.chars().any(char::is_control)
+        && !matches!(
+            stem.as_str(),
+            "CON" | "NUL" | "PRN" | "AUX" | "CONIN$" | "CONOUT$"
+        )
+        && !stem
+            .strip_prefix("COM")
+            .or_else(|| stem.strip_prefix("LPT"))
+            .is_some_and(|n| {
+                matches!(
+                    n,
+                    "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+                )
+            })
+}
+
+#[test]
+fn encoded_and_reserved_names_are_rejected() {
+    for path in [
+        "/a%3Ab/",
+        "/a%2A/",
+        "/%3Cb%3Ex/",
+        "/Nul.txt",
+        "/a%20/",
+        "/com1/",
+    ] {
+        assert!(validate_url_path(path).is_err(), "{path}");
+    }
+}
+
 /// Checks that a filesystem path is relative and cannot leave its root.
 pub(crate) fn ensure_relative(path: &Path) -> Result<()> {
     if path.as_os_str().is_empty()
         || path
             .components()
-            .any(|c| !matches!(c, Component::Normal(_)))
+            .any(|c| !matches!(c, Component::Normal(s) if s.to_str().is_some_and(portable)))
     {
         return Err(BuildError::InvalidPath(format!(
             "expected a safe relative path, found {}",
@@ -277,6 +317,10 @@ mod tests {
             for right in parts {
                 let file = format!("file{left}{right}");
                 let encoded = encode_segment(&file);
+                if file.ends_with('.') {
+                    assert!(decode_segment(&encoded).is_none());
+                    continue;
+                }
                 assert_eq!(decode_segment(&encoded).unwrap(), file);
                 for suffix in ["", "/"] {
                     let (url, path) = output_path(&format!("/docs/{encoded}{suffix}")).unwrap();
