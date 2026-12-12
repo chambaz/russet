@@ -700,3 +700,55 @@ async fn search_uses_public_fields_and_excludes_drafts_and_opt_out() {
     assert_eq!(docs[0]["content"], "Topic Good link");
     assert!(!raw.contains("omit"));
 }
+
+#[cfg(feature = "images")]
+#[tokio::test]
+async fn variants_follow_source_content_and_publish_only_current_files() {
+    let t = tempfile::tempdir().unwrap();
+    let base = t.path();
+    write_files(
+        base,
+        &[
+            ("content/blog/post/index.md", "---\ntitle: Post\n---\n"),
+            (
+                "resources/views/post.html",
+                r#"{% set a=resize_image(path="cover.png",width=8) %}<img src="{{ a.url }}" width="{{ a.width }}" height="{{ a.height }}">
+ {% set b=resize_image(path="cover.png",width=3,height=3,mode="crop",format="jpeg",quality=92) %}<img src="{{ b.url }}">
+ {% set c=resize_image(path="cover.png",width=10,height=2,format="png") %}<img src="{{ c.url }}">"#,
+            ),
+        ],
+    );
+    let cover = base.join("content/blog/post/cover.png");
+    image::RgbImage::new(12, 6).save(&cover).unwrap();
+    let app = site(base, "https://example.com/sub", |c| {
+        c.collection(MarkdownCollection::new("blog").template("post"));
+    });
+    let build = || async {
+        BuildService
+            .build(&app, &BuildOptions::default())
+            .await
+            .unwrap();
+        read(base, "_site/blog/post/index.html")
+    };
+    let first = build().await;
+    assert!(first.contains(r#"width="8" height="4""#));
+    assert!(first.contains("/sub/_russet/images/"));
+    let folder = base.join("_site/_russet/images");
+    let paths: Vec<_> = fs::read_dir(&folder)
+        .unwrap()
+        .map(|f| f.unwrap().path())
+        .collect();
+    assert_eq!(paths.len(), 3);
+    for p in &paths {
+        let size = match p.extension().unwrap().to_str().unwrap() {
+            "jpeg" => (3, 3),
+            "webp" => (8, 4),
+            _ => (4, 2),
+        };
+        assert_eq!(image::image_dimensions(p).unwrap(), size);
+    }
+    assert_eq!(first, build().await);
+    image::RgbImage::new(14, 7).save(&cover).unwrap();
+    assert_ne!(first, build().await);
+    assert!(paths.iter().all(|p| !p.exists()));
+}

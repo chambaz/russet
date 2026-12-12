@@ -135,3 +135,16 @@ Use `{{ asset_url("css/site.css", fingerprint=true) }}` in an attribute for a co
 Configure `config.seo(russet::Seo::new().title("Notes").description("Field notes").image("/cover.jpg").image_alt("Mountains"))`. Use `{{ seo() }}` once in the head for canonical, Open Graph, Twitter, date, indexing and feed tags. Override individual values with `{{ seo(title="Home", description="Welcome") }}`. For custom markup read `seo.title`, `seo.description`, `seo.canonical` and `seo.image`. Draft and 404 pages receive noindex when using the helper.
 
 Set `Highlighting::classes("github-light", "github-dark")` to emit class-based code. Link `/giallo-light.css` and `/giallo-dark.css` with matching prefers-color-scheme media queries, or toggle their media attributes in your theme switcher. These paths are reserved when class mode is active.
+
+## Image variants
+
+Enable the optional `images` Cargo feature on the Russet dependency. It adds PNG, JPEG and WebP decoding and encoding.
+
+```jinja
+{% set cover = resize_image(path="cover.png", width=640, height=360, mode="crop", format="webp") %}
+<img src="{{ cover.url }}" width="{{ cover.width }}" height="{{ cover.height }}" alt="The valley at dawn">
+```
+
+Use a path relative to the current page bundle or a leading slash for the asset directories. Supply a width from 1 to 8192. Without a height the aspect ratio determines it. With both dimensions, fit preserves the entire image inside the box and crop fills it from the center. PNG and WebP are lossless. JPEG accepts `quality=1` through `quality=100` and defaults to 85.
+
+The cache lives in `target/russet-images`. Source bytes and options determine each variant's name. Only variants requested during the build appear under `/_russet/images/`. Originals remain public like other assets. In development, render the page before requesting a generated image.

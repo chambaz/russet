@@ -108,6 +108,8 @@ pub struct ContentRepository(Arc<RepositoryData>);
 
 #[derive(Debug, Default)]
 struct RepositoryData {
+    #[cfg(feature = "images")]
+    images: std::sync::Mutex<BTreeMap<String, PathBuf>>,
     hashes: std::sync::Mutex<HashMap<PathBuf, String>>,
     data: serde_json::Value,
     sections: HashMap<String, serde_json::Value>,
@@ -197,6 +199,13 @@ impl RepositoryData {
 }
 
 impl ContentRepository {
+    #[cfg(feature = "images")]
+    pub(crate) fn images(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, PathBuf>> {
+        self.0
+            .images
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
     pub(crate) fn asset_hash(
         &self,
         path: &Path,
