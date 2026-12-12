@@ -91,7 +91,8 @@ jobs:
           test -f _site/posts/hello/index.html
           docker build --build-arg APP_URL="$APP_URL" -t notes .
           docker run -d --name notes -p 127.0.0.1:8080:8080 notes
-          curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:8080/posts/hello/ | grep 'First light'
+          curl --retry 6 --retry-all-errors --retry-delay 1 --max-time 5 -fsS -o /tmp/hello.html http://127.0.0.1:8080/posts/hello/ || { docker logs notes; exit 1; }
+          grep 'First light' /tmp/hello.html
           printf '%s\n' '{"name":"notes","version":"1.0.0","scripts":{"assets":"echo css > public/demo.css"}}' > package.json
           npm install --package-lock-only --no-audit
           docker build -f Dockerfile.node --build-arg APP_URL="$APP_URL" -t notes-node .
