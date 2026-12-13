@@ -289,3 +289,49 @@ async fn an_application_handler_cannot_impersonate_a_markdown_entry() {
         assert!(!t.path().join("_site").exists());
     }
 }
+
+#[tokio::test]
+async fn overlaps_handlers_and_keeps_request_views_isolated() {
+    let t = tempfile::tempdir().unwrap();
+    write_files(
+        t.path(),
+        &[("resources/views/path.html", "{{ current.path }}")],
+    );
+    let barrier = std::sync::Arc::new(tokio::sync::Barrier::new(2));
+    let app = Application::configure()
+        .for_testing(t.path())
+        .with_env("APP_URL", "https://example.com")
+        .with_providers(|p| {
+            p.add(RussetServiceProvider);
+        })
+        .with_config(|c, _| {
+            c.section_mut::<RussetConfig>()
+                .render_concurrency(2)
+                .timeout(std::time::Duration::from_secs(3))
+                .route("/b")
+                .route("/a");
+        })
+        .with_routing(move |r, _| {
+            r.routes(move |r| {
+                r.get("/{slug}", move || {
+                    let gate = barrier.clone();
+                    async move {
+                        gate.wait().await;
+                        view("path", ())
+                    }
+                });
+            });
+        })
+        .create();
+    let result = BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(result.targets[0].canonical_path, "/a/");
+    for name in ["a", "b"] {
+        assert_eq!(
+            read(t.path(), &format!("_site/{name}/index.html")).trim_end_matches('/'),
+            format!("/{name}")
+        );
+    }
+}

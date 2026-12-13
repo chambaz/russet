@@ -18,6 +18,7 @@ default = ["highlighting"]
 highlighting = ["dep:giallo", "dep:tracing"]
 
 [dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 laravel-rust = { version = "=0.3.0", default-features = false, features = ["minijinja"] }
 axum = "0.8"
 tower = { version = "0.5", features = ["util"] }
@@ -50,3 +51,7 @@ resolver = "2"
 [[bench]]
 name = "publishing"
 harness = false
+
+# Keep symbols for the applications while reducing dependency build and link work.
+[profile.dev.package."*"]
+debug = 0
