@@ -8,7 +8,7 @@ use laravel::{
 };
 use std::sync::Arc;
 
-mod handlers;
+pub(crate) mod handlers;
 mod routes;
 mod snapshot;
 mod templates;

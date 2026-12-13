@@ -3,7 +3,6 @@ use crate::{
     BuildError, Result,
     paths::{ensure_no_symlink, ensure_relative},
 };
-use fs2::FileExt;
 use std::{
     fs::{self, File},
     io::{self, Write},
@@ -43,7 +42,7 @@ pub(crate) fn lock(output: &Path) -> Result<File> {
         .write(true)
         .open(&path)
         .map_err(|e| BuildError::file(&path, e))?;
-    file.try_lock_exclusive()
+    file.try_lock()
         .map_err(|_| BuildError::Locked(output.to_owned()))?;
     Ok(file)
 }

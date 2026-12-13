@@ -27,6 +27,7 @@ pub struct BuildOptions {
 }
 
 impl BuildOptions {
+    /// Includes drafts and future-dated entries, and writes to the drafts output directory.
     pub fn with_drafts(mut self, drafts: bool) -> Self {
         self.drafts = drafts;
         self
@@ -40,6 +41,7 @@ impl BuildOptions {
 pub struct BuildTimings {
     /// Content loading and indexing, excluding Markdown rendering.
     pub discovery: Duration,
+    /// Markdown conversion and syntax highlighting.
     pub markdown: Duration,
     /// Application boot, route providers and output planning.
     pub planning: Duration,
@@ -47,6 +49,7 @@ pub struct BuildTimings {
     pub rendering: Duration,
     /// File writes, asset copies, generated metadata and replacement.
     pub writing: Duration,
+    /// The broken link check.
     pub validation: Duration,
 }
 
@@ -58,10 +61,13 @@ pub struct BuildReport {
     pub targets: Vec<ExportTarget>,
     /// The number of copied asset files.
     pub assets: usize,
+    /// The number of configured collections.
     pub collections: usize,
     /// Links in exported pages to site paths that the output does not have.
     pub broken_links: Vec<BrokenLink>,
+    /// The time of the whole build, with build tasks and the replacement of the output.
     pub elapsed: Duration,
+    /// The time of each stage.
     pub timings: BuildTimings,
     /// The absolute output directory.
     pub output: PathBuf,
@@ -90,15 +96,20 @@ pub enum BuildStage {
 
 /// A custom step of the build, registered with `RussetConfig::build_task`.
 pub trait BuildTask: Send + Sync {
+    /// The name of the task, for the error of a failed build.
     fn name(&self) -> &str;
+    /// The point in the build at which the task runs.
     fn stage(&self) -> BuildStage;
+    /// Runs the task. An error fails the build, and the output does not change.
     fn run(&self, context: &BuildContext<'_>) -> Result<()>;
 }
 
 /// The state of the build that a [`BuildTask`] can read.
 #[non_exhaustive]
 pub struct BuildContext<'a> {
+    /// The configuration of the site.
     pub config: &'a RussetConfig,
+    /// The content snapshot of the build.
     pub content: &'a ContentRepository,
     /// The export targets. Before the render stage, pages that a crawl finds are not included.
     pub plan: &'a [ExportTarget],
@@ -211,7 +222,7 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
     } else {
         SiteLinks::from_staging(staging, &site, &targets)?
     };
-    let broken_links = links.validate(staging);
+    let broken_links = links.validate(staging, config);
     timings.validation = start.elapsed();
     if publish && config.fail_on_broken_links && !broken_links.is_empty() {
         return Err(BuildError::BrokenLinks(broken_links));
@@ -256,6 +267,18 @@ fn write_manifest(staging: &Path, site: &SiteUrl, targets: &[ExportTarget]) -> R
     publish::write_new(staging, Path::new(MANIFEST), &bytes)
 }
 
+/// The source of the bundle file that is published at `output`.
+fn bundle_source<'a>(
+    content: &'a ContentRepository,
+    collection: &str,
+    slug: &str,
+    output: &Path,
+) -> Option<&'a Path> {
+    let entry = content.find(collection, slug)?;
+    let dir = crate::links::decode(entry.permalink.trim_matches('/'));
+    entry.asset(output.strip_prefix(dir).ok()?.to_str()?)
+}
+
 /// Renders every target of the plan, and every page that a crawl finds, into `staging`.
 ///
 /// Returns the rendered targets, sorted by URL path, and the site links of all pages.
@@ -282,6 +305,17 @@ async fn render_pages(
     let mut discovered = 0;
     let mut site_links = SiteLinks::default();
     while let Some((mut target, depth)) = queue.pop_front() {
+        // A bundle file is copied from its source, as an asset is. It can be larger than
+        // `max_body`, and is never held in memory.
+        if let ExportSource::BundleFile { collection, slug } = &target.source
+            && let Some(source) = bundle_source(content, collection, slug, &target.output_path)
+        {
+            let start = Instant::now();
+            publish::copy_new(staging, &target.output_path, source)?;
+            writing += start.elapsed();
+            targets.push(target);
+            continue;
+        }
         let rendered = export::render(app, site, &target, config, content)
             .await
             .map_err(|reason| BuildError::Render {
@@ -323,6 +357,9 @@ async fn render_pages(
         writing += start.elapsed();
         if config.crawl {
             for path in &links.anchors {
+                if config.ignores(path) {
+                    continue;
+                }
                 let source = ExportSource::Crawled {
                     from: target.canonical_path.clone(),
                 };

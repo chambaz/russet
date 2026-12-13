@@ -50,7 +50,8 @@ impl Markdown<'_> {
     /// Converts Markdown to HTML.
     ///
     /// Each heading gets an `id` from its text, unless it has one, such as `## Install {#setup}`.
-    /// Links and images with a scheme other than `http`, `https` or `mailto` point to `#`.
+    /// Links and images with a scheme that a browser can run, such as `javascript:`, point to
+    /// `#`.
     pub(crate) fn render(&self, markdown: &str) -> Result<Document> {
         let mut options = Options::ENABLE_TABLES
             | Options::ENABLE_STRIKETHROUGH
@@ -62,6 +63,17 @@ impl Markdown<'_> {
         let mut events = Parser::new_ext(markdown, options).map(|event| self.sanitize(event));
         let mut document = Document::default();
         let mut ids = HashSet::new();
+        if markdown.contains("{#") {
+            for e in Parser::new_ext(markdown, options) {
+                if let Event::Start(Tag::Heading { id: Some(id), .. }) = e
+                    && !ids.insert(id.to_string())
+                {
+                    return Err(crate::BuildError::other(format!(
+                        "duplicate explicit heading id {id}"
+                    )));
+                }
+            }
+        }
         let mut output = Vec::new();
         while let Some(event) = events.next() {
             match event {
@@ -335,6 +347,14 @@ mod tests {
         }
     }
 
+    #[test]
+    fn explicit_ids_take_precedence() {
+        assert_eq!(
+            render("## Mine\n\n## Other {#mine}").headings[0].id,
+            "mine-1"
+        );
+        assert!(Markdown::default().render("## A {#a}\n## B {#a}").is_err());
+    }
     #[test]
     fn headings_get_unique_ids_and_form_a_table_of_contents() {
         let document = render(

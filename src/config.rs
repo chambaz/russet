@@ -41,39 +41,44 @@ const PRIVATE_ASSETS: [&str; 5] = ["src", "storage", ".git", ".env", "target"];
 #[non_exhaustive]
 pub struct RussetConfig {
     /// The output directory. The default is `_site`.
-    pub output: PathBuf,
+    pub(crate) output: PathBuf,
     /// Directories whose files are copied to the output root. The default is `public`.
-    pub assets: Vec<PathBuf>,
+    pub(crate) assets: Vec<PathBuf>,
     /// The URL paths to export.
-    pub routes: Vec<String>,
-    pub collections: Vec<MarkdownCollection>,
+    pub(crate) routes: Vec<String>,
+    /// The Markdown collections.
+    pub(crate) collections: Vec<MarkdownCollection>,
     /// Whether to write `sitemap.xml`. The default is true.
     pub(crate) sitemap: bool,
     /// Whether to export the pages that exported pages link to. The default is false.
-    pub crawl: bool,
+    pub(crate) crawl: bool,
     pub(crate) max_crawl_pages: usize,
     pub(crate) max_crawl_depth: usize,
     /// Whether to export every `GET` route and redirect route of the application that has no
     /// parameters. The default is false.
-    pub export_routes: bool,
+    pub(crate) export_routes: bool,
     /// The syntax highlighting of code blocks in Markdown. The default is none.
-    pub highlighting: Option<Highlighting>,
+    pub(crate) highlighting: Option<Highlighting>,
     /// Whether Markdown writes typographic quotes, dashes and ellipses. The default is false.
-    pub smart_punctuation: bool,
+    pub(crate) smart_punctuation: bool,
     /// Whether `russet:build` fails if a page links to a path that is not in the output. The
     /// default is true. Set to false to publish with warnings. `russet:check` always fails on them.
-    pub fail_on_broken_links: bool,
+    pub(crate) fail_on_broken_links: bool,
     /// Whether the server shows drafts and future-dated entries. The default is the value of
     /// `RUSSET_DRAFTS`, or false. A build includes drafts only with `--drafts`.
-    pub serve_drafts: bool,
+    pub(crate) serve_drafts: bool,
     /// The time limit for one route. The default is 30 seconds.
     pub(crate) timeout: Duration,
     /// The maximum size of one response body in bytes. The default is 16 MiB.
     pub(crate) max_body: usize,
-    pub providers: Vec<Arc<dyn RouteProvider>>,
-    pub tasks: Vec<Arc<dyn BuildTask>>,
+    /// The providers of URL paths that are known only at build time.
+    pub(crate) providers: Vec<Arc<dyn RouteProvider>>,
+    /// The custom steps of the build.
+    pub(crate) tasks: Vec<Arc<dyn BuildTask>>,
     /// Errors from builder calls, reported by `validate`.
     invalid: Vec<String>,
+    ignored: Vec<String>,
+    prefixes: Vec<String>,
 }
 
 impl Default for RussetConfig {
@@ -97,11 +102,106 @@ impl Default for RussetConfig {
             providers: vec![],
             tasks: vec![],
             invalid: vec![],
+            ignored: vec![],
+            prefixes: vec![],
         }
     }
 }
 
 impl RussetConfig {
+    /// Exempts one application path from crawling and link validation.
+    pub fn ignore_link(&mut self, path: impl Into<String>) -> &mut Self {
+        self.ignored.push(path.into());
+        self
+    }
+    /// Exempts an entire route subtree, matching on segment boundaries.
+    pub fn ignore_link_prefix(&mut self, path: impl Into<String>) -> &mut Self {
+        self.prefixes.push(path.into());
+        self
+    }
+    /// Exact exemptions and exempt subtrees.
+    pub fn link_exemptions(&self) -> (&[String], &[String]) {
+        (&self.ignored, &self.prefixes)
+    }
+    pub(crate) fn ignores(&self, path: &str) -> bool {
+        let path = path.trim_end_matches('/');
+        self.ignored.iter().any(|p| p.trim_end_matches('/') == path)
+            || self.prefixes.iter().any(|prefix| {
+                path.strip_prefix(prefix.trim_end_matches('/'))
+                    .is_some_and(|s| s.is_empty() || s.starts_with('/'))
+            })
+    }
+
+    /// Returns the configured timeout.
+    pub fn get_timeout(&self) -> Duration {
+        self.timeout
+    }
+    /// Returns the configured sitemap.
+    pub fn get_sitemap(&self) -> bool {
+        self.sitemap
+    }
+    /// Returns the configured max_body.
+    pub fn get_max_body(&self) -> usize {
+        self.max_body
+    }
+    /// Returns the configured max_crawl_pages.
+    pub fn get_max_crawl_pages(&self) -> usize {
+        self.max_crawl_pages
+    }
+    /// Returns the configured max_crawl_depth.
+    pub fn get_max_crawl_depth(&self) -> usize {
+        self.max_crawl_depth
+    }
+
+    /// Returns the configured output.
+    pub fn get_output(&self) -> &Path {
+        &self.output
+    }
+    /// Returns the configured assets.
+    pub fn get_assets(&self) -> &[PathBuf] {
+        &self.assets
+    }
+    /// Returns the configured routes.
+    pub fn get_routes(&self) -> &[String] {
+        &self.routes
+    }
+    /// Returns the configured collections.
+    pub fn get_collections(&self) -> &[MarkdownCollection] {
+        &self.collections
+    }
+    /// Returns the configured crawl.
+    pub fn get_crawl(&self) -> bool {
+        self.crawl
+    }
+    /// Returns the configured export routes.
+    pub fn get_export_routes(&self) -> bool {
+        self.export_routes
+    }
+    /// Returns the configured highlighting.
+    pub fn get_highlighting(&self) -> &Option<Highlighting> {
+        &self.highlighting
+    }
+    /// Returns the configured smart punctuation.
+    pub fn get_smart_punctuation(&self) -> bool {
+        self.smart_punctuation
+    }
+    /// Returns the configured fail on broken links.
+    pub fn get_fail_on_broken_links(&self) -> bool {
+        self.fail_on_broken_links
+    }
+    /// Returns the configured serve drafts.
+    pub fn get_serve_drafts(&self) -> bool {
+        self.serve_drafts
+    }
+    /// Returns the configured providers.
+    pub fn get_providers(&self) -> &[Arc<dyn RouteProvider>] {
+        &self.providers
+    }
+    /// Returns the configured tasks.
+    pub fn get_tasks(&self) -> &[Arc<dyn BuildTask>] {
+        &self.tasks
+    }
+
     /// Whether to write sitemap.xml.
     pub fn sitemap(&mut self, value: bool) -> &mut Self {
         self.sitemap = value;
@@ -152,6 +252,7 @@ impl RussetConfig {
         self.max_crawl_depth
     }
 
+    /// Sets the output directory. A build with drafts uses the same name with `-drafts`.
     pub fn output_dir(&mut self, path: impl Into<PathBuf>) -> &mut Self {
         self.output = path.into();
         self
@@ -187,6 +288,7 @@ impl RussetConfig {
         self
     }
 
+    /// Adds a Markdown collection.
     pub fn collection(&mut self, collection: MarkdownCollection) -> &mut Self {
         self.collections.push(collection);
         self
@@ -249,6 +351,7 @@ impl RussetConfig {
         self
     }
 
+    /// Adds a custom step to the build.
     pub fn build_task(&mut self, task: impl BuildTask + 'static) -> &mut Self {
         self.tasks.push(Arc::new(task));
         self
@@ -278,7 +381,12 @@ impl RussetConfig {
         self.validate_limits()?;
         self.validate_collections()?;
         self.validate_directories()?;
-        for path in &self.routes {
+        for path in self
+            .routes
+            .iter()
+            .chain(&self.ignored)
+            .chain(&self.prefixes)
+        {
             validate_url_path(path)?;
         }
         Ok(())
@@ -363,6 +471,7 @@ fn first_component_in(path: &Path, names: &[&str]) -> bool {
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct MarkdownCollection {
+    /// The name of the collection, such as `blog`.
     pub name: String,
     /// The source directory. The default is `content/<name>`.
     pub directory: PathBuf,
@@ -377,6 +486,7 @@ pub struct MarkdownCollection {
     pub index: Option<(String, String)>,
     /// The number of entries on one listing page. The default is all entries on one page.
     pub per_page: Option<usize>,
+    /// The RSS and Atom feeds.
     pub feeds: Vec<Feed>,
     /// The taxonomies, such as `tags`.
     pub taxonomies: Vec<Taxonomy>,
@@ -387,6 +497,7 @@ pub struct MarkdownCollection {
 }
 
 impl MarkdownCollection {
+    /// A collection of the files in `content/<name>`, published at `/<name>/{slug}/`.
     pub fn new(name: impl Into<String>) -> Self {
         let name = name.into();
         Self {
@@ -429,6 +540,7 @@ impl MarkdownCollection {
         self
     }
 
+    /// Sets the source directory, relative to the base directory of the application.
     pub fn directory(mut self, path: impl Into<PathBuf>) -> Self {
         self.directory = path.into();
         self
@@ -445,6 +557,7 @@ impl MarkdownCollection {
         self
     }
 
+    /// Sets the view of an entry. The `template` field of the front matter replaces it.
     pub fn template(mut self, name: impl Into<String>) -> Self {
         self.template = name.into();
         self

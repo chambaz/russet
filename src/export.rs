@@ -55,6 +55,19 @@ pub(crate) async fn render(
             .await
             .unwrap_or_else(|never| match never {});
         let status = response.status();
+        if let Some(failure) = response
+            .extensions()
+            .get::<crate::provider::handlers::ViewFailure>()
+        {
+            let file = match &target.source {
+                ExportSource::CollectionEntry { collection, slug } => content
+                    .find(collection, slug)
+                    .map(|e| format!("{}: ", e.source_path.display()))
+                    .unwrap_or_default(),
+                _ => String::new(),
+            };
+            return Err(RenderFailure::Template(format!("{file}{}", failure.0)));
+        }
         let source = &target.source;
         if (status.is_success() || status.is_redirection())
             && !matches!(

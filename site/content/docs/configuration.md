@@ -36,6 +36,7 @@ config
 | `build_task(task)` | | Adds a build task. |
 
 ## Migrating existing applications
+All RussetConfig fields now use builders and get_ accessors. For example, use `.asset_dir("static")` to add assets and `.get_assets()` to inspect the list. The previous named getters remain available. Use `link_exemptions()` to read the exact paths and prefixes.
 
 Replace direct assignments to `sitemap`, `timeout` and `max_body` with the methods above.
 Read their values with `sitemap_enabled()`, `request_timeout()` and `body_limit()`.

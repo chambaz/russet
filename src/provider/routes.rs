@@ -43,7 +43,7 @@ pub(super) fn register_collection(
     if !collection.uses_path() && collection.has_entry_directories() {
         let files = Arc::clone(&collection);
         route.get(
-            &format!("{}{{file}}", collection.permalink),
+            &format!("{}{{*file}}", collection.permalink),
             move |Params((slug, file)): Params<(String, String)>,
                   repository: Inject<ContentRepository>| {
                 let collection = Arc::clone(&files);

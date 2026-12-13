@@ -3,6 +3,10 @@
 ## 0.1.0 (unreleased)
 
 ### Breaking changes
+- Use RussetConfig builders and get_ accessors. The development endpoint is now `/_russet/version`.
+- Reject nonportable output names and duplicate explicit IDs. Empty Atom feeds use the Unix epoch.
+- Nested page bundle files are now public. Review existing subdirectories before deploying.
+- Use ignore_link and ignore_link_prefix for server routes. Inline CSS and meta refresh now receive deployment prefixes.
 
 - Builds fail on broken internal links by default. Use `fail_on_broken_links(false)` to publish with warnings.
 - Replace direct writes to `sitemap`, `timeout` and `max_body` with builder methods of the same names. Read them through `sitemap_enabled()`, `request_timeout()` and `body_limit()`.
@@ -11,12 +15,17 @@
 
 ### Fixes
 
+- Bundle files are copied from their source in a build. A file larger than `max_body`, such as a video, no longer fails the build, and is not held in memory.
+- Hidden files and folders in a collection directory, such as `.obsidian/`, are not read as content. A file that starts with a byte order mark is read.
+- Links in `imagesrcset`, `<object data>`, `formaction` and SVG `xlink:href` get the deployment prefix and are checked.
 - Check headings across query-only and explicit index links, resolve article links in feeds, and rewrite mixed responsive image candidates.
 - Link adjacent pages in the default archive. Check final staged HTML when using build tasks.
 - Correct singular command summaries and handle empty broken-link reports.
 
 ### Additions
 
+- Every public item has documentation, and the crate warns on a missing one.
+- The build lock uses the standard library. The `fs2` dependency is removed.
 - Build stage timings, ordered content indexes, shared development version polling and a repeatable publishing benchmark.
 - A portfolio tutorial, troubleshooting guide and expanded personal site.
 

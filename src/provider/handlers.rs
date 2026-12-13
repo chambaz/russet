@@ -8,6 +8,25 @@ use laravel::{prelude::*, view::Html};
 use serde::Serialize;
 use std::path::Path;
 
+#[derive(Clone)]
+pub(crate) struct ViewFailure(pub String);
+
+fn render_view(v: laravel::view::View) -> Response {
+    if !in_build() {
+        return v.into_response();
+    }
+    match v.render() {
+        Ok(html) => html.into_response(),
+        Err(error) => {
+            let mut response = laravel::abort(500).into_response();
+            response
+                .extensions_mut()
+                .insert(ViewFailure(format!("template {}: {error}", v.name())));
+            response
+        }
+    }
+}
+
 /// Only the build consumes this marker. Middleware can modify the response body
 /// without losing the identity of the handler that produced it.
 fn marked(response: impl laravel::http::IntoResponse, source: ExportSource) -> Response {
@@ -62,7 +81,9 @@ pub(super) fn entry(
     let page = find(collection, repository, slug)?;
     let data = data! { page => page, collection => &collection.name, site => site_data() };
     Ok(marked(
-        view(&page.template, data).with_html("content", Html::raw(page.body_html.clone())),
+        render_view(
+            view(&page.template, data).with_html("content", Html::raw(page.body_html.clone())),
+        ),
         ExportSource::CollectionEntry {
             collection: collection.name.clone(),
             slug: page.slug.clone(),
@@ -82,8 +103,14 @@ pub(super) async fn path_entry(
     }
     // A path without a slash is a file of the root entry, such as `diagram.png` next to the
     // root `index.md`.
-    let (slug, file) = path.rsplit_once('/').unwrap_or(("", path));
-    bundle_file(collection, repository, slug, file).await
+    let mut parent = path;
+    while let Some((slug, _)) = parent.rsplit_once('/') {
+        if repository.find(&collection.name, slug).is_some() {
+            return bundle_file(collection, repository, slug, &path[slug.len() + 1..]).await;
+        }
+        parent = slug;
+    }
+    bundle_file(collection, repository, "", path).await
 }
 
 pub(super) async fn bundle_file(
@@ -159,10 +186,10 @@ pub(super) fn index(
     let (posts, pagination) = listing(entries, collection.per_page, page, page_path)?;
     Ok(listing_response(
         collection,
-        view(
+        render_view(view(
             template,
             data! { posts, pagination, collection => &collection.name, site => site_data() },
-        ),
+        )),
     ))
 }
 
@@ -176,7 +203,7 @@ pub(super) fn taxonomy_list(
     taxonomy_response(
         collection,
         taxonomy,
-        view(
+        render_view(view(
             &taxonomy.list_view,
             data! {
                 terms,
@@ -184,7 +211,7 @@ pub(super) fn taxonomy_list(
                 collection => &collection.name,
                 site => site_data(),
             },
-        ),
+        )),
     )
 }
 
@@ -205,7 +232,7 @@ pub(super) fn term_page(
     Ok(taxonomy_response(
         collection,
         taxonomy,
-        view(
+        render_view(view(
             &taxonomy.term_view,
             data! {
                 term,
@@ -215,7 +242,7 @@ pub(super) fn term_page(
                 collection => &collection.name,
                 site => site_data(),
             },
-        ),
+        )),
     ))
 }
 

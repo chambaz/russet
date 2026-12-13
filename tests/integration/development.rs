@@ -25,9 +25,9 @@ async fn in_debug_mode_the_server_reloads_content_and_pages() {
 
     let page = app.get("/blog/").await;
     page.assert_ok();
-    assert!(page.text().contains("First") && page.text().contains("/_static/version"));
-    let version = app.get("/_static/version").await.text();
-    assert_eq!(app.get("/_static/version").await.text(), version);
+    assert!(page.text().contains("First") && page.text().contains("/_russet/version"));
+    let version = app.get("/_russet/version").await.text();
+    assert_eq!(app.get("/_russet/version").await.text(), version);
 
     write_post(t.path(), "one.md", "title: Changed");
     write_post(t.path(), "two.md", "title: Second");
@@ -36,7 +36,7 @@ async fn in_debug_mode_the_server_reloads_content_and_pages() {
         page.contains("Changed") && page.contains("Second"),
         "{page}"
     );
-    assert_ne!(app.get("/_static/version").await.text(), version);
+    assert_ne!(app.get("/_russet/version").await.text(), version);
 
     write_post(t.path(), "bad.md", "date: 2020-01-01");
     app.get("/blog/").await.assert_status(500);
@@ -64,7 +64,7 @@ async fn outside_debug_mode_the_content_is_read_once() {
         page.contains("First") && !page.contains("_static"),
         "{page}"
     );
-    app.get("/_static/version").await.assert_status(404);
+    app.get("/_russet/version").await.assert_status(404);
     write_post(t.path(), "one.md", "title: Changed");
     assert!(app.get("/blog/").await.text().contains("First"));
 }

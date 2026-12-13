@@ -473,3 +473,70 @@ async fn indexed_queries_preserve_order_and_distinct_membership() {
     assert!(repo.entries("missing").is_empty());
     assert!(repo.find("missing", "article-1").is_none());
 }
+
+#[tokio::test]
+async fn bundle_files_are_copied_whatever_their_size_and_hidden_content_is_skipped() {
+    let t = tempfile::tempdir().unwrap();
+    write_files(
+        t.path(),
+        &[
+            (
+                "content/docs/guide/index.md",
+                "---\ntitle: Guide\n---\n[Video](talk.bin)\n",
+            ),
+            ("content/docs/.obsidian/workspace.md", "not an entry"),
+        ],
+    );
+    let video = vec![7u8; 4096];
+    fs::write(t.path().join("content/docs/guide/talk.bin"), &video).unwrap();
+    let app = Application::configure()
+        .for_testing(t.path())
+        .with_env("APP_URL", "https://example.com")
+        .with_providers(|p| {
+            p.add(RussetServiceProvider);
+        })
+        .with_config(|c, _| {
+            c.section_mut::<RussetConfig>()
+                .max_body(1024)
+                .collection(MarkdownCollection::new("docs").permalink("/docs/{path}/"));
+        })
+        .create();
+    let report = BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(report.targets.len(), 2, "{:?}", report.targets);
+    assert_eq!(
+        fs::read(t.path().join("_site/docs/guide/talk.bin")).unwrap(),
+        video
+    );
+}
+
+#[tokio::test]
+async fn nested_assets_belong_to_the_nearest_bundle() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path();
+    write_files(
+        base,
+        &[
+            (
+                "content/blog/post/index.md",
+                "---\ntitle: Post\n---\n![A](images/a.png)",
+            ),
+            ("content/blog/post/images/a.png", "A"),
+            (
+                "content/blog/post/child/index.md",
+                "---\ntitle: Later\ndraft: true\n---\n",
+            ),
+            ("content/blog/post/child/images/b.png", "B"),
+        ],
+    );
+    let app = application(base, &[], true);
+    BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(read(base, "_site/blog/post/images/a.png"), "A");
+    assert!(!base.join("_site/blog/post/child/images/b.png").exists());
+    app.get("/blog/post/images/a.png").await.assert_status(200);
+}

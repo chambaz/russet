@@ -21,7 +21,6 @@ use laravel::str::Str;
 use serde::Serialize;
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
-    fs,
     path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, Instant},
@@ -32,17 +31,25 @@ use walkdir::WalkDir;
 #[derive(Debug, Clone, Serialize)]
 #[non_exhaustive]
 pub struct ContentEntry {
+    /// The name of the collection.
     pub collection: String,
+    /// The URL segment of the entry, or its path in a `{path}` collection.
     pub slug: String,
+    /// The `title` field of the front matter.
     pub title: String,
+    /// The `description` field of the front matter.
     pub description: Option<String>,
     /// The URL path of the entry in the application, such as `/blog/hello/`.
     pub permalink: String,
+    /// The publication date. Entries are sorted by it, newest first.
     pub date: Option<Date>,
+    /// The date of the last change, for the sitemap and Atom feeds.
     pub updated: Option<Date>,
     /// True if the entry is marked as a draft or has a date in the future.
     pub draft: bool,
+    /// The `tags` field of the front matter.
     pub tags: Vec<String>,
+    /// The view of the entry.
     pub template: String,
     /// The front matter fields that Russet does not read. Read it with [`Self::data`].
     data: EntryData,
@@ -52,11 +59,13 @@ pub struct ContentEntry {
     pub word_count: usize,
     /// The reading time of the body in minutes, rounded up.
     pub reading_time: usize,
+    /// The HTML of the body. Views receive it as `content`.
     #[serde(skip_serializing)]
     pub body_html: String,
     /// The Markdown source of the body, without the front matter.
     #[serde(skip_serializing)]
     pub markdown: String,
+    /// The absolute path of the Markdown file.
     #[serde(skip_serializing)]
     pub source_path: PathBuf,
     /// The files next to `index.md` in a page bundle, such as images.
@@ -68,12 +77,15 @@ pub struct ContentEntry {
 }
 
 impl ContentEntry {
+    pub(crate) fn relative_asset<'a>(&self, file: &'a Path) -> Option<&'a Path> {
+        file.strip_prefix(self.source_path.parent()?).ok()
+    }
     /// Returns the source of the bundle file `name`, such as `photo.jpg` next to `index.md`.
     pub(crate) fn asset(&self, name: &str) -> Option<&Path> {
         self.assets
             .iter()
             .map(PathBuf::as_path)
-            .find(|path| path.file_name().is_some_and(|file| file == name))
+            .find(|path| self.relative_asset(path) == Some(Path::new(name)))
     }
 
     /// The front matter fields that Russet does not read, as the type of the collection.
@@ -165,9 +177,11 @@ impl RepositoryData {
             if !entry.assets.is_empty() {
                 let path = crate::links::decode(entry.permalink.trim_start_matches('/'));
                 for asset in &entry.assets {
-                    if let Some(file) = asset.file_name() {
-                        self.bundles
-                            .insert(format!("{path}{}", file.to_string_lossy()));
+                    if let Some(file) = entry.relative_asset(asset) {
+                        self.bundles.insert(format!(
+                            "{path}{}",
+                            file.to_string_lossy().replace('\\', "/")
+                        ));
                     }
                 }
             }
@@ -192,7 +206,14 @@ impl ContentRepository {
         for collection in &config.collections {
             let mut slugs = BTreeSet::new();
             let root = base.join(&collection.directory);
-            for file in WalkDir::new(&root).sort_by_file_name() {
+            // Hidden files and folders, such as `.obsidian/` and `.DS_Store`, are not content.
+            let files = WalkDir::new(&root)
+                .sort_by_file_name()
+                .into_iter()
+                .filter_entry(|file| {
+                    file.depth() == 0 || !file.file_name().to_string_lossy().starts_with('.')
+                });
+            for file in files {
                 let file = file.map_err(|e| BuildError::content(&root, e))?;
                 if file.file_type().is_symlink() {
                     return Err(BuildError::Symlink(file.into_path()));
@@ -488,17 +509,15 @@ fn bundle_assets(index: &Path) -> Result<Vec<PathBuf>> {
         return Ok(vec![]);
     };
     let mut assets = vec![];
-    for entry in fs::read_dir(directory).map_err(|e| BuildError::file(directory, e))? {
-        let entry = entry.map_err(|e| BuildError::file(directory, e))?;
-        let path = entry.path();
-        let file_type = entry.file_type().map_err(|e| BuildError::file(&path, e))?;
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        if file_type.is_file()
-            && !name.starts_with('.')
-            && path.extension().is_none_or(|extension| extension != "md")
-        {
-            assets.push(path);
+    // A nested index owns its entire subtree, including when it is a draft.
+    for file in WalkDir::new(directory).into_iter().filter_entry(|e| {
+        e.depth() == 0
+            || !(e.file_name().to_string_lossy().starts_with('.')
+                || e.file_type().is_dir() && e.path().join("index.md").is_file())
+    }) {
+        let file = file.map_err(|e| BuildError::content(directory, e))?;
+        if file.file_type().is_file() && file.path().extension().is_none_or(|s| s != "md") {
+            assets.push(file.into_path());
         }
     }
     assets.sort();
@@ -508,6 +527,7 @@ fn bundle_assets(index: &Path) -> Result<Vec<PathBuf>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     fn site(files: &[(&str, &str)]) -> (tempfile::TempDir, RussetConfig) {
         let temp = tempfile::tempdir().unwrap();
@@ -557,6 +577,20 @@ mod tests {
     #[derive(Debug, serde::Deserialize, Serialize)]
     struct Post {
         author: String,
+    }
+
+    #[test]
+    fn hidden_files_and_folders_are_not_content() {
+        let repo = discover(
+            &[
+                ("content/blog/a.md", "---\ntitle: A\n---\n"),
+                ("content/blog/.draft.md", "not an entry"),
+                ("content/blog/.obsidian/notes.md", "not an entry"),
+            ],
+            false,
+        )
+        .unwrap();
+        assert_eq!(repo.all().len(), 1);
     }
 
     #[test]

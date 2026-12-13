@@ -105,6 +105,8 @@ fn date<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<Date
 
 /// Splits a content file into its front matter and its Markdown body.
 pub(super) fn parse(source: &str) -> Result<(FrontMatter, &str), String> {
+    // Some editors on Windows start a file with a byte order mark.
+    let source = source.strip_prefix('\u{feff}').unwrap_or(source);
     let mut lines = source.split_inclusive('\n');
     let fence = lines.next().unwrap_or("").trim();
     if fence != "+++" && fence != "---" {
@@ -206,6 +208,13 @@ mod tests {
         assert!(matter.draft);
         assert_eq!(matter.slug.as_deref(), Some("custom"));
         assert!(matter.data.is_empty());
+        assert_eq!(body, "Body");
+    }
+
+    #[test]
+    fn a_byte_order_mark_is_ignored() {
+        let (matter, body) = parse("\u{feff}---\ntitle: Hello\n---\nBody").unwrap();
+        assert_eq!(matter.title, "Hello");
         assert_eq!(body, "Body");
     }
 

@@ -149,8 +149,10 @@ impl<'a> Linker<'a> {
     /// page with its links.
     ///
     /// The attributes `href`, `src`, `poster`, `action` and `srcset` of all elements are
-    /// rewritten. The `content` of a `<meta>` element is rewritten if it is an absolute URL of
-    /// the site. Relative links resolve from `<base href>` if the page has one.
+    /// rewritten. So are `imagesrcset` of `<link>`, `data` of `<object>`, `formaction` of
+    /// `<button>` and `<input>`, and `xlink:href` of SVG `<use>` and `<image>`. The `content` of
+    /// a `<meta>` element is rewritten if it is an absolute URL of the site. Relative links
+    /// resolve from `<base href>` if the page has one.
     pub(crate) fn rewrite(&self, page: &str, html: &str) -> Result<(String, PageLinks)> {
         self.rewrite_as(page, html, Form::Keep)
     }
@@ -205,8 +207,29 @@ impl<'a> Linker<'a> {
                 Some(resolved.published)
             }
         };
+        let mut css = String::new();
+        let mut explicit_ids = HashSet::new();
         let handler = element!("*", |element| {
             let tag = element.tag_name();
+            if let Some(style) = element.get_attribute("style") {
+                let css = rewrite_css(&style, &publish);
+                if css != style {
+                    element.set_attribute("style", &css)?;
+                }
+            }
+            if tag == "meta"
+                && element
+                    .get_attribute("http-equiv")
+                    .is_some_and(|v| v.eq_ignore_ascii_case("refresh"))
+                && let Some(value) = element.get_attribute("content")
+                && let Some((delay, target)) = value.split_once(';')
+                && let Some((key, url)) = target.split_once('=')
+                && key.trim().eq_ignore_ascii_case("url")
+                && let Some(url) = publish(url.trim().trim_matches(['\'', '"']), Kind::Anchor)
+            {
+                element.set_attribute("content", &format!("{delay}; url={url}"))?;
+            }
+
             if tag == "base"
                 && let Some(href) = element.get_attribute("href")
             {
@@ -220,6 +243,9 @@ impl<'a> Linker<'a> {
                 return Ok(());
             }
             if let Some(id) = element.get_attribute("id") {
+                if !explicit_ids.insert(id.clone()) {
+                    return Err(format!("duplicate id {id:?} on {page}").into());
+                }
                 links.borrow_mut().ids.insert(id);
             }
             if tag == "a"
@@ -240,10 +266,31 @@ impl<'a> Linker<'a> {
                     element.set_attribute(name, &published)?;
                 }
             }
-            if let Some(value) = element.get_attribute("srcset") {
+            // Attributes of a few elements only, so other elements are not searched for them.
+            let (extra, candidates): (&[&str], &str) = match tag.as_str() {
+                "object" => (&["data"], ""),
+                "use" | "image" | "feimage" => (&["xlink:href"], ""),
+                "button" | "input" => (&["formaction"], ""),
+                "link" => (&[], "imagesrcset"),
+                _ => (&[], "srcset"),
+            };
+            for &name in extra {
+                let kind = match name {
+                    "formaction" => Kind::Action,
+                    _ => Kind::Resource,
+                };
+                if let Some(value) = element.get_attribute(name)
+                    && let Some(published) = publish(&value, kind)
+                {
+                    element.set_attribute(name, &published)?;
+                }
+            }
+            if !candidates.is_empty()
+                && let Some(value) = element.get_attribute(candidates)
+            {
                 let updated = rewrite_srcset(&value, |url| publish(url, Kind::Resource));
                 if updated != value {
-                    element.set_attribute("srcset", &updated)?;
+                    element.set_attribute(candidates, &updated)?;
                 }
             }
             if tag == "meta"
@@ -265,7 +312,20 @@ impl<'a> Linker<'a> {
             }
             Ok(())
         });
-        let settings = RewriteStrSettings::new().append_element_content_handler(handler);
+        let styles = lol_html::text!("style", |chunk| {
+            css.push_str(chunk.as_str());
+            if chunk.last_in_text_node() {
+                let result = rewrite_css(&css, &publish);
+                css.clear();
+                chunk.replace(&result, lol_html::html_content::ContentType::Html);
+            } else {
+                chunk.remove();
+            }
+            Ok(())
+        });
+        let settings = RewriteStrSettings::new()
+            .append_element_content_handler(handler)
+            .append_element_content_handler(styles);
         let html = rewrite_str(html, settings)
             .map_err(|error| failed(format!("HTML could not be parsed: {error}")))?;
         Ok((html, links.into_inner()))
@@ -336,6 +396,69 @@ pub(crate) fn redirect_page(location: &str) -> String {
     format!(
         r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Redirecting</title><meta name="robots" content="noindex"><link rel="canonical" href="{url}"><noscript><meta http-equiv="refresh" content="0; url={url}"></noscript><script>const to = new URL({script_url}, location.href); if (!to.search) to.search = location.search; if (!to.hash) to.hash = location.hash; location.replace(to.href);</script></head><body><a href="{url}">{url}</a></body></html>"#
     )
+}
+
+/// Preserve unrelated tokens, including string literals and comments.
+fn rewrite_css(css: &str, publish: &impl Fn(&str, Kind) -> Option<String>) -> String {
+    use cssparser::{Parser, ParserInput, Token};
+    fn scan(
+        parser: &mut Parser<'_, '_>,
+        changes: &mut Vec<(usize, usize, String)>,
+        publish: &impl Fn(&str, Kind) -> Option<String>,
+        depth: usize,
+    ) {
+        if depth > 64 {
+            return;
+        }
+        loop {
+            let start = parser.position().byte_index();
+            let url = match parser.next_including_whitespace_and_comments() {
+                Err(_) => break,
+                Ok(Token::UnquotedUrl(v)) => v.to_string(),
+                Ok(Token::Function(name)) if name.eq_ignore_ascii_case("url") => {
+                    let Ok(s) = parser.parse_nested_block::<_, _, ()>(|p| {
+                        Ok(p.expect_string_cloned()?.to_string())
+                    }) else {
+                        continue;
+                    };
+                    s
+                }
+                Ok(
+                    Token::Function(_)
+                    | Token::CurlyBracketBlock
+                    | Token::ParenthesisBlock
+                    | Token::SquareBracketBlock,
+                ) => {
+                    let _ = parser.parse_nested_block::<_, _, ()>(|p| {
+                        scan(p, changes, publish, depth + 1);
+                        Ok(())
+                    });
+                    continue;
+                }
+                _ => continue,
+            };
+            if !url.starts_with('#')
+                && let Some(rewritten) = publish(&url, Kind::Resource)
+            {
+                let mut replacement = String::from("url(");
+                cssparser::serialize_string(&rewritten, &mut replacement).expect("write to string");
+                replacement.push(')');
+                changes.push((start, parser.position().byte_index(), replacement));
+            }
+        }
+    }
+    let mut changes = Vec::new();
+    scan(
+        &mut Parser::new(&mut ParserInput::new(css)),
+        &mut changes,
+        publish,
+        0,
+    );
+    let mut result = css.to_owned();
+    for (start, end, value) in changes.into_iter().rev() {
+        result.replace_range(start..end, &value)
+    }
+    result
 }
 
 #[cfg(test)]
@@ -488,6 +611,26 @@ mod tests {
     }
 
     #[test]
+    fn rewrites_the_attributes_of_single_elements() {
+        let html = r##"<link rel="preload" as="image" imagesrcset="/a.png 1x, /b.png 2x"><object data="/guide.pdf"></object><svg><use xlink:href="/sprite.svg#home"/><use xlink:href="#local"/></svg><form><button formaction="/send">Send</button></form><p data="/not-a-link"></p>"##;
+        let (output, links) = rewrite(&site("https://example.com/docs"), "/", html).unwrap();
+        for expected in [
+            r#"imagesrcset="/docs/a.png 1x, /docs/b.png 2x""#,
+            r#"<object data="/docs/guide.pdf">"#,
+            r##"xlink:href="/docs/sprite.svg#home""##,
+            r##"<use xlink:href="#local"/>"##,
+            r#"<button formaction="/docs/send/">"#,
+            r#"<p data="/not-a-link">"#,
+        ] {
+            assert!(output.contains(expected), "{expected}\n{output}");
+        }
+        assert_eq!(
+            links.resources,
+            ["/a.png", "/b.png", "/guide.pdf", "/sprite.svg", "/"]
+        );
+    }
+
+    #[test]
     fn collects_ids_and_fragment_links() {
         let html = r##"<h2 id="intro">I</h2><a name="old"></a><a href="#intro">a</a> <a href="/guide#caf%C3%A9">b</a> <a href="#">c</a> <img id="pic" src="/x.png#y">"##;
         let (_, links) = rewrite(&site("https://example.com"), "/page/", html).unwrap();
@@ -618,4 +761,14 @@ mod tests {
 /prefix/icon.svg, /prefix/other.png 600w"
         );
     }
+}
+
+#[test]
+fn embedded_links() {
+    let site = SiteUrl::parse("https://example.org/docs").unwrap();
+    let (out,links)=Linker::new(&site,&|_|false).rewrite("/",r#"<meta http-equiv="Refresh" content="0; URL=/home"><style>p{background:url(/a.jpg)}</style><p style="background:url('/b.jpg')">"#).unwrap();
+    for target in ["/docs/home/", "/docs/a.jpg", "/docs/b.jpg"] {
+        assert!(out.contains(target), "{out}")
+    }
+    assert_eq!(links.resources.len(), 2);
 }
