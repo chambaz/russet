@@ -206,6 +206,10 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
     run_tasks(BuildStage::AfterRender, &targets)?;
 
     let start = Instant::now();
+    #[cfg(feature = "images")]
+    for (name, file) in content.images().iter() {
+        publish::copy_new(staging, &Path::new("_russet/images").join(name), file)?;
+    }
     for asset in &assets {
         publish::copy_new(staging, &asset.output_path, &asset.source)?;
     }
@@ -234,10 +238,14 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
     }
 
     timings.writing += start.elapsed();
+    #[cfg(feature = "images")]
+    let generated_assets = content.images().len();
+    #[cfg(not(feature = "images"))]
+    let generated_assets = 0;
     Ok(BuildReport {
         timings,
         targets,
-        assets: assets.len(),
+        assets: assets.len() + generated_assets,
         collections: config.collections.len(),
         broken_links,
         elapsed: started.elapsed(),

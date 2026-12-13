@@ -16,6 +16,7 @@ pub(super) struct FrontMatter {
     pub slug: Option<String>,
     #[serde(default)]
     pub draft: bool,
+    pub search: Option<bool>,
     #[serde(default)]
     pub tags: Vec<String>,
     pub template: Option<String>,

@@ -23,6 +23,7 @@
 - Correct singular command summaries and handle empty broken-link reports.
 
 ### Additions
+- Generate selected collection search documents and cache image variants with the optional images feature.
 - Scaffold a standalone application with russet new and use the new migration and hosting guides.
 - Overlap independent asynchronous handlers with render_concurrency. Sequential rendering remains the default.
 - Fingerprint assets, generate SEO tags, configure feed home and limit, and optionally publish Giallo theme stylesheets.
