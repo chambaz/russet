@@ -540,3 +540,82 @@ async fn nested_assets_belong_to_the_nearest_bundle() {
     assert!(!base.join("_site/blog/post/child/images/b.png").exists());
     app.get("/blog/post/images/a.png").await.assert_status(200);
 }
+
+#[tokio::test]
+async fn editorial_context_works_on_routes_entries_and_listings() {
+    let root = tempfile::tempdir().unwrap();
+    let base = root.path();
+    write_files(
+        base,
+        &[
+            ("data/brand.toml", "name='Ada'"),
+            ("data/team/one.json", r#"{"id":1}"#),
+            ("data/nav.yml", "- Work"),
+            (
+                "content/blog/_index.md",
+                "---\ntitle: Essays\n---\n**Intro**",
+            ),
+            (
+                "content/blog/one.md",
+                "---\ntitle: One\ntags: [Rust]\n---\nHi",
+            ),
+            (
+                "content/blog/draft.md",
+                "---\ntitle: Draft\ndraft: true\n---\nHidden",
+            ),
+            (
+                "resources/views/home.html",
+                r#"{{ current.kind }} {{ data.brand.name }} {{ data.team.one.id }} {{ data.nav[0] }} {{ entries("blog",limit=1)[0].title }} {{ entry("blog","one").title }} {{ tagged("blog","Rust")|length }} {{ section("blog").title }} {{ terms("blog","tags")[0].name }}"#,
+            ),
+            (
+                "resources/views/list.html",
+                "{{ current.kind }} {{ current.title }} {{ section.content|safe }}",
+            ),
+            (
+                "resources/views/show.html",
+                "{{ current.kind }} {{ current.url }} {{ current.title }}",
+            ),
+        ],
+    );
+    let app = Application::configure()
+        .for_testing(base)
+        .with_env("APP_URL", "https://example.com/sub")
+        .with_providers(|p| {
+            p.add(RussetServiceProvider);
+        })
+        .with_config(|c, _| {
+            c.section_mut::<RussetConfig>().route("/").collection(
+                MarkdownCollection::new("blog")
+                    .template("show")
+                    .index("/blog/", "list")
+                    .taxonomy("tags"),
+            );
+        })
+        .with_routing(|r, _| {
+            r.routes(|r| {
+                r.get("/", || async { view("home", ()) });
+            });
+        })
+        .create();
+    BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    assert!(read(base, "_site/index.html").contains("route Ada 1 Work One One 1 Essays Rust"));
+    assert!(
+        read(base, "_site/blog/index.html").contains("collection Essays <p><strong>Intro</strong>")
+    );
+    assert!(
+        read(base, "_site/blog/one/index.html")
+            .contains("entry https://example.com/sub/blog/one/ One")
+    );
+    fs::write(base.join("data/brand.json"), "{}").unwrap();
+    assert!(
+        BuildService
+            .build(&app, &BuildOptions::default())
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("duplicate data key")
+    );
+}

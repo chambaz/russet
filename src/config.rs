@@ -12,7 +12,7 @@ use std::{
 };
 
 /// Top-level directories that an output directory must not replace.
-const RESERVED_OUTPUT: [&str; 9] = [
+const RESERVED_OUTPUT: [&str; 10] = [
     "src",
     "resources",
     "target",
@@ -21,6 +21,7 @@ const RESERVED_OUTPUT: [&str; 9] = [
     "storage",
     "config",
     "content",
+    "data",
     "public",
 ];
 /// Directories that must not be published as assets.

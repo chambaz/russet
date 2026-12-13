@@ -23,6 +23,7 @@
 - Correct singular command summaries and handle empty broken-link reports.
 
 ### Additions
+- Request views now receive data, site and current. Collection listings can render _index.md. Query entries and taxonomies directly in MiniJinja.
 
 - Every public item has documentation, and the crate warns on a missing one.
 - The build lock uses the standard library. The `fs2` dependency is removed.

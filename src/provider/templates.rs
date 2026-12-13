@@ -30,11 +30,12 @@ fn unwrap_paragraph(html: &str) -> Option<&str> {
 /// The site data of collection views. `url` is the origin, such as `https://example.com`,
 /// without the deployment prefix: links to the site get the prefix when the build rewrites them,
 /// as they do with Laravel's `url()`.
-pub(super) fn site_data() -> serde_json::Value {
+pub(super) fn site_data(repo: &crate::ContentRepository) -> serde_json::Value {
     let app = &laravel::config().app;
     let url =
         SiteUrl::parse(&app.url).map_or_else(|_| app.url.clone(), |site| site.origin().to_owned());
-    serde_json::json!({ "url": url, "name": app.name })
+    let extra = &repo.data()["site"];
+    serde_json::json!({ "url": url, "name": app.name,"title":extra["title"].as_str().unwrap_or(&app.name),"description":extra["description"].as_str().unwrap_or_default() })
 }
 
 #[cfg(test)]
