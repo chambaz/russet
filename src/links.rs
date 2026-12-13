@@ -108,7 +108,14 @@ impl<'a> Linker<'a> {
         if !self.site.same_origin(&url) {
             return None;
         }
-        let path = if form == Form::Published {
+        let absolute = link.starts_with("//") || Url::parse(link).is_ok();
+        let already_prefixed = absolute
+            && !self.site.prefix().is_empty()
+            && url
+                .path()
+                .strip_prefix(self.site.prefix())
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
+        let path = if form == Form::Published || already_prefixed {
             let relative = url.path().strip_prefix(self.site.prefix())?;
             if relative.is_empty() {
                 "/".to_owned()

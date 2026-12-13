@@ -272,6 +272,11 @@ impl Plan {
             }
         }
 
+        if config.highlighting.as_ref().is_some_and(|h| h.classes) {
+            for path in ["/giallo-light.css", "/giallo-dark.css"] {
+                candidates.push((path.to_owned(), ExportSource::Route));
+            }
+        }
         // Registered routes that the configuration, providers and collections do not list. A
         // collection that serves its root, such as `/docs/` from `index.md`, lists it only if the
         // entry is in the build. A route that cannot be published stays in the list, so the

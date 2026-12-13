@@ -29,5 +29,5 @@ pub use content::{ContentEntry, ContentRepository, Heading, Highlighting, Metada
 pub use error::{BuildError, RenderFailure, Result};
 pub use feed::Feed;
 pub use plan::{ExportSource, ExportTarget, RouteProvider};
-pub use provider::RussetServiceProvider;
+pub use provider::{RussetServiceProvider, Seo};
 pub use taxonomy::{Taxonomy, Term, TermLink};

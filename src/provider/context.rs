@@ -17,6 +17,7 @@ pub(super) fn current(kind: &str, path: &str, title: &str, description: Option<&
     let url = SiteUrl::parse(&app.url)
         .map(|s| s.absolute(path))
         .unwrap_or_else(|_| path.into());
+    super::seo::update(kind, title, description.unwrap_or_default(), &url);
     share(
         "current",
         json!({"kind":kind,"path":path,"url":url,"title":title,"description":description.unwrap_or_default()}),
@@ -31,18 +32,25 @@ pub(super) async fn layout(request: Request, next: Next) -> laravel::Result<Resp
     let content = laravel::resolve::<ContentRepository>().await?;
     share("data", content.data());
     share("site", super::templates::site_data(&content));
-    let path = request.path();
-    current(
-        if path == "/404.html" {
-            "error"
-        } else {
-            "route"
-        },
-        path,
-        &laravel::config().app.name,
-        None,
-    );
-    Ok(REQUEST.scope((*content).clone(), next.run(request)).await)
+    Ok(super::seo::META
+        .scope(
+            Default::default(),
+            REQUEST.scope((*content).clone(), async move {
+                let path = request.path();
+                current(
+                    if path == "/404.html" {
+                        "error"
+                    } else {
+                        "route"
+                    },
+                    path,
+                    &laravel::config().app.name,
+                    None,
+                );
+                next.run(request).await
+            }),
+        )
+        .await)
 }
 
 pub(super) fn query(
@@ -56,6 +64,8 @@ pub(super) fn query(
     })
 }
 pub(super) fn register(env: &mut minijinja::Environment<'_>) {
+    env.add_global("seo", Value::from_object(super::seo::Tags));
+    env.add_function("asset_url", super::assets::asset_url);
     env.add_function("entries", |name: &str, options: Kwargs| {
         let limit: Option<usize> = options.get("limit")?;
         options.assert_all_used()?;
