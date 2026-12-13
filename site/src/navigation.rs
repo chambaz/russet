@@ -30,6 +30,7 @@ pub const SECTIONS: &[Section] = &[
             "links",
             "development",
             "deployment",
+            "guides/zola",
             "guides/troubleshooting",
         ],
     },
