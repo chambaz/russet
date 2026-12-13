@@ -3,6 +3,10 @@ title: Installation
 description: Add Russet to a Laravel Rust application, and publish your first page.
 ---
 
+## Start a new site
+
+From a checkout run `cargo install --path . --locked --no-default-features`, then `russet new notes`. Enter the new directory and run `cargo run -- russet:build`. Commit the generated lockfile. Preview with `cargo run --locked -- russet:serve --port 4400`. Set APP_URL before deployment. The preview starter pins a tested Git revision. See the [Zola migration guide](/docs/guides/zola/).
+
 ## Requirements
 
 - A Laravel Rust 0.3.0 application. To make one, follow the [Laravel Rust installation guide](https://laravel.com/rust/docs/installation).
