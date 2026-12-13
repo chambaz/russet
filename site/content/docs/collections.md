@@ -35,7 +35,7 @@ tags = ["rust"]
 The body is **Markdown**.
 ```
 
-Files named `_index.md` are ignored. So are hidden files and folders, such as `.obsidian/`. Two files with the same slug fail the build.
+Use `_index.md` at the collection root for a [listing introduction](/docs/templates/#site-data-and-queries). Russet skips nested `_index.md` files and hidden files and folders such as `.obsidian/`. Two files with the same slug fail the build.
 
 ## URLs
 

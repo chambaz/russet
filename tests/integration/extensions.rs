@@ -63,7 +63,10 @@ async fn native_middleware_injection_and_extensions() {
                 r.get(
                     "/projects/{slug}",
                     |Params(slug): Params<String>, greeting: Inject<Greeting>| async move {
-                        Html::raw(format!("<p>{} {slug}</p>", greeting.0))
+                        Html::raw(format!(
+                            "<p style='background:url(/extra.txt)'>{} {slug}</p>",
+                            greeting.0
+                        ))
                     },
                 );
             });
@@ -85,6 +88,38 @@ async fn native_middleware_injection_and_extensions() {
             .unwrap()
             .contains("https://example.com/docs/projects/rust/")
     );
+}
+
+struct Exclude;
+impl russet::BuildTask for Exclude {
+    fn name(&self) -> &str {
+        "exclude"
+    }
+    fn stage(&self) -> russet::BuildStage {
+        russet::BuildStage::AfterRender
+    }
+    fn run(&self, context: &russet::BuildContext<'_>) -> russet::Result<()> {
+        fs::write(
+            context.staging.join("lonely/index.html"),
+            "<meta name='robots' content='noindex'>",
+        )?;
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn sitemap_and_manifest_use_the_edited_html() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app = site(tmp.path(), "https://example.org", |c| {
+        c.route("/lonely").build_task(Exclude);
+    });
+    let report = BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    assert!(report.targets[0].noindex);
+    assert!(!read(tmp.path(), "_site/sitemap.xml").contains("lonely"));
+    assert!(read(tmp.path(), "_site/.russet-manifest.json").contains("\"noindex\": true"));
 }
 
 struct ChangeHtml(russet::BuildStage);

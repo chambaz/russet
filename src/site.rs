@@ -52,6 +52,11 @@ impl SiteUrl {
         format!("{}{}", self.0, path.trim_start_matches('/'))
     }
 
+    /// An application URL for an HTML attribute, before publishing.
+    pub(crate) fn application_url(&self, path: &str) -> String {
+        format!("{}/{}", self.origin(), path.trim_start_matches('/'))
+    }
+
     /// Returns true if the host is `localhost` or a loopback address.
     pub(crate) fn is_local(&self) -> bool {
         match self.0.host() {

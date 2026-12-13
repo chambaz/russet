@@ -12,7 +12,9 @@
 - Use ignore_link and ignore_link_prefix for server routes. Inline CSS and meta refresh now receive deployment prefixes.
 
 - Builds fail on broken internal links by default. Use `fail_on_broken_links(false)` to publish with warnings.
-- Replace direct writes to `sitemap`, `timeout` and `max_body` with builder methods of the same names. Read them through `sitemap_enabled()`, `request_timeout()` and `body_limit()`.
+- Replace direct writes to `sitemap`, `timeout` and `max_body` with builder methods of the same names. Use `get_sitemap()`, `get_timeout()`, `get_max_body()`, `get_max_crawl_pages()` and `get_max_crawl_depth()` instead of the preview aliases.
+- Write application URLs without the deployment prefix, including `current.url` and SEO attributes. Use published URLs in copied HTML and build tasks.
+- Change `noindex` before sitemap generation. Validation now checks copied HTML and rejects redirect cycles.
 - The crawler allows 10,000 additional pages and 32 hops by default. Adjust with `max_crawl_pages` and `max_crawl_depth`.
 - Managed pages must come from their configured handlers. Remove competing routes and preserve response extensions in middleware.
 

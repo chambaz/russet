@@ -1,6 +1,76 @@
 use super::*;
 
 #[tokio::test]
+async fn application_urls_are_prefixed_once_and_fragments_follow_redirects() {
+    let tmp = tempfile::tempdir().unwrap();
+    write_files(
+        tmp.path(),
+        &[
+            ("public/a&b.png", "image"),
+            (
+                "resources/views/start.html",
+                r#"{{ seo() }}
+            <a href="https://example.com/docs/old#a&amp;b">Go</a>
+            <img src="/a&amp;b.png">"#,
+            ),
+        ],
+    );
+    let app = Application::configure()
+        .for_testing(tmp.path())
+        .with_env("APP_URL", "https://example.com/docs")
+        .with_providers(|p| {
+            p.add(RussetServiceProvider);
+        })
+        .with_config(|c, _| {
+            c.section_mut::<RussetConfig>().export_routes(true);
+        })
+        .with_routing(|r, _| {
+            r.routes(|r| {
+                r.get("/start", || async { view("start", ()) });
+                r.permanent_redirect("/docs/old", "/middle");
+                r.permanent_redirect("/middle", "/new");
+                r.get("/new", || async {
+                    Html::raw("<h1 id='a&#38;b'>Title</h1>")
+                });
+            });
+        })
+        .create();
+    BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    let html = read(tmp.path(), "_site/start/index.html");
+    assert!(html.contains("https://example.com/docs/start/"));
+    assert!(html.contains("https://example.com/docs/docs/old/#a&amp;b"));
+    assert!(html.contains("/docs/a&amp;b.png"));
+}
+
+#[tokio::test]
+async fn redirects_cannot_cycle_through_index_aliases() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app = Application::configure()
+        .for_testing(tmp.path())
+        .with_env("APP_URL", "https://example.com/sub")
+        .with_providers(|p| {
+            p.add(RussetServiceProvider);
+        })
+        .with_config(|c, _| {
+            c.section_mut::<RussetConfig>().route("/a").route("/b");
+        })
+        .with_routing(|r, _| {
+            r.routes(|r| {
+                r.permanent_redirect("/a", "/b");
+                r.permanent_redirect("/b", "/a/index.html");
+            });
+        })
+        .create();
+    assert!(matches!(
+        BuildService.check(&app, &BuildOptions::default()).await,
+        Err(BuildError::RedirectCycle(_))
+    ));
+}
+
+#[tokio::test]
 async fn links_are_rewritten_for_the_prefix_and_broken_links_are_reported() {
     let t = tempfile::tempdir().unwrap();
     fs::create_dir_all(t.path().join("public/css")).unwrap();

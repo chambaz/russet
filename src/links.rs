@@ -4,6 +4,7 @@
 //! `https://example.com/about`. The published site serves that page at `/about/`, below the
 //! deployment prefix. Each link to the site is rewritten to the published URL.
 use crate::{BuildError, Result, paths::published_path, site::SiteUrl};
+use htmlize::{escape_attribute, unescape_attribute};
 use lol_html::{RewriteStrSettings, element, rewrite_str};
 use std::{cell::RefCell, collections::HashSet};
 use url::Url;
@@ -99,6 +100,11 @@ impl<'a> Linker<'a> {
         self.resolve_from(&self.page_url(page)?, link, Form::Keep)
     }
 
+    pub(crate) fn published_destination(&self, page: &str, link: &str) -> Option<SiteLink> {
+        let base = self.page_url(&format!("{}{page}", self.site.prefix()))?;
+        self.resolve_from(&base, link, Form::Published)
+    }
+
     fn resolve_from(&self, base: &Url, link: &str, form: Form) -> Option<SiteLink> {
         let link = link.trim();
         if link.is_empty() {
@@ -108,14 +114,9 @@ impl<'a> Linker<'a> {
         if !self.site.same_origin(&url) {
             return None;
         }
-        let absolute = link.starts_with("//") || Url::parse(link).is_ok();
-        let already_prefixed = absolute
-            && !self.site.prefix().is_empty()
-            && url
-                .path()
-                .strip_prefix(self.site.prefix())
-                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
-        let path = if form == Form::Published || already_prefixed {
+        // An application route may start with the same segments as the deployment
+        // prefix. Only files read back from staging already include that prefix.
+        let path = if form == Form::Published {
             let relative = url.path().strip_prefix(self.site.prefix())?;
             if relative.is_empty() {
                 "/".to_owned()
@@ -218,31 +219,32 @@ impl<'a> Linker<'a> {
         let mut explicit_ids = HashSet::new();
         let handler = element!("*", |element| {
             let tag = element.tag_name();
-            if let Some(style) = element.get_attribute("style") {
+            if let Some(style) = element.get_attribute("style").map(unescape_attribute) {
                 let css = rewrite_css(&style, &publish);
                 if css != style {
-                    element.set_attribute("style", &css)?;
+                    element.set_attribute("style", &escape_attribute(css))?;
                 }
             }
             if tag == "meta"
                 && element
                     .get_attribute("http-equiv")
                     .is_some_and(|v| v.eq_ignore_ascii_case("refresh"))
-                && let Some(value) = element.get_attribute("content")
+                && let Some(value) = element.get_attribute("content").map(unescape_attribute)
                 && let Some((delay, target)) = value.split_once(';')
                 && let Some((key, url)) = target.split_once('=')
                 && key.trim().eq_ignore_ascii_case("url")
                 && let Some(url) = publish(url.trim().trim_matches(['\'', '"']), Kind::Anchor)
             {
-                element.set_attribute("content", &format!("{delay}; url={url}"))?;
+                element
+                    .set_attribute("content", &escape_attribute(format!("{delay}; url={url}")))?;
             }
 
             if tag == "base"
-                && let Some(href) = element.get_attribute("href")
+                && let Some(href) = element.get_attribute("href").map(unescape_attribute)
             {
                 // The base resolves from the page URL, so publish it before it changes the base.
                 if let Some(published) = publish(&href, Kind::Action) {
-                    element.set_attribute("href", &published)?;
+                    element.set_attribute("href", &escape_attribute(published))?;
                 }
                 if let Ok(url) = page_url.join(href.trim()) {
                     *base.borrow_mut() = url;
@@ -250,6 +252,7 @@ impl<'a> Linker<'a> {
                 return Ok(());
             }
             if let Some(id) = element.get_attribute("id") {
+                let id = unescape_attribute(id).into_owned();
                 if !explicit_ids.insert(id.clone()) {
                     return Err(format!("duplicate id {id:?} on {page}").into());
                 }
@@ -258,7 +261,10 @@ impl<'a> Linker<'a> {
             if tag == "a"
                 && let Some(name) = element.get_attribute("name")
             {
-                links.borrow_mut().ids.insert(name);
+                links
+                    .borrow_mut()
+                    .ids
+                    .insert(unescape_attribute(name).into_owned());
             }
             for name in URL_ATTRIBUTES {
                 let Some(value) = element.get_attribute(name) else {
@@ -269,8 +275,8 @@ impl<'a> Linker<'a> {
                     (_, "action") => Kind::Action,
                     _ => Kind::Resource,
                 };
-                if let Some(published) = publish(&value, kind) {
-                    element.set_attribute(name, &published)?;
+                if let Some(published) = publish(&unescape_attribute(value), kind) {
+                    element.set_attribute(name, &escape_attribute(published))?;
                 }
             }
             // Attributes of a few elements only, so other elements are not searched for them.
@@ -287,17 +293,17 @@ impl<'a> Linker<'a> {
                     _ => Kind::Resource,
                 };
                 if let Some(value) = element.get_attribute(name)
-                    && let Some(published) = publish(&value, kind)
+                    && let Some(published) = publish(&unescape_attribute(value), kind)
                 {
-                    element.set_attribute(name, &published)?;
+                    element.set_attribute(name, &escape_attribute(published))?;
                 }
             }
             if !candidates.is_empty()
-                && let Some(value) = element.get_attribute(candidates)
+                && let Some(value) = element.get_attribute(candidates).map(unescape_attribute)
             {
                 let updated = rewrite_srcset(&value, |url| publish(url, Kind::Resource));
                 if updated != value {
-                    element.set_attribute(candidates, &updated)?;
+                    element.set_attribute(candidates, &escape_attribute(updated))?;
                 }
             }
             if tag == "meta"
@@ -311,11 +317,11 @@ impl<'a> Linker<'a> {
                 links.borrow_mut().noindex = true;
             }
             if tag == "meta"
-                && let Some(value) = element.get_attribute("content")
+                && let Some(value) = element.get_attribute("content").map(unescape_attribute)
                 && Url::parse(value.trim()).is_ok()
                 && let Some(published) = publish(&value, Kind::Resource)
             {
-                element.set_attribute("content", &published)?;
+                element.set_attribute("content", &escape_attribute(published))?;
             }
             Ok(())
         });

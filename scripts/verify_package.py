@@ -65,3 +65,19 @@ async-trait = "0.1"
     source.write_text(source.read_text().replace('.route("/")', '.route("/").fail_on_broken_links(false)'))
     build()
     assert (app / "_site/blog/first/index.html").read_bytes() != previous
+
+    # The preview starter normally resolves main. Exercise the CLI and library
+    # from this exact archive as well, without relying on a published version.
+    starter = app / "notes"
+    subprocess.run(["cargo", "run", "--locked", "--manifest-path", package / "Cargo.toml",
+                    "--bin", "russet", "--", "new", starter], env=env, check=True)
+    manifest = starter / "Cargo.toml"
+    dependency = tomllib.loads(manifest.read_text())["dependencies"]["russet"]
+    source = f'git = "{dependency["git"]}", branch = "{dependency["branch"]}"'
+    manifest.write_text(manifest.read_text().replace(source, f"path = {json.dumps(str(package))}"))
+    assert tomllib.loads(manifest.read_text())["dependencies"]["russet"]["path"] == str(package)
+    shutil.copy(root / "Cargo.lock", starter / "Cargo.lock")
+    subprocess.run(["cargo", "run", "--", "russet:build"], cwd=starter, env=env, check=True)
+    output = starter / "_site"
+    assert 'href="/demo/posts/hello/"' in (output / "index.html").read_text()
+    assert '<title>Field notes</title>' in (output / "atom.xml").read_text()
