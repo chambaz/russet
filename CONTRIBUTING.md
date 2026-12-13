@@ -36,3 +36,17 @@ The website check compares complete inventories, verifies repeat builds,
 parses XML and exercises prefix and draft deployments. The package check
 compiles the tutorial and the route provider from the documentation.
 For timing and memory comparisons, see [publishing benchmarks](benches/README.md).
+
+## Publishing a release (maintainers)
+
+The first upload (`0.1.0-rc.1`) uses `cargo publish --locked -p russet` locally.
+After that upload, add a [trusted publisher](https://crates.io/docs/trusted-publishing)
+in the crate settings: GitHub repository `chambaz/russet`, workflow `publish.yml`,
+environment `crates-io`. No repository secret is needed.
+
+For each subsequent release, update the version, lockfile, install instructions
+and changelog in a PR. After CI passes and the PR merges, publish a GitHub
+release from `main` with the exact tag `v` followed by the Cargo version.
+For example, use `v0.1.0-rc.2` and select **Set as a pre-release** for that
+candidate. Publishing the GitHub release starts the upload. Pushing a tag
+or saving a draft does not.
