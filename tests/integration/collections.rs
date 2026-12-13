@@ -670,3 +670,85 @@ async fn metadata_assets_and_class_themes_work_below_a_prefix() {
         assert!(read(t.path(), &format!("_site/giallo-{theme}.css")).contains("rs-"));
     }
 }
+
+#[tokio::test]
+async fn search_uses_public_fields_and_excludes_drafts_and_opt_out() {
+    let t = tempfile::tempdir().unwrap();
+    write_files(
+        t.path(),
+        &[
+            (
+                "content/blog/a.md",
+                "---\ntitle: A\nprivate: omit\n---\n## Topic\n\n**Good** [link](https://example.net)",
+            ),
+            ("content/blog/b.md", "---\ntitle: B\nsearch: false\n---\n"),
+            ("content/blog/c.md", "---\ntitle: C\ndraft: true\n---\n"),
+        ],
+    );
+    let app = site(t.path(), "https://example.com/docs", |c| {
+        c.search(russet::Search::new("/search.json").collection("blog"))
+            .collection(MarkdownCollection::new("blog"));
+    });
+    BuildService
+        .build(&app, &BuildOptions::default().with_drafts(true))
+        .await
+        .unwrap();
+    let raw = read(t.path(), "_site-drafts/search.json");
+    let docs: Vec<serde_json::Value> = serde_json::from_str(&raw).unwrap();
+    assert_eq!(docs.len(), 1);
+    assert_eq!(docs[0]["url"], "/docs/blog/a/");
+    assert_eq!(docs[0]["content"], "Topic Good link");
+    assert!(!raw.contains("omit"));
+}
+
+#[cfg(feature = "images")]
+#[tokio::test]
+async fn variants_follow_source_content_and_publish_only_current_files() {
+    let t = tempfile::tempdir().unwrap();
+    let base = t.path();
+    write_files(
+        base,
+        &[
+            ("content/blog/post/index.md", "---\ntitle: Post\n---\n"),
+            (
+                "resources/views/post.html",
+                r#"{% set a=resize_image(path="cover.png",width=8) %}<img src="{{ a.url }}" width="{{ a.width }}" height="{{ a.height }}">
+ {% set b=resize_image(path="cover.png",width=3,height=3,mode="crop",format="jpeg",quality=92) %}<img src="{{ b.url }}">
+ {% set c=resize_image(path="cover.png",width=10,height=2,format="png") %}<img src="{{ c.url }}">"#,
+            ),
+        ],
+    );
+    let cover = base.join("content/blog/post/cover.png");
+    image::RgbImage::new(12, 6).save(&cover).unwrap();
+    let app = site(base, "https://example.com/sub", |c| {
+        c.collection(MarkdownCollection::new("blog").template("post"));
+    });
+    let build = || async {
+        BuildService
+            .build(&app, &BuildOptions::default())
+            .await
+            .unwrap();
+        read(base, "_site/blog/post/index.html")
+    };
+    let first = build().await;
+    assert!(first.contains(r#"width="8" height="4""#));
+    assert!(first.contains("/sub/_russet/images/"));
+    let folder = base.join("_site/_russet/images");
+    let paths: Vec<_> = fs::read_dir(&folder)
+        .unwrap()
+        .map(|f| f.unwrap().path())
+        .collect();
+    assert_eq!(paths.len(), 3);
+    for p in &paths {
+        let size = match p.extension().unwrap().to_str().unwrap() {
+            "jpeg" => (3, 3),
+            "webp" => (8, 4),
+            _ => (4, 2),
+        };
+        assert_eq!(image::image_dimensions(p).unwrap(), size);
+    }
+    assert_eq!(first, build().await);
+    image::RgbImage::new(14, 7).save(&cover).unwrap();
+    assert_ne!(first, build().await);
+    assert!(paths.iter().all(|p| !p.exists()));
+}

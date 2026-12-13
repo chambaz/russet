@@ -48,6 +48,8 @@ pub struct ContentEntry {
     pub updated: Option<Date>,
     /// True if the entry is marked as a draft or has a date in the future.
     pub draft: bool,
+    #[serde(skip)]
+    pub(crate) searchable: bool,
     /// The `tags` field of the front matter.
     pub tags: Vec<String>,
     /// The view of the entry.
@@ -106,6 +108,8 @@ pub struct ContentRepository(Arc<RepositoryData>);
 
 #[derive(Debug, Default)]
 struct RepositoryData {
+    #[cfg(feature = "images")]
+    images: std::sync::Mutex<BTreeMap<String, PathBuf>>,
     hashes: std::sync::Mutex<HashMap<PathBuf, String>>,
     data: serde_json::Value,
     sections: HashMap<String, serde_json::Value>,
@@ -195,6 +199,13 @@ impl RepositoryData {
 }
 
 impl ContentRepository {
+    #[cfg(feature = "images")]
+    pub(crate) fn images(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, PathBuf>> {
+        self.0
+            .images
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
     pub(crate) fn asset_hash(
         &self,
         path: &Path,
@@ -478,6 +489,7 @@ fn read_entry(
         date: matter.date,
         updated: matter.updated,
         draft: matter.draft || matter.date.is_some_and(|date| date > today),
+        searchable: matter.search.unwrap_or(true),
         tags: matter.tags,
         data,
         template: matter

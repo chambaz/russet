@@ -10,6 +10,8 @@ use std::sync::Arc;
 
 mod assets;
 mod context;
+#[cfg(feature = "images")]
+mod images;
 mod seo;
 pub use seo::Seo;
 pub(crate) mod handlers;
@@ -46,10 +48,13 @@ impl ServiceProvider for RussetServiceProvider {
         let config = app.config().section::<RussetConfig>();
         let highlighting = config.highlighting.clone();
         let smart_punctuation = config.smart_punctuation;
+        let search = config.search.clone();
         let collections = config.collections.clone();
         let base = app.config().app.base_path.clone();
         app.views().minijinja(move |environment| {
             context::register(environment);
+            #[cfg(feature = "images")]
+            environment.add_function("resize_image", images::resize);
             let highlighting = highlighting.clone();
             environment.add_filter("markdown", move |text: &str, options: Kwargs| {
                 let markdown = Markdown {
@@ -101,6 +106,22 @@ impl ServiceProvider for RussetServiceProvider {
             .clone()
             .filter(|h| h.classes);
         app.routing().routes(move |route| {
+            #[cfg(feature = "images")]
+            route.get("/_russet/images/{file}", images::serve);
+            if let Some(index) = search {
+                let path = index.path.clone();
+                route.get(
+                    &path,
+                    move |repo: laravel::container::Inject<crate::ContentRepository>| {
+                        let index = index.clone();
+                        async move {
+                            let site = crate::site::SiteUrl::parse(&laravel::config().app.url)
+                                .map_err(|e| laravel::Error::msg(e.to_string()))?;
+                            Ok::<_, laravel::Error>(axum::Json(index.documents(&repo, &site)))
+                        }
+                    },
+                );
+            }
             #[cfg(feature = "highlighting")]
             if let Some(h) = classes
                 && let Ok((light, dark)) = h.styles()

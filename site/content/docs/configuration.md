@@ -86,3 +86,9 @@ Both feed types support `.home("/")` to override the collection landing path and
 ## Concurrent rendering
 
 Use `render_concurrency(4)` for handlers that wait on independent services. The default is 1. Requests share a snapshot and have separate view contexts. Results, errors and crawl discovery are consumed in plan order. Handlers can start before an earlier failure is known. Keep build handlers read-only and size the bound for available memory and upstream rate limits. This overlaps async waits without parallelizing CPU work.
+
+## Search documents
+
+Call `config.search(russet::Search::new("/search.json").collection("writing"))`. Repeat collection to select multiple collections, or omit it to include them all. Use a distinct JSON path. The index is generated through a route and subject to the response body limit.
+
+Each document has a title, description, URL including the deployment prefix, collection, plain text content, headings and tags. Documents follow repository order. Add `search: false` to front matter to omit an entry. Drafts and future entries are excluded even in preview indexes. Use the JSON in your preferred client search library.

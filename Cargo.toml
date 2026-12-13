@@ -16,8 +16,10 @@ exclude = [".github/", ".dockerignore", "deny.toml", "scripts/"]
 [features]
 default = ["highlighting"]
 highlighting = ["dep:giallo", "dep:tracing"]
+images = ["dep:image"]
 
 [dependencies]
+image = { version = "0.25", optional = true, default-features = false, features = ["png", "jpeg", "webp"] }
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 laravel-rust = { version = "=0.3.0", default-features = false, features = ["minijinja"] }
 axum = "0.8"
