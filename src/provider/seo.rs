@@ -45,27 +45,29 @@ impl Seo {
         self
     }
 }
-#[derive(Default)]
+#[derive(Default, serde::Serialize)]
 pub(super) struct Page {
-    kind: &'static str,
-    title: String,
-    description: String,
-    url: String,
+    pub kind: PageKind,
+    pub path: String,
+    pub title: String,
+    pub description: String,
+    pub url: String,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum PageKind {
+    #[default]
+    Route,
+    Error,
+    Entry,
+    Collection,
+    Taxonomy,
+    Term,
 }
 
 tokio::task_local! {
     pub(super) static META: RefCell<Page>;
-}
-
-pub(super) fn update(kind: &'static str, title: &str, description: &str, url: &str) {
-    META.with(|slot| {
-        slot.replace(Page {
-            kind,
-            title: title.into(),
-            description: description.into(),
-            url: url.into(),
-        })
-    });
 }
 
 #[derive(serde::Serialize)]
@@ -74,7 +76,7 @@ struct Metadata {
     description: String,
     image: String,
     canonical: String,
-    kind: &'static str,
+    kind: PageKind,
 }
 
 fn metadata() -> Result<Metadata, Error> {
@@ -167,13 +169,13 @@ impl Object for Tags {
         );
         let canonical = field("canonical", meta.canonical)?;
         opts.assert_all_used()?;
-        let article = meta.kind == "entry";
+        let article = meta.kind == PageKind::Entry;
         let kind = if article { "article" } else { "website" };
         let mut out = format!(
             r#"<title>{title}</title><meta name="description" content="{description}"><meta property="og:type" content="{kind}"><meta property="og:title" content="{title}"><meta property="og:description" content="{description}"><meta name="twitter:title" content="{title}"><meta name="twitter:description" content="{description}">"#
         );
         let page = state.lookup("page").unwrap_or(Value::UNDEFINED);
-        if meta.kind == "error" || page.get_attr("draft").is_ok_and(|v| v.is_true()) {
+        if meta.kind == PageKind::Error || page.get_attr("draft").is_ok_and(|v| v.is_true()) {
             out.push_str(r#"<meta name="robots" content="noindex, nofollow">"#)
         } else {
             out.push_str(&format!(r#"<link rel="canonical" href="{canonical}"><meta property="og:url" content="{canonical}">"#))

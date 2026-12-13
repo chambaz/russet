@@ -243,19 +243,11 @@ impl RussetConfig {
         self.sitemap = value;
         self
     }
-    /// Whether to write sitemap.xml.
-    pub fn sitemap_enabled(&self) -> bool {
-        self.sitemap
-    }
 
     /// Maximum duration per render.
     pub fn timeout(&mut self, value: Duration) -> &mut Self {
         self.timeout = value;
         self
-    }
-    /// Maximum duration per render.
-    pub fn request_timeout(&self) -> Duration {
-        self.timeout
     }
 
     /// Maximum response size in bytes.
@@ -263,29 +255,17 @@ impl RussetConfig {
         self.max_body = value;
         self
     }
-    /// Maximum response size in bytes.
-    pub fn body_limit(&self) -> usize {
-        self.max_body
-    }
 
     /// Maximum number of newly discovered pages.
     pub fn max_crawl_pages(&mut self, value: usize) -> &mut Self {
         self.max_crawl_pages = value;
         self
     }
-    /// Maximum number of newly discovered pages.
-    pub fn crawl_page_limit(&self) -> usize {
-        self.max_crawl_pages
-    }
 
     /// Maximum distance from an explicitly planned page.
     pub fn max_crawl_depth(&mut self, value: usize) -> &mut Self {
         self.max_crawl_depth = value;
         self
-    }
-    /// Maximum distance from an explicitly planned page.
-    pub fn crawl_depth_limit(&self) -> usize {
-        self.max_crawl_depth
     }
 
     /// Sets the output directory. A build with drafts uses the same name with `-drafts`.
@@ -894,8 +874,8 @@ mod tests {
     fn positive_limits_and_strict_links_are_the_defaults() {
         let c = RussetConfig::default();
         assert!(c.fail_on_broken_links);
-        assert_eq!(c.crawl_page_limit(), 10000);
-        assert_eq!(c.crawl_depth_limit(), 32);
+        assert_eq!(c.get_max_crawl_pages(), 10000);
+        assert_eq!(c.get_max_crawl_depth(), 32);
         for set in [
             |c: &mut RussetConfig| {
                 c.max_crawl_depth(0);

@@ -1,3 +1,4 @@
+use super::seo::{META, Page, PageKind};
 use super::{LiveContent, SNAPSHOT};
 use crate::{ContentRepository, RussetConfig, site::SiteUrl};
 use laravel::{
@@ -10,7 +11,6 @@ use laravel::{
         share,
     },
 };
-use serde_json::json;
 use std::{cell::OnceCell, sync::Arc};
 
 tokio::task_local! {
@@ -92,16 +92,20 @@ impl Object for Shared {
     }
 }
 
-pub(super) fn current(kind: &'static str, path: &str, title: &str, description: Option<&str>) {
+pub(super) fn current(kind: PageKind, path: &str, title: &str, description: Option<&str>) {
     let app = &laravel::config().app;
     let url = SiteUrl::parse(&app.url)
         .map(|s| s.application_url(path))
         .unwrap_or_else(|_| path.into());
-    super::seo::update(kind, title, description.unwrap_or_default(), &url);
-    share(
-        "current",
-        json!({"kind":kind,"path":path,"url":url,"title":title,"description":description.unwrap_or_default()}),
-    );
+    let page = Page {
+        kind,
+        path: path.into(),
+        url,
+        title: title.into(),
+        description: description.unwrap_or_default().into(),
+    };
+    share("current", &page);
+    META.with(|slot| slot.replace(page));
 }
 
 #[middleware]
@@ -110,16 +114,16 @@ pub(super) async fn layout(request: Request, next: Next) -> laravel::Result<Resp
         return Ok(next.run(request).await);
     }
     let live = laravel::resolve::<LiveContent>().await?;
-    Ok(super::seo::META
+    Ok(META
         .scope(
             Default::default(),
             REQUEST.scope((live, OnceCell::new()), async move {
                 let path = request.path();
                 current(
                     if path == "/404.html" {
-                        "error"
+                        PageKind::Error
                     } else {
-                        "route"
+                        PageKind::Route
                     },
                     path,
                     &laravel::config().app.name,

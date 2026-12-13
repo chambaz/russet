@@ -42,12 +42,44 @@ impl Search {
         content: &ContentRepository,
         site: &SiteUrl,
     ) -> Vec<serde_json::Value> {
-        content.all().iter().filter(|e|!e.draft && e.searchable && (self.collections.is_empty()||self.collections.contains(&e.collection))).map(|e|{
- let mut text=String::new();
- for event in Parser::new_ext(&e.markdown,Options::ENABLE_TABLES|Options::ENABLE_HEADING_ATTRIBUTES|Options::ENABLE_FOOTNOTES|Options::ENABLE_STRIKETHROUGH){
- if let Event::Text(value)|Event::Code(value)=event{text.push_str(&value);text.push(' ');}
- }
- json!({"url":format!("{}{}",site.prefix(),e.permalink),"title":e.title,"description":e.description,"content":text.split_whitespace().collect::<Vec<_>>().join(" "),"headings":e.toc.iter().map(|h|&h.title).collect::<Vec<_>>(),"tags":e.tags,"collection":e.collection})
- }).collect()
+        content
+            .all()
+            .iter()
+            .filter(|entry| !entry.draft && entry.searchable)
+            .filter(|entry| {
+                self.collections.is_empty() || self.collections.contains(&entry.collection)
+            })
+            .map(|entry| {
+                let headings: Vec<_> = entry.toc.iter().map(|heading| &heading.title).collect();
+                json!({
+                    "url": format!("{}{}", site.prefix(), entry.permalink),
+                    "title": entry.title,
+                    "description": entry.description,
+                    "content": plain_text(&entry.markdown),
+                    "headings": headings,
+                    "tags": entry.tags,
+                    "collection": entry.collection,
+                })
+            })
+            .collect()
     }
+}
+
+fn plain_text(markdown: &str) -> String {
+    let options = Options::ENABLE_TABLES
+        | Options::ENABLE_HEADING_ATTRIBUTES
+        | Options::ENABLE_FOOTNOTES
+        | Options::ENABLE_STRIKETHROUGH;
+    let mut text = String::new();
+    for event in Parser::new_ext(markdown, options) {
+        if let Event::Text(value) | Event::Code(value) = event {
+            for word in value.split_whitespace() {
+                if !text.is_empty() {
+                    text.push(' ');
+                }
+                text.push_str(word);
+            }
+        }
+    }
+    text
 }

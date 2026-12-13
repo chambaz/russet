@@ -1,4 +1,4 @@
-use super::{in_build, templates::site_data};
+use super::{in_build, seo::PageKind, templates::site_data};
 use crate::{
     ContentEntry, ContentRepository, ExportSource, Feed, MarkdownCollection, RussetConfig,
     Taxonomy, paths::ensure_relative, site::SiteUrl,
@@ -80,7 +80,7 @@ pub(super) fn entry(
 ) -> laravel::Result<Response> {
     let page = find(collection, repository, slug)?;
     super::context::current(
-        "entry",
+        PageKind::Entry,
         &page.permalink,
         &page.title,
         page.description.as_deref(),
@@ -197,7 +197,7 @@ pub(super) fn index(
     let (posts, pagination) = listing(entries, collection.per_page, page, page_path)?;
     let section = repository.section(&collection.name);
     super::context::current(
-        "collection",
+        PageKind::Collection,
         &page_path(page),
         section
             .and_then(|s| s["title"].as_str())
@@ -220,7 +220,7 @@ pub(super) fn taxonomy_list(
     taxonomy: &Taxonomy,
     repository: &ContentRepository,
 ) -> Response {
-    super::context::current("taxonomy", &taxonomy.path, &taxonomy.name, None);
+    super::context::current(PageKind::Taxonomy, &taxonomy.path, &taxonomy.name, None);
     let terms = repository.terms(&collection.name, &taxonomy.name);
     taxonomy_response(
         collection,
@@ -251,7 +251,7 @@ pub(super) fn term_page(
     let entries = repository.iter_term(&collection.name, &taxonomy.name, slug);
     let page_path = |page| taxonomy.term_path(slug, page);
     let (posts, pagination) = listing(entries, collection.per_page, page, page_path)?;
-    super::context::current("term", &page_path(page), &term.name, None);
+    super::context::current(PageKind::Term, &page_path(page), &term.name, None);
     Ok(taxonomy_response(
         collection,
         taxonomy,
