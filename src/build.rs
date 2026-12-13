@@ -198,7 +198,7 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
     // Collection handlers and injected repositories read this snapshot during the requests.
     let start = Instant::now();
     let rendering = render_pages(app, config, &site, &content, targets, outputs, staging);
-    let (targets, links, writing) =
+    let (mut targets, mut links, writing) =
         crate::provider::with_snapshot(content.clone(), rendering).await?;
     timings.rendering = start.elapsed().saturating_sub(writing);
     timings.writing = writing;
@@ -213,6 +213,24 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
     for asset in &assets {
         publish::copy_new(staging, &asset.output_path, &asset.source)?;
     }
+    timings.writing += start.elapsed();
+    let start = Instant::now();
+    // Copied HTML is already in published form. Inspect it just like task output.
+    let copied_html = assets.iter().any(|a| crate::paths::is_page(&a.output_path))
+        || targets.iter().any(|t| {
+            matches!(t.source, ExportSource::BundleFile { .. })
+                && crate::paths::is_page(&t.output_path)
+        });
+    if copied_html
+        || config
+            .tasks
+            .iter()
+            .any(|task| task.stage() != BuildStage::BeforePublish)
+    {
+        links = SiteLinks::from_staging(staging, &site, &mut targets, false)?;
+    }
+    timings.validation = start.elapsed();
+    let start = Instant::now();
     if config.sitemap {
         let sitemap = feed::sitemap(&site, &targets, &content);
         publish::write_new(staging, Path::new("sitemap.xml"), sitemap.as_bytes())?;
@@ -221,13 +239,15 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
     run_tasks(BuildStage::BeforePublish, &targets)?;
 
     let start = Instant::now();
-    let links = if config.tasks.is_empty() {
-        links
-    } else {
-        SiteLinks::from_staging(staging, &site, &targets)?
-    };
+    if config
+        .tasks
+        .iter()
+        .any(|task| task.stage() == BuildStage::BeforePublish)
+    {
+        links = SiteLinks::from_staging(staging, &site, &mut targets, config.sitemap)?;
+    }
     let broken_links = links.validate(staging, config, &site, &targets)?;
-    timings.validation = start.elapsed();
+    timings.validation += start.elapsed();
     if publish && config.fail_on_broken_links && !broken_links.is_empty() {
         return Err(BuildError::BrokenLinks(broken_links));
     }
@@ -275,18 +295,6 @@ fn write_manifest(staging: &Path, site: &SiteUrl, targets: &[ExportTarget]) -> R
     publish::write_new(staging, Path::new(MANIFEST), &bytes)
 }
 
-/// The source of the bundle file that is published at `output`.
-fn bundle_source<'a>(
-    content: &'a ContentRepository,
-    collection: &str,
-    slug: &str,
-    output: &Path,
-) -> Option<&'a Path> {
-    let entry = content.find(collection, slug)?;
-    let dir = crate::links::decode(entry.permalink.trim_matches('/'));
-    entry.asset(output.strip_prefix(dir).ok()?.to_str()?)
-}
-
 /// Renders every target of the plan, and every page that a crawl finds, into `staging`.
 ///
 /// Returns the rendered targets, sorted by URL path, and the site links of all pages.
@@ -326,9 +334,12 @@ async fn render_pages(
                 break;
             };
             pending.push_back(async move {
-                let result = if let ExportSource::BundleFile { collection, slug } = &target.source {
-                    bundle_source(content, collection, slug, &target.output_path)
-                        .map(Work::Copy)
+                let result = if let ExportSource::BundleFile { .. } = &target.source {
+                    content
+                        .bundle(&links::decode(
+                            target.canonical_path.trim_start_matches('/'),
+                        ))
+                        .map(|(_, file)| Work::Copy(file))
                         .ok_or_else(|| BuildError::MissingOutput(target.canonical_path.clone()))?
                 } else {
                     Work::Response(
@@ -384,6 +395,7 @@ async fn render_pages(
                 };
                 let page = links::redirect_page(&published);
                 target.redirect = Some(published);
+                target.noindex = true;
                 (page.into_bytes(), links)
             }
         };
@@ -392,6 +404,11 @@ async fn render_pages(
         writing += start.elapsed();
         if config.crawl {
             for path in &links.anchors {
+                #[cfg(feature = "images")]
+                if path.starts_with("/_russet/images/") {
+                    // Variants may be requested by a later page. Validate after copying.
+                    continue;
+                }
                 if config.ignores(path) {
                     continue;
                 }

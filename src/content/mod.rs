@@ -21,7 +21,7 @@ use jiff::{ZonedDateTime, civil::Date};
 use laravel::str::Str;
 use serde::Serialize;
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap},
     path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, Instant},
@@ -85,10 +85,9 @@ impl ContentEntry {
     }
     /// Returns the source of the bundle file `name`, such as `photo.jpg` next to `index.md`.
     pub(crate) fn asset(&self, name: &str) -> Option<&Path> {
-        self.assets
-            .iter()
-            .map(PathBuf::as_path)
-            .find(|path| self.relative_asset(path) == Some(Path::new(name)))
+        let path = self.source_path.parent()?.join(name);
+        let index = self.assets.binary_search(&path).ok()?;
+        Some(&self.assets[index])
     }
 
     /// The front matter fields that Russet does not read, as the type of the collection.
@@ -116,7 +115,8 @@ struct RepositoryData {
     sections: HashMap<String, serde_json::Value>,
     entries: Vec<ContentEntry>,
     collections: HashMap<String, CollectionIndex>,
-    bundles: HashSet<String>,
+    // Decoded output path -> entry and file positions in this snapshot.
+    bundles: HashMap<String, (usize, usize)>,
     markdown_time: Duration,
 }
 
@@ -185,12 +185,12 @@ impl RepositoryData {
             }
             if !entry.assets.is_empty() {
                 let path = crate::links::decode(entry.permalink.trim_start_matches('/'));
-                for asset in &entry.assets {
+                for (file_index, asset) in entry.assets.iter().enumerate() {
                     if let Some(file) = entry.relative_asset(asset) {
-                        self.bundles.insert(format!(
-                            "{path}{}",
-                            file.to_string_lossy().replace('\\', "/")
-                        ));
+                        self.bundles.insert(
+                            format!("{path}{}", file.to_string_lossy().replace('\\', "/")),
+                            (i, file_index),
+                        );
                     }
                 }
             }
@@ -406,8 +406,10 @@ impl ContentRepository {
         &self.0.entries
     }
 
-    pub(crate) fn has_bundle_file(&self, path: &str) -> bool {
-        self.0.bundles.contains(path)
+    pub(crate) fn bundle(&self, path: &str) -> Option<(&ContentEntry, &Path)> {
+        let &(owner, index) = self.0.bundles.get(path)?;
+        let entry = &self.0.entries[owner];
+        Some((entry, &entry.assets[index]))
     }
 }
 

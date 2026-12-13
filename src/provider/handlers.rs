@@ -108,16 +108,12 @@ pub(super) async fn path_entry(
     if repository.find(&collection.name, path).is_some() {
         return entry(collection, repository, path);
     }
-    // A path without a slash is a file of the root entry, such as `diagram.png` next to the
-    // root `index.md`.
-    let mut parent = path;
-    while let Some((slug, _)) = parent.rsplit_once('/') {
-        if repository.find(&collection.name, slug).is_some() {
-            return bundle_file(collection, repository, slug, &path[slug.len() + 1..]).await;
-        }
-        parent = slug;
-    }
-    bundle_file(collection, repository, "", path).await
+    let prefix = crate::links::decode(collection.path_prefix().trim_start_matches('/'));
+    let (owner, file) = repository
+        .bundle(&format!("{prefix}{path}"))
+        .filter(|(owner, _)| owner.collection == collection.name)
+        .ok_or_else(|| laravel::abort(404))?;
+    serve_bundle(collection, &owner.slug, file).await
 }
 
 pub(super) async fn bundle_file(
@@ -129,6 +125,14 @@ pub(super) async fn bundle_file(
     let path = find(collection, repository, slug)?
         .asset(file)
         .ok_or_else(|| laravel::abort(404))?;
+    serve_bundle(collection, slug, path).await
+}
+
+async fn serve_bundle(
+    collection: &MarkdownCollection,
+    slug: &str,
+    path: &Path,
+) -> laravel::Result<Response> {
     let bytes = tokio::fs::read(path)
         .await
         .map_err(|e| laravel::Error::msg(format!("{}: {e}", path.display())))?;
@@ -279,7 +283,7 @@ pub(super) fn feed_response(
     let is_file = |path: &str| {
         ensure_relative(Path::new(path)).is_ok()
             && (assets.iter().any(|dir| base.join(dir).join(path).is_file())
-                || repository.has_bundle_file(path))
+                || repository.bundle(path).is_some())
     };
     let xml = feed
         .render(&site, &config.app.name, collection, repository, &is_file)

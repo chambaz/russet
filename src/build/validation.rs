@@ -69,9 +69,11 @@ impl SiteLinks {
     pub(super) fn from_staging(
         root: &Path,
         site: &SiteUrl,
-        targets: &[ExportTarget],
+        targets: &mut [ExportTarget],
+        sitemap_written: bool,
     ) -> Result<Self> {
         let mut links = Self::default();
+        let mut excluded = HashSet::new();
         let linker = Linker::new(site, &|_| false);
         for entry in walkdir::WalkDir::new(root).sort_by_file_name() {
             let entry = entry.map_err(|e| BuildError::Publish(e.to_string()))?;
@@ -97,13 +99,25 @@ impl SiteLinks {
                 page.truncate(page.len() - "index.html".len());
             }
             let html = std::fs::read_to_string(file).map_err(|e| BuildError::file(file, e))?;
-            links.record(&page, linker.inspect(&page, &html)?);
+            let page_links = linker.inspect(&page, &html)?;
+            if page_links.noindex {
+                excluded.insert(relative.to_owned());
+            }
+            links.record(&page, page_links);
         }
         for target in targets {
             let path = root.join(&target.output_path);
             if !path.is_file() {
                 return Err(BuildError::MissingOutput(target.canonical_path.clone()));
             }
+            let noindex = excluded.contains(&target.output_path);
+            if sitemap_written && target.noindex != noindex {
+                return Err(BuildError::Publish(format!(
+                    "{}: change noindex in AfterRender, before sitemap generation",
+                    target.canonical_path
+                )));
+            }
+            target.noindex = noindex;
         }
         Ok(links)
     }

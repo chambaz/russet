@@ -711,7 +711,7 @@ async fn variants_follow_source_content_and_publish_only_current_files() {
             ("content/blog/post/index.md", "---\ntitle: Post\n---\n"),
             (
                 "resources/views/post.html",
-                r#"{% set a=resize_image(path="cover.png",width=8) %}<img src="{{ a.url }}" width="{{ a.width }}" height="{{ a.height }}">
+                r#"{% set a=resize_image(path="cover.png",width=8) %}<a href="{{ a.url }}"><img src="{{ a.url }}" width="{{ a.width }}" height="{{ a.height }}"></a>
  {% set b=resize_image(path="cover.png",width=3,height=3,mode="crop",format="jpeg",quality=92) %}<img src="{{ b.url }}">
  {% set c=resize_image(path="cover.png",width=10,height=2,format="png") %}<img src="{{ c.url }}">"#,
             ),
@@ -720,7 +720,8 @@ async fn variants_follow_source_content_and_publish_only_current_files() {
     let cover = base.join("content/blog/post/cover.png");
     image::RgbImage::new(12, 6).save(&cover).unwrap();
     let app = site(base, "https://example.com/sub", |c| {
-        c.collection(MarkdownCollection::new("blog").template("post"));
+        c.crawl(true)
+            .collection(MarkdownCollection::new("blog").template("post"));
     });
     let build = || async {
         BuildService
@@ -750,4 +751,42 @@ async fn variants_follow_source_content_and_publish_only_current_files() {
     image::RgbImage::new(14, 7).save(&cover).unwrap();
     assert_ne!(first, build().await);
     assert!(paths.iter().all(|p| !p.exists()));
+}
+
+#[tokio::test]
+async fn a_sibling_page_does_not_shadow_files_in_the_parent_bundle() {
+    let temp = tempfile::tempdir().unwrap();
+    write_files(
+        temp.path(),
+        &[
+            ("content/docs/index.md", "---\ntitle: Docs\n---\n"),
+            ("content/docs/guide.md", "---\ntitle: Guide\n---\n"),
+            ("content/docs/guide/logo.png", "logo"),
+            (
+                "content/docs/demo.html",
+                "<a href='missing.html'>Missing</a>",
+            ),
+        ],
+    );
+    let app = docs(temp.path(), false);
+    assert_eq!(
+        app.get("/docs/guide/logo.png").await.assert_ok().text(),
+        "logo"
+    );
+    let report = BuildService
+        .check(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(report.broken_links.len(), 1);
+    assert_eq!(report.broken_links[0].path, "/docs/missing.html");
+    fs::write(
+        temp.path().join("content/docs/demo.html"),
+        "<img src='guide/logo.png'>",
+    )
+    .unwrap();
+    BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(read(temp.path(), "_site/docs/guide/logo.png"), "logo");
 }
