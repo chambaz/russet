@@ -134,7 +134,7 @@ fn absolute(path: &str) -> String {
         return path.to_owned();
     }
     SiteUrl::parse(&laravel::config().app.url)
-        .map(|s| s.absolute(path))
+        .map(|s| s.application_url(path))
         .unwrap_or_default()
 }
 

@@ -95,7 +95,7 @@ impl Object for Shared {
 pub(super) fn current(kind: &'static str, path: &str, title: &str, description: Option<&str>) {
     let app = &laravel::config().app;
     let url = SiteUrl::parse(&app.url)
-        .map(|s| s.absolute(path))
+        .map(|s| s.application_url(path))
         .unwrap_or_else(|_| path.into());
     super::seo::update(kind, title, description.unwrap_or_default(), &url);
     share(

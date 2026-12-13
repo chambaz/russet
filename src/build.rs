@@ -226,7 +226,7 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
     } else {
         SiteLinks::from_staging(staging, &site, &targets)?
     };
-    let broken_links = links.validate(staging, config);
+    let broken_links = links.validate(staging, config, &site, &targets)?;
     timings.validation = start.elapsed();
     if publish && config.fail_on_broken_links && !broken_links.is_empty() {
         return Err(BuildError::BrokenLinks(broken_links));

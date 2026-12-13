@@ -606,8 +606,7 @@ async fn editorial_context_works_on_routes_entries_and_listings() {
         read(base, "_site/blog/index.html").contains("collection Essays <p><strong>Intro</strong>")
     );
     assert!(
-        read(base, "_site/blog/one/index.html")
-            .contains("entry https://example.com/sub/blog/one/ One")
+        read(base, "_site/blog/one/index.html").contains("entry https://example.com/blog/one/ One")
     );
     fs::write(base.join("data/brand.json"), "{}").unwrap();
     assert!(

@@ -46,10 +46,13 @@ impl SiteLinks {
         mut self,
         staging: &Path,
         config: &crate::RussetConfig,
-    ) -> Vec<BrokenLink> {
+        site: &SiteUrl,
+        targets: &[ExportTarget],
+    ) -> Result<Vec<BrokenLink>> {
         self.paths.retain(|path, _| !config.ignores(path));
         self.fragments.retain(|(path, _), _| !config.ignores(path));
-        let fragments = self.broken_fragments();
+        let redirects = redirect_destinations(site, targets, config)?;
+        let fragments = self.broken_fragments(&redirects);
         let mut missing: Vec<_> = self
             .paths
             .into_iter()
@@ -60,7 +63,7 @@ impl SiteLinks {
             .map(|(path, linked_from)| BrokenLink { path, linked_from })
             .collect();
         missing.extend(fragments);
-        missing
+        Ok(missing)
     }
 
     pub(super) fn from_staging(
@@ -108,14 +111,20 @@ impl SiteLinks {
     /// Links to an HTML page of the site whose fragment is not an id of that page.
     ///
     /// `#top` needs no id: browsers go to the top of the page.
-    fn broken_fragments(&self) -> Vec<BrokenLink> {
+    fn broken_fragments(&self, redirects: &HashMap<PathBuf, Option<PathBuf>>) -> Vec<BrokenLink> {
         self.fragments
             .iter()
             .filter(|((path, fragment), _)| {
+                let file = document_path(path);
+                let destination = match redirects.get(&file) {
+                    Some(None) => return false,
+                    Some(Some(target)) => target,
+                    None => &file,
+                };
                 !fragment.eq_ignore_ascii_case("top")
                     && self
                         .ids
-                        .get(&document_path(path))
+                        .get(destination)
                         .is_some_and(|ids| !ids.contains(fragment))
             })
             .map(|((path, fragment), linked_from)| BrokenLink {
@@ -124,4 +133,55 @@ impl SiteLinks {
             })
             .collect()
     }
+}
+
+/// Resolve each redirect once. An external target or a redirect with its own
+/// fragment stops propagation; the redirect's own link is checked separately.
+fn redirect_destinations(
+    site: &SiteUrl,
+    targets: &[ExportTarget],
+    config: &crate::RussetConfig,
+) -> Result<HashMap<PathBuf, Option<PathBuf>>> {
+    let linker = Linker::new(site, &|_| false);
+    let mut edges = HashMap::new();
+    for target in targets {
+        if let Some(url) = &target.redirect {
+            let link = linker
+                .published_destination(&target.canonical_path, url)
+                .filter(|link| !config.ignores(&link.path));
+            edges.insert(&target.output_path, link);
+        }
+    }
+    let mut resolved = HashMap::new();
+    for target in targets.iter().filter(|t| t.redirect.is_some()) {
+        let mut file = target.output_path.clone();
+        let mut chain = Vec::new();
+        let mut seen = HashSet::new();
+        let mut destination = loop {
+            if let Some(done) = resolved.get(&file) {
+                break Option::<PathBuf>::clone(done);
+            }
+            if !seen.insert(file.clone()) {
+                return Err(BuildError::RedirectCycle(target.canonical_path.clone()));
+            }
+            match edges.get(&file) {
+                None => break Some(file),
+                Some(None) => {
+                    resolved.insert(file, None);
+                    break None;
+                }
+                Some(Some(link)) => {
+                    chain.push((file, link.fragment.is_some()));
+                    file = document_path(&link.path);
+                }
+            }
+        };
+        for (file, overrides_fragment) in chain.into_iter().rev() {
+            if overrides_fragment {
+                destination = None;
+            }
+            resolved.insert(file, destination.clone());
+        }
+    }
+    Ok(resolved)
 }

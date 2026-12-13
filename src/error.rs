@@ -66,6 +66,9 @@ pub enum BuildError {
     /// Pages link to paths that are not in the output, and the configuration does not allow it.
     #[error("{}", describe_links(.0))]
     BrokenLinks(Vec<crate::BrokenLink>),
+    /// A chain of generated redirects returns to a page it already visited.
+    #[error("redirect cycle at {0}")]
+    RedirectCycle(String),
     /// A registered build task failed.
     #[error("build task {name} failed: {error}")]
     Task {
