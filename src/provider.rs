@@ -74,13 +74,11 @@ impl ServiceProvider for RussetServiceProvider {
         }
 
         let live = Arc::new(LiveContent::default());
+        app.instance_as(live.clone());
         app.bind(move |app| {
             let live = Arc::clone(&live);
             async move {
-                if let Ok(snapshot) = context::REQUEST
-                    .try_with(Clone::clone)
-                    .or_else(|_| SNAPSHOT.try_with(Clone::clone))
-                {
+                if let Some(snapshot) = context::snapshot() {
                     return Ok(snapshot);
                 }
                 let config = app.config();
@@ -94,7 +92,9 @@ impl ServiceProvider for RussetServiceProvider {
                 } else {
                     live.get(&config.app.base_path, site, false)
                 };
-                result.map_err(|e| laravel::Error::msg(e.to_string()))
+                result
+                    .map(context::remember)
+                    .map_err(|e| laravel::Error::msg(e.to_string()))
             }
         });
 

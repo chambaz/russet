@@ -1,4 +1,4 @@
-use super::context::REQUEST;
+use super::SNAPSHOT;
 use crate::{
     RussetConfig,
     paths::{encode_segment, ensure_no_symlink, ensure_relative},
@@ -32,28 +32,27 @@ pub(super) fn asset_url(name: &str, kwargs: Kwargs) -> Result<String, Error> {
             .ok_or_else(|| error(format!("missing asset {name}")))?;
         ensure_no_symlink(&config.app.base_path, &file).map_err(|e| error(e.to_string()))?;
         let path = config.app.base_path.join(file);
-        let hash = REQUEST
-            .try_with(|repo| {
-                repo.asset_hash(&path, || {
-                    let mut file = std::fs::File::open(&path)?;
-                    let mut hasher = Sha256::new();
-                    use std::{fmt::Write, io::Read};
-                    let mut block = [0; 16384];
-                    loop {
-                        let n = file.read(&mut block)?;
-                        if n == 0 {
-                            break;
-                        }
-                        hasher.update(&block[..n]);
-                    }
-                    let mut hex = String::new();
-                    for byte in &hasher.finalize()[..10] {
-                        write!(hex, "{byte:02x}").unwrap();
-                    }
-                    Ok(hex)
-                })
-            })
-            .map_err(|_| error("asset_url requires a request".into()))?
+        let compute = || {
+            let mut file = std::fs::File::open(&path)?;
+            let mut hasher = Sha256::new();
+            use std::{fmt::Write, io::Read};
+            let mut block = [0; 16384];
+            loop {
+                let n = file.read(&mut block)?;
+                if n == 0 {
+                    break;
+                }
+                hasher.update(&block[..n]);
+            }
+            let mut hex = String::new();
+            for byte in &hasher.finalize()[..10] {
+                write!(hex, "{byte:02x}").unwrap();
+            }
+            Ok(hex)
+        };
+        let hash = SNAPSHOT
+            .try_with(|repo| repo.asset_hash(&path, compute))
+            .unwrap_or_else(|_| compute())
             .map_err(|e| error(e.to_string()))?;
         url.push_str("?v=");
         url.push_str(&hash);

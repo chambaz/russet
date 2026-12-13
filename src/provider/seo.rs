@@ -45,19 +45,88 @@ impl Seo {
         self
     }
 }
-tokio::task_local! {pub(super) static META:RefCell<serde_json::Value>;}
+#[derive(Default)]
+pub(super) struct Page {
+    kind: &'static str,
+    title: String,
+    description: String,
+    url: String,
+}
 
-pub(super) fn update(kind: &str, title: &str, description: &str, url: &str) {
+tokio::task_local! {
+    pub(super) static META: RefCell<Page>;
+}
+
+pub(super) fn update(kind: &'static str, title: &str, description: &str, url: &str) {
+    META.with(|slot| {
+        slot.replace(Page {
+            kind,
+            title: title.into(),
+            description: description.into(),
+            url: url.into(),
+        })
+    });
+}
+
+#[derive(serde::Serialize)]
+struct Metadata {
+    title: String,
+    description: String,
+    image: String,
+    canonical: String,
+    kind: &'static str,
+}
+
+fn metadata() -> Result<Metadata, Error> {
+    let repo = super::context::repository()?;
     let config = laravel::config();
     let defaults = &config.section::<RussetConfig>().seo;
-    let _=super::context::REQUEST.try_with(|repo|{
- let extra=&repo.data()["site"];
- let name=defaults.title.as_deref().or(extra["title"].as_str()).unwrap_or(&config.app.name);
- let title=if title==config.app.name||title==name{name.to_owned()}else{format!("{title}{}{name}",defaults.separator.as_deref().unwrap_or(" - "))};
- let description=if description.is_empty(){defaults.description.as_deref().or(extra["description"].as_str()).unwrap_or_default()}else{description};
- let image=defaults.image.as_deref().or(extra["image"].as_str()).unwrap_or_default();
- META.with(|slot|slot.replace(serde_json::json!({"title":title,"description":description,"image":absolute(image),"canonical":url,"kind":kind})));
- });
+    let extra = &repo.data()["site"];
+    let name = defaults
+        .title
+        .as_deref()
+        .or(extra["title"].as_str())
+        .unwrap_or(&config.app.name);
+    let image = defaults
+        .image
+        .as_deref()
+        .or(extra["image"].as_str())
+        .unwrap_or_default();
+    META.try_with(|slot| {
+        let page = slot.borrow();
+        let title = if page.title == config.app.name || page.title == name {
+            name.to_owned()
+        } else {
+            format!(
+                "{}{}{name}",
+                page.title,
+                defaults.separator.as_deref().unwrap_or(" - ")
+            )
+        };
+        let description = if page.description.is_empty() {
+            defaults
+                .description
+                .as_deref()
+                .or(extra["description"].as_str())
+                .unwrap_or_default()
+                .to_owned()
+        } else {
+            page.description.clone()
+        };
+        Metadata {
+            title,
+            description,
+            image: absolute(image),
+            canonical: page.url.clone(),
+            kind: page.kind,
+        }
+    })
+    .map_err(|_| {
+        Error::new(
+            laravel::view::minijinja::ErrorKind::InvalidOperation,
+            "seo requires a request",
+        )
+    })
 }
 
 fn absolute(path: &str) -> String {
@@ -73,39 +142,38 @@ fn absolute(path: &str) -> String {
 pub(super) struct Tags;
 impl Object for Tags {
     fn get_value(self: &Arc<Self>, key: &Value) -> Option<Value> {
-        META.try_with(|slot| {
-            Value::from_serialize(&slot.borrow()[key.as_str().unwrap_or_default()])
-        })
-        .ok()
+        Some(
+            metadata()
+                .and_then(|meta| Value::from_serialize(meta).get_item(key))
+                .unwrap_or_else(Value::from),
+        )
     }
     fn call(self: &Arc<Self>, state: &State<'_, '_>, args: &[Value]) -> Result<Value, Error> {
         let (opts,): (Kwargs,) = from_args(args)?;
         let config = laravel::config();
         let site = config.section::<RussetConfig>();
-        let meta = META.with(|v| v.borrow().clone());
-        let field = |key: &str| -> Result<String, Error> {
-            Ok(escape(&opts.get::<Option<String>>(key)?.unwrap_or_else(
-                || meta[key].as_str().unwrap_or_default().into(),
-            )))
+        let meta = metadata()?;
+        let field = |key: &str, default: String| -> Result<String, Error> {
+            Ok(escape(&opts.get::<Option<String>>(key)?.unwrap_or(default)))
         };
-        let title = field("title")?;
-        let description = field("description")?;
-        let image = absolute(&field("image")?);
+        let title = field("title", meta.title)?;
+        let description = field("description", meta.description)?;
+        let image = absolute(&field("image", meta.image)?);
         let alt = escape(
             &opts
                 .get::<Option<String>>("image_alt")?
                 .or_else(|| site.seo.alt.clone())
                 .unwrap_or_default(),
         );
-        let canonical = field("canonical")?;
+        let canonical = field("canonical", meta.canonical)?;
         opts.assert_all_used()?;
-        let article = meta["kind"] == "entry";
+        let article = meta.kind == "entry";
         let kind = if article { "article" } else { "website" };
         let mut out = format!(
             r#"<title>{title}</title><meta name="description" content="{description}"><meta property="og:type" content="{kind}"><meta property="og:title" content="{title}"><meta property="og:description" content="{description}"><meta name="twitter:title" content="{title}"><meta name="twitter:description" content="{description}">"#
         );
         let page = state.lookup("page").unwrap_or(Value::UNDEFINED);
-        if meta["kind"] == "error" || page.get_attr("draft").is_ok_and(|v| v.is_true()) {
+        if meta.kind == "error" || page.get_attr("draft").is_ok_and(|v| v.is_true()) {
             out.push_str(r#"<meta name="robots" content="noindex, nofollow">"#)
         } else {
             out.push_str(&format!(r#"<link rel="canonical" href="{canonical}"><meta property="og:url" content="{canonical}">"#))

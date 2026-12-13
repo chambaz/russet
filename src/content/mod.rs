@@ -112,6 +112,7 @@ struct RepositoryData {
     images: std::sync::Mutex<BTreeMap<String, PathBuf>>,
     hashes: std::sync::Mutex<HashMap<PathBuf, String>>,
     data: serde_json::Value,
+    template_data: std::sync::OnceLock<laravel::view::minijinja::Value>,
     sections: HashMap<String, serde_json::Value>,
     entries: Vec<ContentEntry>,
     collections: HashMap<String, CollectionIndex>,
@@ -211,9 +212,6 @@ impl ContentRepository {
         path: &Path,
         compute: impl FnOnce() -> std::io::Result<String>,
     ) -> std::io::Result<String> {
-        if !crate::provider::in_build() {
-            return compute();
-        }
         let mut hashes = self
             .0
             .hashes
@@ -315,6 +313,11 @@ impl ContentRepository {
     /// Site data keyed by directory and file stem.
     pub fn data(&self) -> &serde_json::Value {
         &self.0.data
+    }
+    pub(crate) fn template_data(&self) -> &laravel::view::minijinja::Value {
+        self.0
+            .template_data
+            .get_or_init(|| laravel::view::minijinja::Value::from_serialize(self.data()))
     }
     /// Optional landing page metadata and rendered body.
     pub fn section(&self, name: &str) -> Option<&serde_json::Value> {

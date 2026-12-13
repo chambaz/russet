@@ -1,5 +1,5 @@
 //! Local image variants. Only files requested by this snapshot are published.
-use super::context::REQUEST;
+use super::context::repository;
 use crate::{
     ContentRepository, RussetConfig,
     paths::{ensure_no_symlink, ensure_relative},
@@ -79,7 +79,7 @@ pub(super) fn resize(
             "expected dimensions 1–8192 and fit or crop with a height",
         ));
     }
-    let repo = REQUEST.try_with(Clone::clone).map_err(invalid)?;
+    let repo = repository()?;
     let input = source(&repo, state, &path)?;
     let bytes = fs::read(&input).map_err(invalid)?;
     let mut digest = Sha256::new();
