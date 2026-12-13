@@ -72,3 +72,5 @@ if __name__ == "__main__":
     for name in ["examples/personal-site", "site"]:
         for path in ["/preview", ""]:
             verify(ROOT / name, path)
+    # The deployment prefix can also be the first segment of a route.
+    verify(ROOT / "site", "/docs")
