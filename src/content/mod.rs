@@ -1,4 +1,5 @@
 //! Markdown collections and the content repository.
+mod data;
 mod front_matter;
 mod highlight;
 mod markdown;
@@ -105,6 +106,8 @@ pub struct ContentRepository(Arc<RepositoryData>);
 
 #[derive(Debug, Default)]
 struct RepositoryData {
+    data: serde_json::Value,
+    sections: HashMap<String, serde_json::Value>,
     entries: Vec<ContentEntry>,
     collections: HashMap<String, CollectionIndex>,
     bundles: HashSet<String>,
@@ -203,6 +206,7 @@ impl ContentRepository {
             highlighting: config.highlighting.as_ref(),
         };
         let mut entries = Vec::new();
+        let mut sections = HashMap::new();
         for collection in &config.collections {
             let mut slugs = BTreeSet::new();
             let root = base.join(&collection.directory);
@@ -217,6 +221,21 @@ impl ContentRepository {
                 let file = file.map_err(|e| BuildError::content(&root, e))?;
                 if file.file_type().is_symlink() {
                     return Err(BuildError::Symlink(file.into_path()));
+                }
+                if file.file_type().is_file() && file.path() == root.join("_index.md") {
+                    let path = file.path();
+                    let text =
+                        std::fs::read_to_string(path).map_err(|e| BuildError::file(path, e))?;
+                    let (matter, body) =
+                        front_matter::parse(&text).map_err(|e| BuildError::content(path, e))?;
+                    if matter.title.trim().is_empty() {
+                        return Err(BuildError::content(path, "empty section title"));
+                    }
+                    if drafts || !(matter.draft || matter.date.is_some_and(|d| d > today)) {
+                        let html = markdown(collection).render(body)?.html;
+                        sections.insert(collection.name.clone(),serde_json::json!({"title":matter.title,"description":matter.description,"data":matter.data,"content":html,"permalink":collection.page_path(1)}));
+                    }
+                    continue;
                 }
                 if !file.file_type().is_file()
                     || file.path().extension().and_then(|s| s.to_str()) != Some("md")
@@ -250,6 +269,8 @@ impl ContentRepository {
                 .then_with(|| a.slug.cmp(&b.slug))
         });
         let mut data = RepositoryData {
+            data: data::load(&base.join("data"))?,
+            sections,
             entries,
             markdown_time,
             ..Default::default()
@@ -258,6 +279,14 @@ impl ContentRepository {
         Ok(Self(Arc::new(data)))
     }
 
+    /// Site data keyed by directory and file stem.
+    pub fn data(&self) -> &serde_json::Value {
+        &self.0.data
+    }
+    /// Optional landing page metadata and rendered body.
+    pub fn section(&self, name: &str) -> Option<&serde_json::Value> {
+        self.0.sections.get(name)
+    }
     pub(crate) fn markdown_time(&self) -> Duration {
         self.0.markdown_time
     }
@@ -553,7 +582,7 @@ mod tests {
                 "content/blog/Hello World.md",
                 "---\ntitle: Hello\ndate: 2020-01-01\ntags: [rust]\ncustom: yes\nextra:\n  author: Adam\n---\n**Bold**",
             ),
-            ("content/blog/_index.md", "ignored"),
+            ("content/blog/_index.md", "---\ntitle: Blog\n---\nIntro"),
             ("content/blog/notes.txt", "ignored"),
         ]);
         let repo = ContentRepository::discover(temp.path(), &config, false).unwrap();

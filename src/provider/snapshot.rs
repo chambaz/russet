@@ -31,11 +31,12 @@ impl LiveContent {
         config: &RussetConfig,
         watch: bool,
     ) -> crate::Result<ContentRepository> {
-        let roots: Vec<PathBuf> = config
+        let mut roots: Vec<PathBuf> = config
             .collections
             .iter()
             .map(|c| base.join(&c.directory))
             .collect();
+        roots.push(base.join("data"));
         let stamp = match watch {
             true => dev::fingerprint(roots.iter().map(PathBuf::as_path), |_| false),
             false => 0,
