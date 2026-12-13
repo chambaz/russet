@@ -30,7 +30,14 @@ fn create(root: &Path) -> io::Result<()> {
             _ => file,
         });
         fs::create_dir_all(path.parent().unwrap())?;
-        fs::write(path, body)?;
+        if file == "Cargo.toml.in" {
+            fs::write(
+                path,
+                body.replace("@RUSSET_VERSION@", env!("CARGO_PKG_VERSION")),
+            )?;
+        } else {
+            fs::write(path, body)?;
+        }
     }
     fs::write(
         root.join(".dockerignore"),

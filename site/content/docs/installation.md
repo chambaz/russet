@@ -5,7 +5,14 @@ description: Add Russet to a Laravel Rust application, and publish your first pa
 
 ## Start a new site
 
-From a checkout run `cargo install --path . --locked --no-default-features`, then `russet new notes`. Enter the new directory and run `cargo run -- russet:build`. The preview starter uses `main`. Commit `Cargo.lock` to keep the same revision on each build. Preview with `cargo run --locked -- russet:serve --port 4400`. Set `APP_URL` before deployment. See the [Zola migration guide](/docs/guides/zola/).
+```sh
+cargo install russet --version '=0.1.0-rc.1' --locked --no-default-features
+russet new notes
+cd notes
+cargo run -- russet:build
+```
+
+The starter pins the same version as the CLI. Commit `Cargo.lock` to keep the same dependencies on each build. Preview with `cargo run --locked -- russet:serve --port 4400`. Set `APP_URL` before deployment. See the [Zola migration guide](/docs/guides/zola/).
 
 ## Requirements
 
@@ -17,10 +24,10 @@ Russet does not need Node.js, a database or Redis. If your application uses Vite
 
 ## Add the package
 
-Russet is not on crates.io yet. Add it from Git:
+To try the release candidate in an existing application, pin the exact version:
 
 ```shell
-cargo add russet --git https://github.com/chambaz/russet
+cargo add russet@=0.1.0-rc.1
 ```
 
 ## Register the service provider

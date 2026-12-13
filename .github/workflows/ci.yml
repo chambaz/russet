@@ -1,5 +1,10 @@
 name: CI
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
 jobs:
   test:
     strategy:
@@ -88,7 +93,12 @@ jobs:
           APP_URL: https://example.com
         run: |
           cargo run --locked --bin russet -- new "$RUNNER_TEMP/notes"
+          # Check this PR's package in both Docker contexts, even before its release.
+          cargo package --locked --no-verify -p russet
+          mkdir "$RUNNER_TEMP/notes/russet"
+          tar -xzf target/package/russet-*.crate -C "$RUNNER_TEMP/notes/russet" --strip-components=1
           cd "$RUNNER_TEMP/notes"
+          printf '\n[patch.crates-io]\nrusset = { path = "russet" }\n' >> Cargo.toml
           cargo run -- russet:check
           cargo run --locked -- russet:build
           test -f _site/posts/hello/index.html

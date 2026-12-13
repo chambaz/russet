@@ -1,4 +1,4 @@
-<img src="site/public/russet.svg" alt="" width="96" height="80">
+<img src="https://raw.githubusercontent.com/chambaz/russet/main/site/public/russet.svg" alt="" width="96" height="80">
 
 # Russet
 
@@ -9,25 +9,33 @@ Russet publishes a [Laravel Rust](https://laravel.com/rust) application as a sta
 **Documentation: [russet.up.railway.app](https://russet.up.railway.app)**
 
 > [!NOTE]
-> Russet is a preview. It works with Laravel Rust 0.3.0 and is not on crates.io yet. It is an independent project, not an official Laravel package.
+> Russet 0.1.0-rc.1 is a release candidate for Laravel Rust 0.3.0. It is an independent project, not an official Laravel package.
 
 | Russet | Laravel Rust | Minimum Rust |
 |---|---|---|
-| 0.1.x preview | 0.3.0 | 1.99 |
+| 0.1.0-rc.1 | 0.3.0 | 1.99 |
 
-Try the [personal site](examples/personal-site/README.md) with Cargo, or
+Try the [personal site](https://github.com/chambaz/russet/tree/main/examples/personal-site) with Cargo, or
 follow the [portfolio tutorial](https://russet.up.railway.app/docs/tutorial/).
 Builds fail on broken internal links by default. Use
 `fail_on_broken_links(false)` to publish with warnings.
 
 ## Quick start
-From this checkout use `cargo install --path . --locked --no-default-features` followed by `russet new notes`. Inside notes run `cargo run -- russet:build` and commit Cargo.lock. See [the migration guide](site/content/docs/guides/zola.md).
+
+```sh
+cargo install russet --version '=0.1.0-rc.1' --locked --no-default-features
+russet new notes
+cd notes
+cargo run -- russet:build
+```
+
+Commit `Cargo.lock`. See [the migration guide](https://russet.up.railway.app/docs/guides/zola/).
 
 
 Add the package to a Laravel Rust application:
 
 ```sh
-cargo add russet --git https://github.com/chambaz/russet
+cargo add russet@=0.1.0-rc.1
 ```
 
 Register the service provider, and publish every route without parameters:
@@ -69,8 +77,8 @@ Upload `_site/` to any static host. Read the [installation guide](https://russet
 | `src/` | The crate. |
 | `site/` | The website and documentation, built with Russet. Railway deploys it from `main`. |
 | `examples/personal-site/` | A small example application. |
-| [Documentation](examples/documentation/) | Nested chapters, heading navigation, syntax themes and local search. |
-| [Publication](examples/publication/) | Authors, bundles, image variants, paginated archives and two feeds. |
+| [Documentation](https://github.com/chambaz/russet/tree/main/examples/documentation) | Nested chapters, heading navigation, syntax themes and local search. |
+| [Publication](https://github.com/chambaz/russet/tree/main/examples/publication) | Authors, bundles, image variants, paginated archives and two feeds. |
 
 Run the checks of the crate:
 
@@ -89,4 +97,12 @@ laravel dev       # the application server, with Tailwind CSS in watch mode
 npm run check     # build the CSS, render every page and check internal links
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for package and website checks and the [benchmark results](benches/README.md). MIT licensed.
+See [Contributing](https://github.com/chambaz/russet/blob/main/CONTRIBUTING.md) for package and website checks and the [benchmark results](https://github.com/chambaz/russet/tree/main/benches).
+Report security issues [privately](https://github.com/chambaz/russet/security/advisories/new).
+
+## License
+
+Russet is [MIT licensed](https://github.com/chambaz/russet/blob/main/LICENSE).
+Dependencies retain their own licenses. The default `highlighting` feature uses
+[Giallo](https://crates.io/crates/giallo) (EUPL-1.2). To omit it, set
+`default-features = false` as the starter does.
