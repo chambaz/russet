@@ -23,6 +23,7 @@
 - Correct singular command summaries and handle empty broken-link reports.
 
 ### Additions
+- Fingerprint assets, generate SEO tags, configure feed home and limit, and optionally publish Giallo theme stylesheets.
 - Request views now receive data, site and current. Collection listings can render _index.md. Query entries and taxonomies directly in MiniJinja.
 
 - Every public item has documentation, and the crate warns on a missing one.

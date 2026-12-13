@@ -23,6 +23,8 @@ const FEED_ENTRIES: usize = 20;
 pub struct Feed {
     pub(crate) path: String,
     format: Format,
+    pub(crate) home: Option<String>,
+    limit: usize,
     title: Option<String>,
     description: Option<String>,
     author: Option<String>,
@@ -35,6 +37,17 @@ enum Format {
 }
 
 impl Feed {
+    /// Override the feed's landing page with an application path.
+    pub fn home(mut self, path: impl Into<String>) -> Self {
+        self.home = Some(path.into());
+        self
+    }
+    /// Include at most this many dated published entries. Defaults to 20.
+    pub fn limit(mut self, count: usize) -> Self {
+        self.limit = count;
+        self
+    }
+
     /// An RSS 2.0 feed at `path`, such as `/rss.xml`.
     pub fn rss(path: impl Into<String>) -> Self {
         Self::new(path.into(), Format::Rss)
@@ -49,6 +62,8 @@ impl Feed {
         Self {
             path,
             format,
+            home: None,
+            limit: FEED_ENTRIES,
             title: None,
             description: None,
             author: None,
@@ -103,13 +118,13 @@ impl Feed {
             .iter_collection(&collection.name)
             .filter(|entry| !entry.draft)
             .filter_map(|entry| Some((entry, entry.date?)))
-            .take(FEED_ENTRIES)
+            .take(self.limit)
             .collect();
         let feed = FeedInfo {
             title: &escape(title),
             description: &escape(description),
             author: &escape(author),
-            home: &escape(&site.absolute(&home)),
+            home: &escape(&site.absolute(self.home.as_deref().unwrap_or(&home))),
             url: &escape(&site.absolute(&self.path)),
         };
         let mut xml = String::new();
@@ -256,7 +271,7 @@ fn timestamp(date: Date) -> String {
 }
 
 /// Escapes text for XML and removes characters that XML 1.0 does not allow.
-fn escape(text: &str) -> String {
+pub(crate) fn escape(text: &str) -> String {
     let mut output = String::with_capacity(text.len());
     for c in text.chars() {
         match c {
@@ -420,6 +435,17 @@ mod tests {
         assert!(!xml.contains("Undated") && !xml.contains("Draft"), "{xml}");
     }
 
+    #[test]
+    fn custom_feed_landing_and_limit() {
+        let (config, content, site) = fixture();
+        let xml = Feed::atom("/atom.xml")
+            .home("/")
+            .limit(1)
+            .render(&site, "App", &config.collections[0], &content, &|_| false)
+            .unwrap();
+        assert!(xml.contains(r#"<link href="https://example.com/docs/"/>"#));
+        assert_eq!(xml.matches("<entry>").count(), 1);
+    }
     #[test]
     fn atom_has_the_required_elements() {
         let (config, content, site) = fixture();
