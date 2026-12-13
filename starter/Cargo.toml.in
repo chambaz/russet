@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-russet = { git = "https://github.com/chambaz/russet.git", rev = "cef6b017d436f142ff5daa6a836af216e4501a61", default-features = false }
+russet = { git = "https://github.com/chambaz/russet.git", branch = "main", default-features = false }
 laravel-rust = { version = "=0.3.0", default-features = false, features = ["minijinja"] }
 
 [profile.dev.package."*"]

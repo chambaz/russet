@@ -21,6 +21,11 @@ config
 | `routes_from(pattern, values)` | | Publishes one path for each value, such as `/projects/{slug}`. |
 | `route_provider(provider)` | | Publishes the paths that a provider returns. |
 | `crawl(bool)` | `false` | Publishes each page that a published page links to. |
+| `ignore_link(path)` | None | Skips an exact path during crawling and link checks. |
+| `ignore_link_prefix(path)` | None | Skips a path prefix during crawling and link checks. |
+| `render_concurrency(usize)` | 1 | Limits concurrent requests during export. |
+| `search(Search)` | None | Adds a [search index](#search-documents). |
+| `seo(Seo)` | Application and site data | Sets defaults for [social metadata](/docs/templates/#assets-and-social-metadata). |
 | `collection(collection)` | | Adds a Markdown collection. |
 | `output_dir(path)` | `_site` | The output folder. A build with drafts uses the same name with `-drafts`. |
 | `asset_dir(path)` | `public` | Adds a folder whose files are copied to the output. |
@@ -36,11 +41,19 @@ config
 | `build_task(task)` | | Adds a build task. |
 
 ## Migrating existing applications
-All RussetConfig fields now use builders and get_ accessors. For example, use `.asset_dir("static")` to add assets and `.get_assets()` to inspect the list. The previous named getters remain available. Use `link_exemptions()` to read the exact paths and prefixes.
+Use builders to configure `RussetConfig`. For example, use `.asset_dir("static")` to add assets and `.get_assets()` to inspect the list. Use `link_exemptions()` to read the exact paths and prefixes. These exemptions do not remove routes from `export_routes(true)`.
 
 Replace direct assignments to `sitemap`, `timeout` and `max_body` with the methods above.
-Read their values with `sitemap_enabled()`, `request_timeout()` and `body_limit()`.
-The crawl limits have getters `crawl_page_limit()` and `crawl_depth_limit()`.
+Replace the preview getters as follows:
+
+| Previous | Current |
+|---|---|
+| `sitemap_enabled()` | `get_sitemap()` |
+| `request_timeout()` | `get_timeout()` |
+| `body_limit()` | `get_max_body()` |
+| `crawl_page_limit()` | `get_max_crawl_pages()` |
+| `crawl_depth_limit()` | `get_max_crawl_depth()` |
+
 All limits must be positive. For the previous warning-only behaviour on builds,
 set `fail_on_broken_links(false)`. The check command always fails on broken links.
 
@@ -70,6 +83,9 @@ set `fail_on_broken_links(false)`. The check command always fails on broken link
 | `Feed::title(text)` | The title. The default is `APP_NAME`. |
 | `Feed::description(text)` | The description. The default is the title. |
 | `Feed::author(name)` | The author of an Atom feed. The default is `APP_NAME`. |
+| `Feed::home(path)` | Overrides the collection landing path. |
+| `Feed::limit(count)` | Sets the maximum number of dated entries. The default is 20. |
+| `Highlighting::classes(light, dark)` | Generates `/giallo-light.css` and `/giallo-dark.css` for class-based markup. |
 | `Highlighting::theme(name)` | One theme for all code. |
 | `Highlighting::light_dark(light, dark)` | One theme for each color scheme. |
 
@@ -80,8 +96,6 @@ set `fail_on_broken_links(false)`. The check command always fails on broken link
 | `APP_URL` | The public URL of the site. See [Links and URLs](/docs/links/#the-site-url). |
 | `APP_DEBUG` | In the server, turns on content reload and live reload. |
 | `RUSSET_DRAFTS` | In the server, shows drafts. |
-
-Both feed types support `.home("/")` to override the collection landing path and `.limit(50)` to change the default of 20 published, dated entries.
 
 ## Concurrent rendering
 

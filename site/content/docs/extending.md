@@ -67,6 +67,8 @@ When tasks are registered, Russet reads the final staged HTML after
 files. Tasks write published URLs including the deployment prefix. The
 final check does not rewrite their files or run another crawl.
 
+Russet also checks HTML copied from asset folders and page bundles. Use published URLs in these files. Change `noindex` in `AfterRender` so the sitemap and manifest agree. With sitemap generation enabled, a change to `noindex` in `BeforePublish` fails the build.
+
 ## Builds from code
 
 `BuildService` runs a build or a check from Rust, for example in a test:

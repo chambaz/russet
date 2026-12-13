@@ -9,6 +9,8 @@ description: The site URL, how the build rewrites links, and how it checks them.
 
 A site can be below a path, such as `https://example.com/docs`. The path is the deployment prefix. Write links in your application without it; the build adds it.
 
+This rule also applies to absolute links to the same site. For example, the application URL `https://example.com/docs/start` becomes `https://example.com/docs/docs/start/`. The first `docs` is the deployment prefix. The second is part of the route.
+
 `russet:build` warns if `APP_URL` is a local address, such as `http://localhost:3000`.
 
 ## Rewritten links

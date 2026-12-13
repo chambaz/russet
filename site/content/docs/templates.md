@@ -117,6 +117,10 @@ Place optional Markdown with a front matter title in `content/blog/_index.md`. T
 
 All request views receive `site` and `current`. Read `current.kind` (route, error for /404.html, entry, collection, taxonomy or term), `path`, `url`, `title` and `description` on that object. Ordinary routes default to the application name.
 
+`current.url`, `seo.canonical` and local `seo.image` values are application URLs. Use them in HTML attributes. The build adds the [deployment prefix](/docs/links/#the-site-url) there, not in plain text or JSON.
+
+The server loads content when a handler or view first needs it. A route that uses only `current` can run even if a post is invalid. Builds always read and validate the full snapshot.
+
 Query the same draft-filtered snapshot as the Rust handlers.
 
 ```jinja

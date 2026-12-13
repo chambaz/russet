@@ -14,7 +14,11 @@ fn main() -> std::process::ExitCode {
                     MarkdownCollection::new("posts")
                         .index("/", "home")
                         .template("article")
-                        .feed(Feed::atom("/atom.xml")),
+                        .feed(
+                            Feed::atom("/atom.xml")
+                                .title("Field notes")
+                                .author("Field notes"),
+                        ),
                 );
         })
         .with_routing(|routing, _| {
