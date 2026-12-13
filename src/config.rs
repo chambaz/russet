@@ -77,6 +77,7 @@ pub struct RussetConfig {
     /// The custom steps of the build.
     pub(crate) tasks: Vec<Arc<dyn BuildTask>>,
     /// Errors from builder calls, reported by `validate`.
+    pub(crate) concurrency: usize,
     pub(crate) seo: crate::Seo,
     invalid: Vec<String>,
     ignored: Vec<String>,
@@ -103,6 +104,7 @@ impl Default for RussetConfig {
             max_body: 16 * 1024 * 1024,
             providers: vec![],
             tasks: vec![],
+            concurrency: 1,
             seo: crate::Seo::default(),
             invalid: vec![],
             ignored: vec![],
@@ -112,6 +114,16 @@ impl Default for RussetConfig {
 }
 
 impl RussetConfig {
+    /// Maximum simultaneous handler futures. Defaults to one.
+    pub fn render_concurrency(&mut self, count: usize) -> &mut Self {
+        self.concurrency = count;
+        self
+    }
+    /// The number of handler futures allowed in flight.
+    pub fn get_render_concurrency(&self) -> usize {
+        self.concurrency
+    }
+
     /// Sets social and search metadata defaults.
     pub fn seo(&mut self, seo: crate::Seo) -> &mut Self {
         self.seo = seo;
@@ -420,6 +432,9 @@ impl RussetConfig {
     }
 
     fn validate_limits(&self) -> Result<()> {
+        if self.concurrency == 0 {
+            return Err(BuildError::config("render_concurrency must be positive"));
+        }
         if self.timeout.is_zero()
             || self.max_body == 0
             || self.max_crawl_pages == 0

@@ -46,6 +46,34 @@ fn main() {
     let n = size.parse::<usize>().unwrap();
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
+    let variable = |key| {
+        std::env::var(key)
+            .ok()
+            .map(|v| v.parse::<usize>().unwrap())
+            .unwrap_or_default()
+    };
+    let workers = variable("RUSSET_WORKERS").max(1);
+    let wait = variable("RUSSET_DELAY_MS") as u64;
+    let data = variable("RUSSET_DATA");
+    let images = variable("RUSSET_IMAGES");
+    if data > 0 {
+        fs::create_dir(root.join("data")).unwrap();
+        fs::write(
+            root.join("data/items.json"),
+            serde_json::to_vec(&(0..data).collect::<Vec<_>>()).unwrap(),
+        )
+        .unwrap();
+    }
+    if images > 0 {
+        fs::create_dir(root.join("public")).unwrap();
+        for i in 0..images {
+            fs::write(
+                root.join(format!("public/{i}.svg")),
+                format!("<svg><!--{i}--></svg>"),
+            )
+            .unwrap();
+        }
+    }
     for i in 0..n {
         let docs = i % 2 == 0;
         let folder = if docs {
@@ -78,7 +106,12 @@ fn main() {
             p.add(RussetServiceProvider);
         })
         .with_config(move |c, _| {
+            if wait > 0 {
+                c.section_mut::<RussetConfig>()
+                    .routes_from("/delayed/{slug}", (0..100).map(|i| i.to_string()));
+            }
             c.section_mut::<RussetConfig>()
+                .render_concurrency(workers)
                 .fail_on_broken_links(true)
                 .route_provider(Lookup(timer))
                 .collection(
@@ -96,6 +129,14 @@ fn main() {
                         .feed("/rss.xml")
                         .feed(Feed::atom("/atom.xml")),
                 );
+        })
+        .with_routing(move |r, _| {
+            r.routes(move |r| {
+                r.get("/delayed/{slug}", move || async move {
+                    tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
+                    laravel::view::Html::raw("<p>OK</p>")
+                });
+            });
         })
         .create();
     let rt = tokio::runtime::Builder::new_current_thread()
@@ -115,7 +156,7 @@ fn main() {
         }
     }
     let lookup = ns.load(Ordering::Relaxed) as f64 / 1e6;
-    let mut result = serde_json::json!({"entries":n,"files":files,"bytes":bytes,"lookup_ms":lookup,"build_ms":report.elapsed.as_secs_f64()*1000.-lookup});
+    let mut result = serde_json::json!({"concurrency":workers,"delay_ms":wait,"data_items":data,"images":images,"entries":n,"files":files,"bytes":bytes,"lookup_ms":lookup,"build_ms":report.elapsed.as_secs_f64()*1000.-lookup});
     if let Some(times) = serde_json::to_value(&report).unwrap().get("timings") {
         for (key, value) in times.as_object().unwrap() {
             result[format!("{key}_ms")] = serde_json::json!(

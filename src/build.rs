@@ -304,28 +304,55 @@ async fn render_pages(
     let mut queue: VecDeque<_> = planned.into_iter().map(|t| (t, 0usize)).collect();
     let mut discovered = 0;
     let mut site_links = SiteLinks::default();
-    while let Some((mut target, depth)) = queue.pop_front() {
-        // A bundle file is copied from its source, as an asset is. It can be larger than
-        // `max_body`, and is never held in memory.
-        if let ExportSource::BundleFile { collection, slug } = &target.source
-            && let Some(source) = bundle_source(content, collection, slug, &target.output_path)
-        {
-            let start = Instant::now();
-            publish::copy_new(staging, &target.output_path, source)?;
-            writing += start.elapsed();
-            targets.push(target);
-            continue;
+    // Poll on the build task to retain the snapshot. Commit results in BFS order,
+    // including link discovery, even when later handlers finish first.
+    use futures_util::{StreamExt, stream::FuturesOrdered};
+    enum Work<'a> {
+        Copy(&'a Path),
+        Response(Rendered),
+    }
+    let mut pending = FuturesOrdered::new();
+    loop {
+        while pending.len() < config.concurrency {
+            let Some((target, depth)) = queue.pop_front() else {
+                break;
+            };
+            pending.push_back(async move {
+                let result = if let ExportSource::BundleFile { collection, slug } = &target.source {
+                    bundle_source(content, collection, slug, &target.output_path)
+                        .map(Work::Copy)
+                        .ok_or_else(|| BuildError::MissingOutput(target.canonical_path.clone()))?
+                } else {
+                    Work::Response(
+                        export::render(app, site, &target, config, content)
+                            .await
+                            .map_err(|reason| BuildError::Render {
+                                path: target.request_path.clone(),
+                                linked_from: match &target.source {
+                                    ExportSource::Crawled { from } => Some(from.clone()),
+                                    _ => None,
+                                },
+                                reason,
+                            })?,
+                    )
+                };
+                Ok::<_, BuildError>((target, depth, result))
+            });
         }
-        let rendered = export::render(app, site, &target, config, content)
-            .await
-            .map_err(|reason| BuildError::Render {
-                path: target.request_path.clone(),
-                linked_from: match &target.source {
-                    ExportSource::Crawled { from } => Some(from.clone()),
-                    _ => None,
-                },
-                reason,
-            })?;
+        let Some(next) = pending.next().await else {
+            break;
+        };
+        let (mut target, depth, result) = next?;
+        let rendered = match result {
+            Work::Response(rendered) => rendered,
+            Work::Copy(file) => {
+                let start = Instant::now();
+                publish::copy_new(staging, &target.output_path, file)?;
+                writing += start.elapsed();
+                targets.push(target);
+                continue;
+            }
+        };
         let (bytes, links) = match rendered {
             Rendered::File(bytes) => (bytes, links::PageLinks::default()),
             Rendered::Page(html) => {
