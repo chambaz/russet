@@ -51,6 +51,7 @@ jobs:
           cp .env.example .env
           cp ../examples/personal-site/.env.example ../examples/personal-site/.env
           python3 ../scripts/verify_sites.py
+      - run: python3 scripts/verify_examples.py
   compatibility:
     runs-on: ubuntu-latest
     steps:
@@ -65,6 +66,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --locked -p russet --no-default-features
+      - run: cargo check --locked -p russet --no-default-features --features images
+      - run: cargo test --locked -p russet --all-features
       - run: cargo package --locked
       - run: python3 scripts/verify_package.py
   dependency-policy:

@@ -2,6 +2,9 @@
 
 ## 0.1.0 (unreleased)
 
+### Examples
+- Added documentation and publication applications alongside the personal site.
+
 ### Breaking changes
 - Use RussetConfig builders and get_ accessors. The development endpoint is now `/_russet/version`.
 - Reject nonportable output names and duplicate explicit IDs. Empty Atom feeds use the Unix epoch.

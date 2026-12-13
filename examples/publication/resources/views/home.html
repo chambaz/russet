@@ -1,0 +1,14 @@
+{% extends "base" %}
+{% block content %}
+<h1>{{ section.title }}</h1>
+{{ section.content | safe }}
+{% for story in posts %}
+  <h2><a href="{{ story.permalink }}">{{ story.title }}</a></h2>
+  <p>{{ story.date }} · {{ data.authors[story.data.author] }}</p>
+{% endfor %}
+<nav aria-label="Issues">
+  {% if pagination.previous %}<a href="{{ pagination.previous }}">Newer</a>{% endif %}
+  {% if pagination.next %}<a href="{{ pagination.next }}">Older</a>{% endif %}
+  <a href="/atom.xml">Atom</a><a href="/rss.xml">RSS</a>
+</nav>
+{% endblock %}

@@ -47,7 +47,7 @@ jiff = { version = "1.1.1", features = ["serde"] }
 serde-saphyr = "3.0.0"
 
 [workspace]
-members = ["examples/personal-site", "site"]
+members = ["examples/personal-site", "examples/documentation", "examples/publication", "site"]
 resolver = "2"
 
 [[bench]]
