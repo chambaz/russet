@@ -1,7 +1,7 @@
 //! The `russet:*` console commands.
 use crate::{
-    BrokenLink, BuildError, BuildOptions, BuildService, RussetConfig, publish::MANIFEST,
-    site::SiteUrl,
+    BrokenLink, BuildError, BuildOptions, BuildService, ExportSource, ExportTarget, RussetConfig,
+    paths::is_page, publish::MANIFEST, site::SiteUrl,
 };
 use laravel::{
     Application,
@@ -62,13 +62,36 @@ pub async fn build(
     }
     console.success(format!(
         "Published {}, {} and {} to {} in {} ms",
-        count(report.targets.len(), "page"),
+        target_summary(&report.targets),
         count(report.collections, "collection"),
         count(report.assets, "asset"),
         report.output.display(),
         report.elapsed.as_millis()
     ));
     Ok(())
+}
+
+fn target_summary(targets: &[ExportTarget]) -> String {
+    let (mut pages, mut redirects, mut feeds, mut other) = (0, 0, 0, 0);
+    for target in targets {
+        if target.redirect.is_some() {
+            redirects += 1;
+        } else if matches!(target.source, ExportSource::Feed { .. }) {
+            feeds += 1;
+        } else if is_page(&target.output_path) {
+            pages += 1;
+        } else {
+            other += 1;
+        }
+    }
+    format!(
+        "{} ({}, {}, {}, {})",
+        count(targets.len(), "target"),
+        count(pages, "HTML page"),
+        count(redirects, "redirect"),
+        count(feeds, "feed"),
+        count(other, "other file"),
+    )
 }
 
 /// `count` and `noun`, with the plural form of `noun` if `count` is not 1.
@@ -139,10 +162,34 @@ pub async fn check(
     }
     console.success(format!(
         "Validated {} and {}",
-        count(report.targets.len(), "page"),
+        target_summary(&report.targets),
         count(report.assets, "asset")
     ));
     Ok(())
+}
+
+#[test]
+fn summary_counts_each_target_once() {
+    let route = |path| ExportTarget::new(path, ExportSource::Registered).unwrap();
+    let mut old = route("/old");
+    old.redirect = Some("/".into());
+    let feed = ExportTarget::new(
+        "/rss.xml",
+        ExportSource::Feed {
+            collection: "blog".into(),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        target_summary(&[
+            route("/"),
+            route("/404.html"),
+            old,
+            feed,
+            route("/data.json")
+        ]),
+        "5 targets (2 HTML pages, 1 redirect, 1 feed, 1 other file)"
+    );
 }
 
 /// Serve the built site for a local preview.
