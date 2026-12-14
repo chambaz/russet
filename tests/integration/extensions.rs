@@ -48,6 +48,55 @@ async fn search_appends_route_documents_in_order_on_server_and_export() {
 }
 
 #[tokio::test]
+async fn search_checks_final_files_without_crawling_provider_urls() {
+    let temp = tempfile::tempdir().unwrap();
+    write_files(temp.path(), &[("data/sky.toml", "name = 'Sirius'")]);
+    let app = site(temp.path(), "https://example.com/field", |c| {
+        c.crawl(true).ignore_link("/external").search(
+            russet::Search::new("/index.json")
+                .provider(SearchRoutes("/team"))
+                .provider(SearchRoutes("/external")),
+        );
+    });
+    let report = BuildService
+        .check(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(report.broken_links.len(), 1);
+    assert_eq!(report.broken_links[0].path, "/team/");
+    assert_eq!(report.broken_links[0].linked_from, "/index.json");
+    assert!(matches!(
+        BuildService.build(&app, &BuildOptions::default()).await,
+        Err(BuildError::BrokenLinks(_))
+    ));
+    assert!(!temp.path().join("_site").exists());
+}
+
+#[tokio::test]
+async fn unique_search_urls_compare_published_paths() {
+    let temp = tempfile::tempdir().unwrap();
+    write_files(temp.path(), &[("data/sky.toml", "name = 'Sirius'")]);
+    let app = site(temp.path(), "https://example.com/field", |c| {
+        c.route("/team").search(
+            russet::Search::new("/index.json")
+                .unique_urls(true)
+                .provider(SearchRoutes("/team"))
+                .provider(SearchRoutes("/team/")),
+        );
+    });
+    let error = BuildService
+        .check(&app, &BuildOptions::default())
+        .await
+        .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("duplicate search URL: /field/team/"),
+        "{error}"
+    );
+}
+
+#[tokio::test]
 async fn invalid_search_paths_stop_publication() {
     let t = tempfile::tempdir().unwrap();
     write_files(t.path(), &[("data/sky.toml", "name = 'Sirius'")]);

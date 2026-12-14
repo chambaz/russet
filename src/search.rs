@@ -55,6 +55,7 @@ pub struct Search {
     pub(crate) path: String,
     collections: BTreeSet<String>,
     providers: Vec<Arc<dyn SearchProvider>>,
+    unique_urls: bool,
 }
 impl fmt::Debug for Search {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -62,6 +63,7 @@ impl fmt::Debug for Search {
             .field("path", &self.path)
             .field("collections", &self.collections)
             .field("providers", &self.providers.len())
+            .field("unique_urls", &self.unique_urls)
             .finish()
     }
 }
@@ -72,6 +74,7 @@ impl Search {
             path: path.into(),
             collections: BTreeSet::new(),
             providers: Vec::new(),
+            unique_urls: false,
         }
     }
     /// Include a collection. Call repeatedly to select several collections.
@@ -83,6 +86,41 @@ impl Search {
     pub fn provider(mut self, provider: impl SearchProvider + 'static) -> Self {
         self.providers.push(Arc::new(provider));
         self
+    }
+    /// Reject repeated result URLs during checks and builds. Off by default.
+    pub fn unique_urls(mut self, enabled: bool) -> Self {
+        self.unique_urls = enabled;
+        self
+    }
+
+    /// Read only the URLs from the actual staged index, after crawling and tasks.
+    pub(crate) fn staged_paths(
+        &self,
+        staging: &std::path::Path,
+        site: &SiteUrl,
+    ) -> Result<BTreeSet<String>> {
+        #[derive(serde::Deserialize)]
+        struct Entry {
+            url: String,
+        }
+        let file = staging.join(crate::paths::output_path(&self.path)?.1);
+        let bytes = std::fs::read(&file).map_err(|e| BuildError::file(&file, e))?;
+        let entries: Vec<Entry> =
+            serde_json::from_slice(&bytes).map_err(|e| BuildError::content(&file, e))?;
+        let mut paths = BTreeSet::new();
+        for entry in entries {
+            let path = entry.url.strip_prefix(site.prefix()).ok_or_else(|| {
+                BuildError::content(&file, format!("URL outside the site: {}", entry.url))
+            })?;
+            crate::paths::validate_url_path(path)?;
+            if !paths.insert(path.to_owned()) && self.unique_urls {
+                return Err(BuildError::content(
+                    &file,
+                    format!("duplicate search URL: {}", entry.url),
+                ));
+            }
+        }
+        Ok(paths)
     }
     pub(crate) fn validate(&self, config: &RussetConfig) -> Result<()> {
         crate::paths::validate_url_path(&self.path)?;

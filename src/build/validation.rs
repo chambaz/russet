@@ -49,6 +49,13 @@ impl SiteLinks {
         site: &SiteUrl,
         targets: &[ExportTarget],
     ) -> Result<Vec<BrokenLink>> {
+        if let Some(search) = config.get_search() {
+            for path in search.staged_paths(staging, site)? {
+                self.paths
+                    .entry(path)
+                    .or_insert_with(|| search.path.clone());
+            }
+        }
         self.paths.retain(|path, _| !config.ignores(path));
         self.fragments.retain(|(path, _), _| !config.ignores(path));
         let redirects = redirect_destinations(site, targets, config)?;
