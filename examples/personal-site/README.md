@@ -13,7 +13,7 @@ Open <http://127.0.0.1:4400/>. Follow Blog to the second page, open the
 checklist in Field notes, or browse the tag archive. Try a missing page
 to see the custom 404. Stop the preview with Ctrl+C.
 
-- `src/main.rs` exports ordinary routes and three project slugs.
+- `src/lib.rs` exports ordinary routes and three project slugs.
 - `resources/views/` contains the shared layout, listing and article views.
 - `content/blog/field-notes/` is a page bundle.
 - `content/blog/upcoming.md` appears only in draft previews. Build and serve

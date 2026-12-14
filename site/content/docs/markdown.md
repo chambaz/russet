@@ -16,7 +16,7 @@ The types are `NOTE`, `TIP`, `IMPORTANT`, `WARNING` and `CAUTION`. An alert beco
 
 ## Code blocks
 
-The `highlighting` Cargo feature is enabled by default. If your site only uses plain code blocks, disable default features on the `russet` dependency and omit `syntax_highlighting`.
+The `highlighting` Cargo feature is enabled by default. If your site only uses plain code blocks, disable default features on the `russet` dependency and omit `syntax_highlighting`. The starter from `russet new` disables default features. To use `syntax_highlighting` there, add `features = ["highlighting"]` to the `russet` dependency.
 
 Turn on highlighting with the themes of VS Code, from [Giallo](https://github.com/getzola/giallo):
 

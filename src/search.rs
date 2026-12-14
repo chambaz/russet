@@ -164,8 +164,7 @@ impl Search {
             .collect();
         for provider in &self.providers {
             for mut document in provider.documents().await? {
-                crate::paths::validate_url_path(&document.url)
-                    .map_err(|e| laravel::Error::msg(e.to_string()))?;
+                crate::paths::validate_url_path(&document.url)?;
                 document.url = format!(
                     "{}{}",
                     site.prefix(),

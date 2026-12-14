@@ -9,6 +9,7 @@ fn create(root: &Path) -> io::Result<()> {
     let files = files!(
         "Cargo.toml.in",
         "README.md",
+        "src/lib.rs",
         "src/main.rs",
         "content/posts/_index.md",
         "content/posts/hello.md",

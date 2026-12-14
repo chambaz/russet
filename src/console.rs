@@ -10,8 +10,12 @@ use laravel::{
 use std::net::{IpAddr, SocketAddr};
 use tower_http::services::{ServeDir, ServeFile};
 
-fn framework_error(error: BuildError) -> laravel::Error {
-    laravel::Error::msg(error.to_string())
+/// Shows the paths that the configuration exempts from crawling and link validation.
+fn report_exemptions(app: &Application, console: &mut Console) {
+    let (exact, prefixes) = app.config().section::<RussetConfig>().link_exemptions();
+    if !exact.is_empty() || !prefixes.is_empty() {
+        console.info(format!("Link exemptions {exact:?}, subtrees {prefixes:?}"));
+    }
 }
 
 fn diagnostics(console: &mut Console, report: &crate::BuildReport, timings: bool, json: bool) {
@@ -82,10 +86,7 @@ pub async fn build(
     #[arg(long)] json: bool,
 ) -> laravel::Result<()> {
     console.info("Building static site...");
-    let (exact, prefixes) = app.config().section::<RussetConfig>().link_exemptions();
-    if !exact.is_empty() || !prefixes.is_empty() {
-        console.info(format!("Link exemptions {exact:?}, subtrees {prefixes:?}"));
-    }
+    report_exemptions(app, console);
     let options = BuildOptions::default().with_drafts(drafts);
     let report = match BuildService.build(app, &options).await {
         Ok(report) => report,
@@ -96,11 +97,11 @@ pub async fn build(
                 count(links.len(), "broken link")
             )));
         }
-        Err(error) => return Err(framework_error(error)),
+        Err(error) => return Err(error.into()),
     };
     report_broken_links(console, &report.broken_links);
     diagnostics(console, &report, timings, json);
-    let site = SiteUrl::parse(&app.config().app.url).map_err(framework_error)?;
+    let site = SiteUrl::parse(&app.config().app.url)?;
     if site.is_local() {
         console.warn(format!(
             "APP_URL is {}. The sitemap, feeds and absolute links use this URL. Set APP_URL to the public URL of the site before you deploy",
@@ -156,15 +157,9 @@ pub async fn list(
     console: &mut Console,
     #[arg(long)] drafts: bool,
 ) -> laravel::Result<()> {
-    let (exact, prefixes) = app.config().section::<RussetConfig>().link_exemptions();
-    if !exact.is_empty() || !prefixes.is_empty() {
-        console.info(format!("Link exemptions {exact:?}, subtrees {prefixes:?}"));
-    }
+    report_exemptions(app, console);
     let options = BuildOptions::default().with_drafts(drafts);
-    let report = BuildService
-        .check(app, &options)
-        .await
-        .map_err(framework_error)?;
+    let report = BuildService.check(app, &options).await?;
     report_broken_links(console, &report.broken_links);
     for target in &report.targets {
         let redirect = target
@@ -194,17 +189,11 @@ pub async fn check(
     #[arg(long)] timings: bool,
     #[arg(long)] json: bool,
 ) -> laravel::Result<()> {
-    let (exact, prefixes) = app.config().section::<RussetConfig>().link_exemptions();
-    if !exact.is_empty() || !prefixes.is_empty() {
-        console.info(format!("Link exemptions {exact:?}, subtrees {prefixes:?}"));
-    }
+    report_exemptions(app, console);
     let options = BuildOptions::default()
         .with_drafts(drafts)
         .with_seo_audit(seo);
-    let report = BuildService
-        .check(app, &options)
-        .await
-        .map_err(framework_error)?;
+    let report = BuildService.check(app, &options).await?;
     report_broken_links(console, &report.broken_links);
     diagnostics(console, &report, timings, json);
     if !report.broken_links.is_empty() {
@@ -221,30 +210,6 @@ pub async fn check(
     Ok(())
 }
 
-#[test]
-fn summary_counts_each_target_once() {
-    let route = |path| ExportTarget::new(path, ExportSource::Registered).unwrap();
-    let mut old = route("/old");
-    old.redirect = Some("/".into());
-    let feed = ExportTarget::new(
-        "/rss.xml",
-        ExportSource::Feed {
-            collection: "blog".into(),
-        },
-    )
-    .unwrap();
-    assert_eq!(
-        target_summary(&[
-            route("/"),
-            route("/404.html"),
-            old,
-            feed,
-            route("/data.json")
-        ]),
-        "5 targets (2 HTML pages, 1 redirect, 1 feed, 1 other file)"
-    );
-}
-
 /// Serve the built site for a local preview.
 #[command("russet:serve", long_running)]
 pub async fn serve(
@@ -255,7 +220,7 @@ pub async fn serve(
     #[arg(long)] drafts: bool,
 ) -> laravel::Result<()> {
     let config = app.config().section::<RussetConfig>();
-    config.validate().map_err(framework_error)?;
+    config.validate()?;
     let root = app.config().app.base_path.join(config.output_for(drafts));
     if !root.join(MANIFEST).is_file() {
         return Err(laravel::Error::msg(format!(
@@ -263,7 +228,7 @@ pub async fn serve(
             root.display()
         )));
     }
-    let site = SiteUrl::parse(&app.config().app.url).map_err(framework_error)?;
+    let site = SiteUrl::parse(&app.config().app.url)?;
     let files = ServeDir::new(&root).not_found_service(ServeFile::new(root.join("404.html")));
     let router = match site.prefix() {
         "" => axum::Router::new().fallback_service(files),
@@ -278,6 +243,35 @@ pub async fn serve(
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;
         })
-        .await
-        .map_err(|e| laravel::Error::msg(e.to_string()))
+        .await?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn summary_counts_each_target_once() {
+        let route = |path| ExportTarget::new(path, ExportSource::Registered).unwrap();
+        let mut old = route("/old");
+        old.redirect = Some("/".into());
+        let feed = ExportTarget::new(
+            "/rss.xml",
+            ExportSource::Feed {
+                collection: "blog".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            target_summary(&[
+                route("/"),
+                route("/404.html"),
+                old,
+                feed,
+                route("/data.json")
+            ]),
+            "5 targets (2 HTML pages, 1 redirect, 1 feed, 1 other file)"
+        );
+    }
 }

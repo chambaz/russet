@@ -103,9 +103,10 @@ async fn current_version(refresh: bool) -> laravel::Result<String> {
     let config = laravel::config();
     let base = config.app.base_path.clone();
     let site = config.section::<RussetConfig>().clone();
-    tokio::task::spawn_blocking(move || versions.get(refresh, || version(&base, &site)))
-        .await
-        .map_err(|e| laravel::Error::msg(e.to_string()))
+    Ok(
+        tokio::task::spawn_blocking(move || versions.get(refresh, || version(&base, &site)))
+            .await?,
+    )
 }
 
 pub(crate) async fn poll() -> laravel::Result<String> {

@@ -76,6 +76,7 @@ Russet reads these fields:
 | `updated` | date | The sitemap and Atom feeds. |
 | `slug` | string | The URL segment, or the path for `{path}`. |
 | `draft` | boolean | Leaves the entry out of a build. |
+| `search` | boolean | Set to `false` to leave the entry out of the search index. |
 | `tags` | string or list of strings | `ContentRepository::tagged`. Templates always receive a list. |
 | `template` | string | The view for this entry. |
 

@@ -6,8 +6,9 @@ for highlighting in (False, True):
     with tempfile.TemporaryDirectory() as tmp:
         app = Path(tmp)
         (app / "src").mkdir()
-        source = app / "src/main.rs"
-        source.write_text((root / "examples/personal-site/src/main.rs").read_text())
+        source = app / "src/lib.rs"
+        for file in ("src/lib.rs", "src/main.rs"):
+            (app / file).write_text((root / "examples/personal-site" / file).read_text())
         manifest = (root / "examples/personal-site/Cargo.toml").read_text()
         manifest = manifest.replace('"../.."', json.dumps(str(root))).replace("default-features = false", f"default-features = {str(highlighting).lower()}", 1)
         (app / "Cargo.toml").write_text(manifest)

@@ -161,9 +161,7 @@ pub(super) async fn serve(
         .get(&name)
         .cloned()
         .ok_or_else(|| laravel::abort(404))?;
-    let bytes = tokio::fs::read(file)
-        .await
-        .map_err(|e| laravel::Error::msg(e.to_string()))?;
+    let bytes = tokio::fs::read(file).await?;
     Ok((
         [(
             axum::http::header::CONTENT_TYPE,

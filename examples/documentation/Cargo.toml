@@ -3,6 +3,11 @@ name = "russet-documentation"
 version = "0.1.0"
 edition = "2024"
 publish = false
+
+[lib]
+name = "app"
+path = "src/lib.rs"
+
 [dependencies]
 russet = { path = "../..", features = ["highlighting"] }
 laravel-rust = { version = "=0.3.0", default-features = false, features = ["minijinja"] }
