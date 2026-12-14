@@ -1,0 +1,8 @@
+[
+  ["/", "index", "/"],
+  ["/guide.html", "guide", "/guide.html"],
+  ["/docs", "docs/index", "/docs/"],
+  ["/v1.2/", "v1.2/index", "/v1.2/"],
+  ["/a%20b/index.html", "a%20b/index", "/a%20b/"],
+  ["/é/", "%C3%A9/index", "/%C3%A9/"]
+]

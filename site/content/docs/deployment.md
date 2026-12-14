@@ -25,6 +25,17 @@ The host needs no Rust, no database and no application process. It must serve `a
 
 Russet refuses to replace a folder that has files but no manifest, so it never deletes a folder that it did not make. Do not add files to `_site/` by hand. Hide the manifest from visitors.
 
+## Deploy an Inertia build
+
+Publish the HTML, `_russet/inertia/` and `build/assets/` from the same
+export. Serve `.json` as `application/json`. Revalidate HTML and JSON on
+each visit. Use long cache times only for files with a content hash in
+the name. Keep the previous assets available for open tabs.
+
+The renderer runs only at build time. Do not upload `bootstrap/ssr/`.
+To roll back, restore the complete previous export, including its assets
+and navigation files.
+
 ## Redirects
 
 A route that redirects is published as a redirect page, so redirects work on any host. A host with redirect rules can answer old URLs with a real `301` first. A build task can write those rules from your routes. See [Extending](/docs/extending/#build-tasks).

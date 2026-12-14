@@ -23,6 +23,15 @@ Set `APP_URL` to the public URL again before you build for deployment.
 
 Each page is rendered on request, through the same routes, handlers and views that the build uses. Build the site only to check the static output.
 
+## Develop with Inertia
+
+In the React portfolio, set `APP_URL` as shown above. If `.env` has no
+`APP_KEY`, run `cargo run --locked --features inertia -- key:generate` once
+for the web session. Run `npm run dev -- --host 127.0.0.1` in one terminal and
+`cargo run --locked --features inertia -- serve --port 8000` in another. Live pages use
+Laravel for visits. Only exported pages read navigation JSON. Stop Vite
+before you run `npm run export`, then preview the result with `russet:serve`.
+
 ## Debug mode
 
 With `APP_DEBUG=true`, the server helps you while you edit:

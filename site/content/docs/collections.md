@@ -139,6 +139,17 @@ The URL of a term is its name in lowercase, with `-` for spaces: `Laravel Rust` 
 
 Term pages have pages of the size that `.paginate()` sets: page 2 of `rust` is `/tags/rust/page/2/`. Even in previews, only published entries contribute to taxonomy pages, counts and links. Drafts and future entries retain their raw `page.tags` and custom data, but each list in `page.terms` is empty. See [Templates](/docs/templates/#taxonomy-pages) for the variables.
 
+## React views
+
+In the repository edition, use `.inertia("Post")` for entries and
+`.index_inertia("/blog/", "Blog")` for the listing. The post receives
+`page` and rendered `content`. Choose public front matter fields with
+`.inertia_fields(["by", "minutes"])`. Each selected field includes all its
+nested values in the public HTML and JSON.
+
+To keep most entries in MiniJinja, use `.template("record").inertia_template("Plate")`.
+Only entries with `template: Plate` use that React component.
+
 ## Feeds
 
 `.feed("/rss.xml")` adds an RSS 2.0 feed. `.feed(Feed::atom("/atom.xml"))` adds an Atom feed. Call `.feed()` again for more feeds of the same entries, such as a feed for the site and one for the section.

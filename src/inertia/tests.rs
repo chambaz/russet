@@ -2,6 +2,28 @@ use super::*;
 use crate::ExportSource;
 use serde_json::json;
 
+#[test]
+fn browser_navigation_files_match_exported_paths() {
+    let vectors: Vec<[String; 3]> = serde_json::from_str(include_str!("urls.json")).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let mut pages = Pages::default();
+    for [_, file, canonical] in vectors {
+        let target = ExportTarget::new(&canonical, ExportSource::Route).unwrap();
+        assert_eq!(target.canonical_path, canonical);
+        pages
+            .write(dir.path(), &target, "", b"{}", String::new())
+            .unwrap();
+        let path = percent_encoding::percent_decode_str(&file)
+            .decode_utf8()
+            .unwrap();
+        assert!(
+            dir.path()
+                .join(format!("_russet/inertia/{path}.json"))
+                .is_file()
+        );
+    }
+}
+
 fn fixture() -> (Visit, PageObject) {
     let visit = Visit {
         url: "/demo/demo/".into(),

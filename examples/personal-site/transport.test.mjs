@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { readFileSync } from 'node:fs'
 import { HttpCancelledError } from '@inertiajs/core'
 import { published, staticClient } from '@russet/inertia'
 
@@ -17,11 +18,8 @@ test('public visits use static files and preserve browser state', async () => {
   const client = staticClient()
   const headers = { 'X-Inertia': 'true', Authorization: 'unused' }
   const visit = { method: 'get', url: '/docs/', headers }
-  for (const [route, file, canonical] of [
-    ['/', 'index', '/'], ['/guide.html', 'guide', '/guide.html'],
-    ['/docs', 'docs/index', '/docs/'], ['/v1.2/', 'v1.2/index', '/v1.2/'],
-    ['/a%20b/index.html', 'a%20b/index', '/a%20b/'], ['/é/', '%C3%A9/index', '/%C3%A9/'],
-  ]) {
+  const vectors = new URL('../../src/inertia/urls.json', import.meta.url)
+  for (const [route, file, canonical] of JSON.parse(readFileSync(vectors, 'utf8'))) {
     const url = published(base, route)
     let request
     globalThis.fetch = async (path, options) => {
@@ -40,6 +38,7 @@ test('public visits use static files and preserve browser state', async () => {
     await assert.rejects(client.request({ ...visit, ...invalid }))
   }
   for (const response of [() => new Response('', { status: 404 }), () => new Response('<html>'),
+    () => new Response('{', { headers: { 'Content-Type': 'application/json' } }),
     () => Response.json({ ...initial, url: '/docs/', version: 'v2' }), () => Response.json({})]) {
     globalThis.fetch = async () => response()
     const fallback = await client.request(visit)

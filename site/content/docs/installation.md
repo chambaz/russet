@@ -74,6 +74,14 @@ laravel russet:serve
 
 This serves `_site/` on `http://127.0.0.1:8080`. To work on the site, run the application as a server instead, with `laravel serve`. See [Development](/docs/development/).
 
+## Optional React edition
+
+The [portfolio tutorial](/docs/tutorial/) includes an Inertia edition in the
+repository checkout. Use Node 24 and `npm ci` in `examples/personal-site/`.
+The example enables `inertia` on both Laravel Rust and Russet. The commands
+above install the Cargo-only edition. The React integration requires the
+repository version of Russet and its matching browser package.
+
 ## Next steps
 
 - [Export routes](/docs/routes/) with parameters, such as one page for each product.
