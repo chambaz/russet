@@ -1,0 +1,220 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 4088daf..1a7c274 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -10,6 +10,7 @@ publish = false
+ name = "app"
+
+ [dependencies]
++russet = { path = "../russet-spike-lib", default-features = false }
+ laravel-rust = { version = "0.3", features = ["database-postgres", "redis", "sqs"] }
+ mimalloc = "0.1"
+ serde = { version = "1", features = ["derive"] }
+diff --git a/content/posts/first.md b/content/posts/first.md
+new file mode 100644
+index 0000000..bf57b4b
+--- /dev/null
++++ b/content/posts/first.md
+@@ -0,0 +1,4 @@
++---
++title: First post
++---
++Hello from **Markdown**.
+diff --git a/resources/js/app.tsx b/resources/js/app.tsx
+index 8efcf10..1f40fc1 100644
+--- a/resources/js/app.tsx
++++ b/resources/js/app.tsx
+@@ -1,8 +1,10 @@
+ import '../css/app.css';
+ import { createInertiaApp, router } from '@inertiajs/react';
++import { staticClient } from './static';
+
+ void createInertiaApp({
+     serverHead: true,
++    http: staticClient(),
+     progress: {
+         color: '#F53003',
+     },
+diff --git a/resources/js/pages/About.tsx b/resources/js/pages/About.tsx
+new file mode 100644
+index 0000000..db5bf40
+--- /dev/null
++++ b/resources/js/pages/About.tsx
+@@ -0,0 +1,10 @@
++import { Link } from '@inertiajs/react';
++
++export default function About() {
++    return (
++        <>
++            <h1>About</h1>
++            <Link href="/demo/posts/first/">Read</Link>
++        </>
++    );
++}
+diff --git a/resources/js/pages/Article.tsx b/resources/js/pages/Article.tsx
+new file mode 100644
+index 0000000..523fb6b
+--- /dev/null
++++ b/resources/js/pages/Article.tsx
+@@ -0,0 +1,11 @@
++import { Link } from '@inertiajs/react';
++
++export default function Article({ title, content }: { title: string; content: string }) {
++    return (
++        <>
++            <h1>{title}</h1>
++            <article dangerouslySetInnerHTML={{ __html: content }} />
++            <Link href="/demo/">Home</Link>
++        </>
++    );
++}
+diff --git a/resources/js/pages/Home.tsx b/resources/js/pages/Home.tsx
+new file mode 100644
+index 0000000..2d3b937
+--- /dev/null
++++ b/resources/js/pages/Home.tsx
+@@ -0,0 +1,13 @@
++import { Link } from '@inertiajs/react';
++
++export default function Home({ name, laravelVersion }: { name: string; laravelVersion: string }) {
++    return (
++        <>
++            <h1>
++                {name} {laravelVersion}
++            </h1>
++            <Link href="/demo/about/">About</Link>
++            <a href="/demo/plain/">Plain</a>
++        </>
++    );
++}
+diff --git a/resources/js/static.ts b/resources/js/static.ts
+new file mode 100644
+index 0000000..e62c511
+--- /dev/null
++++ b/resources/js/static.ts
+@@ -0,0 +1,24 @@
++import { HttpCancelledError, type HttpClient } from '@inertiajs/core';
++
++export function staticClient(): HttpClient | undefined {
++    if (typeof document === 'undefined' || !document.querySelector('meta[name="russet-static"]')) {
++        return;
++    }
++    return {
++        async request({ method, url, signal }) {
++            const { origin, pathname } = new URL(url);
++            if (method !== 'get' || origin !== location.origin || !pathname.startsWith('/demo/')) {
++                throw new Error(`Unexpected visit to ${url}`);
++            }
++            const path = pathname.slice('/demo/'.length);
++            try {
++                const response = await fetch(`/demo/_russet/inertia/${path}index.json`, { signal });
++                if (!response.ok) throw new Error(`Missing static page ${pathname}`);
++                return { status: 200, data: await response.text(), headers: { 'x-inertia': 'true' } };
++            } catch (error) {
++                if (signal?.aborted) throw new HttpCancelledError();
++                throw error;
++            }
++        },
++    };
++}
+diff --git a/resources/views/app.html b/resources/views/app.html
+index cc67e0a..6bfc44b 100644
+--- a/resources/views/app.html
++++ b/resources/views/app.html
+@@ -3,11 +3,11 @@
+     <head>
+         <meta charset="utf-8">
+         <meta name="viewport" content="width=device-width, initial-scale=1">
+-        <link rel="preconnect" href="https://fonts.bunny.net">
+-        <link rel="stylesheet" href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600|instrument-serif:400,400i">
++        <meta name="russet-static" content="1">
++        <link rel="icon" href="data:,">
+
+         {{ vite_react_refresh() }}
+-        {{ vite("resources/js/app.tsx", "resources/js/pages/" ~ page.component ~ ".tsx") }}
++        {{ assets }}
+         {{ inertia_head }}
+     </head>
+     <body class="antialiased">
+diff --git a/resources/views/plain.html b/resources/views/plain.html
+new file mode 100644
+index 0000000..0fb7c8a
+--- /dev/null
++++ b/resources/views/plain.html
+@@ -0,0 +1 @@
++<!doctype html><title>Plain</title><link rel="icon" href="data:,"><a href="/">Home</a>
+diff --git a/src/app.rs b/src/app.rs
+index 716a23a..19f5719 100644
+--- a/src/app.rs
++++ b/src/app.rs
+@@ -9,6 +9,18 @@
+
+ pub fn configure() -> ApplicationBuilder {
+     Application::configure()
++        .with_providers(|providers| {
++            providers.add(russet::RussetServiceProvider);
++        })
++        .with_config(|config, _| {
++            config
++                .section_mut::<russet::RussetConfig>()
++                .route("/")
++                .route("/about")
++                .route("/plain")
++                .render_concurrency(4)
++                .collection(russet::MarkdownCollection::new("posts").template("Article"));
++        })
+         .with_migrations(migrations())
+         .with_schema(laravel::db::schema!("database/schema"))
+         .with_auth(|auth, _| {
+diff --git a/src/http/handlers/welcome.rs b/src/http/handlers/welcome.rs
+index fbfb09e..5bbeb41 100644
+--- a/src/http/handlers/welcome.rs
++++ b/src/http/handlers/welcome.rs
+@@ -1,5 +1,6 @@
+ use laravel::inertia::{self, Page, props};
+
+ pub async fn show() -> Page {
+-    inertia::render("Welcome", props! { laravelVersion => laravel::VERSION })
++    laravel::head::merge(laravel::head::Head::new().title("Home"));
++    inertia::render("Home", props! { laravelVersion => laravel::VERSION })
+ }
+diff --git a/src/http/middleware/handle_inertia_requests.rs b/src/http/middleware/handle_inertia_requests.rs
+index a105975..4ba007a 100644
+--- a/src/http/middleware/handle_inertia_requests.rs
++++ b/src/http/middleware/handle_inertia_requests.rs
+@@ -4,6 +4,19 @@
+ pub struct HandleInertiaRequests;
+
+ impl inertia::Middleware for HandleInertiaRequests {
++    fn configure(&self, config: inertia::Config) -> inertia::Config {
++        config.resolve_url_using(|request| format!("/demo{}/", request.url().trim_end_matches('/')))
++    }
++
++    fn root_view(&self, page: &inertia::RootPage<'_>) -> laravel::Result<laravel::view::Html> {
++        eprintln!("proof: {} ssr={}", page.page().url, page.ssr());
++        russet::proof::capture(page)?;
++        let component = format!("resources/js/pages/{}.tsx", page.page().component);
++        let tags = laravel::view::vite(["resources/js/app.tsx", &component]);
++        let assets = laravel::view::Html::raw(tags.into_string().replace("\"/build/", "\"/demo/build/"));
++        page.view("app").with_html("assets", assets).render()
++    }
++
+     async fn share(&self, request: &Request) -> laravel::Result<Props> {
+         Ok(props! {
+             name => laravel::config().app.name.clone(),
+diff --git a/src/routes/web.rs b/src/routes/web.rs
+index 872a8bd..6d7909c 100644
+--- a/src/routes/web.rs
++++ b/src/routes/web.rs
+@@ -4,6 +4,11 @@
+
+ pub fn routes(route: &mut Router) {
+     route.get("/", welcome::show);
++    route.get("/about", || async {
++        laravel::head::merge(laravel::head::Head::new().title("About"));
++        laravel::inertia::render("About", laravel::inertia::props! {})
++    });
++    route.get("/plain", || async { view("plain", ()) });
+
+     route.fallback(async || laravel::abort(404));
+ }
