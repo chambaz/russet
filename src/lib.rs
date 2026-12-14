@@ -19,7 +19,7 @@ mod provider;
 mod publish;
 mod search;
 mod site;
-pub use search::Search;
+pub use search::{Search, SearchDocument, SearchProvider};
 mod taxonomy;
 
 pub use build::{
