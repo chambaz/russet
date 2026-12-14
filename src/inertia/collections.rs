@@ -1,7 +1,7 @@
 use crate::{MarkdownCollection, Taxonomy};
 
 impl MarkdownCollection {
-    /// Include only these additional top-level front matter fields in `page.data`.
+    /// Include these additional top-level front matter fields in entries and listing summaries.
     /// Each selected field, including any nested values, is public.
     pub fn inertia_fields(mut self, fields: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.public_fields = fields.into_iter().map(Into::into).collect();
@@ -11,6 +11,15 @@ impl MarkdownCollection {
     /// Render entries with a fixed Inertia component.
     pub fn inertia(mut self, component: impl Into<String>) -> Self {
         self.entry_component = Some(component.into());
+        self.selected_entries_only = false;
+        self
+    }
+
+    /// Use Inertia only for entries whose `template` names this component.
+    /// Other entries keep the collection's default MiniJinja view.
+    pub fn inertia_template(mut self, component: impl Into<String>) -> Self {
+        self.entry_component = Some(component.into());
+        self.selected_entries_only = true;
         self
     }
 

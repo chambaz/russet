@@ -537,6 +537,8 @@ pub struct MarkdownCollection {
     #[cfg(feature = "inertia")]
     pub(crate) entry_component: Option<String>,
     #[cfg(feature = "inertia")]
+    pub(crate) selected_entries_only: bool,
+    #[cfg(feature = "inertia")]
     pub(crate) index_component: Option<String>,
     #[cfg(feature = "inertia")]
     pub(crate) public_fields: Vec<String>,
@@ -559,6 +561,8 @@ impl MarkdownCollection {
             data_type: DataType::of::<Metadata>(),
             #[cfg(feature = "inertia")]
             entry_component: None,
+            #[cfg(feature = "inertia")]
+            selected_entries_only: false,
             #[cfg(feature = "inertia")]
             index_component: None,
             #[cfg(feature = "inertia")]

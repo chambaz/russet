@@ -23,7 +23,10 @@ and `.taxonomy(Taxonomy::new("tags").inertia_views("Tags", "Tag"))`.
 The entry receives `page` and rendered `content`. A bundle image in Markdown
 uses its relative filename. The publisher resolves it before SSR.
 Use `.inertia_fields(["photo", "minutes"])` to expose selected fields from
-typed or untyped front matter under `page.data`. This includes all nested
+typed or untyped front matter under `page.data` and each listing summary's `data`.
+Use `.template("record").inertia_template("Plate")` to opt in only entries
+with `template: Plate`. Other entries use the `record` view.
+The field selection includes all nested
 values of each selected field. Keep raw Markdown HTML disabled for untrusted input.
 
 **Every prop is public**, including shared props. Project only the fields

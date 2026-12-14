@@ -53,7 +53,12 @@ try {
     } catch { /* Not listening yet. */ }
     await delay(100)
   }
-  await run('cargo', ['run', '--locked', ...process.argv.slice(2), '--', 'russet:build'])
+  const [command, ...args] = process.argv.slice(2)
+  if (command && !command.startsWith('-')) {
+    await run(command, args)
+  } else {
+    await run('cargo', ['run', '--locked', ...process.argv.slice(2), '--', 'russet:build'])
+  }
 } finally {
   if (running()) {
     renderer.kill()

@@ -11,17 +11,23 @@ use serde::Serialize;
 use std::path::Path;
 
 #[cfg(feature = "inertia")]
-fn summary(page: &ContentEntry) -> serde_json::Value {
+fn summary(page: &ContentEntry, collection: &MarkdownCollection) -> serde_json::Value {
     serde_json::json!({
         "title":page.title, "description":page.description, "date":page.date,
         "updated":page.updated, "permalink":page.permalink, "terms":page.terms,
-        "tags":page.tags, "slug":page.slug, "reading_time":page.reading_time
+        "tags":page.tags, "slug":page.slug, "reading_time":page.reading_time,
+        "data":page.data.select(&collection.public_fields)
     })
 }
 
 #[cfg(feature = "inertia")]
 fn component(name: &str, title: &str, path: &str, mut props: inertia::Props) -> inertia::Page {
-    laravel::head::merge(laravel::head::Head::new().title(title));
+    let root = laravel::config().app.url.trim_end_matches('/').to_owned();
+    laravel::head::merge(
+        laravel::head::Head::new()
+            .title(title)
+            .canonical_url(format!("{root}{path}")),
+    );
     props.extend(props! { current => path.to_owned(), site => laravel::config().app.name.clone() });
     inertia::render(name, props)
 }
@@ -96,10 +102,17 @@ pub(super) fn entry(
 ) -> laravel::Result<Response> {
     let page = find(collection, repository, slug)?;
     #[cfg(feature = "inertia")]
-    if let Some(name) = &collection.entry_component {
-        let mut public = summary(page);
-        public["data"] = page.data.select(&collection.public_fields);
+    if let Some(name) = &collection.entry_component
+        && (!collection.selected_entries_only || &page.template == name)
+    {
+        let mut public = summary(page, collection);
         public["toc"] = serde_json::json!(page.toc);
+        if let Some(description) = &page.description {
+            laravel::head::merge(laravel::head::Head::new().description(description));
+        }
+        if page.draft {
+            laravel::head::merge(laravel::head::Head::new().robots(laravel::head::Robots::NoIndex));
+        }
         let content = if in_build() {
             let site = SiteUrl::parse(&laravel::config().app.url)?;
             crate::links::Linker::new(&site, &|_| false)
@@ -257,7 +270,7 @@ pub(super) fn index(
                 title,
                 &page_path(page),
                 props! {
-                    posts => posts.into_iter().map(summary).collect::<Vec<_>>(), pagination => pagination,
+                    posts => posts.into_iter().map(|p| summary(p, collection)).collect::<Vec<_>>(), pagination => pagination,
                     section => intro, collection => collection.name.clone()
                 },
             ),
@@ -360,7 +373,7 @@ pub(super) fn term_page(
                 &term.name,
                 &page_path(page),
                 props! {
-                    term => serde_json::json!(term), posts => posts.into_iter().map(summary).collect::<Vec<_>>(),
+                    term => serde_json::json!(term), posts => posts.into_iter().map(|p| summary(p, collection)).collect::<Vec<_>>(),
                     pagination => pagination, taxonomy => taxonomy.name.clone(), collection => collection.name.clone()
                 },
             ),
