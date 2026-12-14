@@ -14,7 +14,7 @@ pub trait RouteProvider: Send + Sync {
 }
 ```
 
-A provider runs in the application, so it can resolve services and read the content repository.
+Route providers, search providers and build tasks all run in a Laravel scope. Use `let network = laravel::resolve::<Network>().await?;` to get an application service. During export, each sees the same content snapshot, including the draft setting.
 
 ## Build tasks
 
@@ -25,6 +25,7 @@ use russet::{BuildContext, BuildStage, BuildTask, Result};
 
 pub struct Robots;
 
+#[async_trait::async_trait]
 impl BuildTask for Robots {
     fn name(&self) -> &str {
         "robots"
@@ -34,7 +35,11 @@ impl BuildTask for Robots {
         BuildStage::BeforePublish
     }
 
-    fn run(&self, context: &BuildContext<'_>) -> Result<()> {
+    fn modifies_html(&self) -> bool {
+        false
+    }
+
+    async fn run(&self, context: &BuildContext<'_>) -> Result<()> {
         std::fs::write(context.staging.join("robots.txt"), "User-agent: *\n")?;
         Ok(())
     }
@@ -62,10 +67,9 @@ config.section_mut::<RussetConfig>().build_task(Robots);
 
 A task that returns an error fails the build, and the output does not change. Use `publishing` to skip slow work, such as a search index, in a check.
 
-When tasks are registered, Russet reads the final staged HTML after
-`BeforePublish` and checks the resulting links and IDs, including new HTML
-files. Tasks write published URLs including the deployment prefix. The
-final check does not rewrite their files or run another crawl.
+By default Russet reads staged HTML again after tasks run, before it generates the sitemap and after `BeforePublish` tasks. This includes new HTML files. Tasks must write published URLs with the deployment prefix. The final check does not rewrite files or run another crawl.
+
+Return `false` from `modifies_html` only for tasks that never add, edit, rename or delete HTML. Examples include checks and JSON exports. If all tasks in a phase make this guarantee, Russet can reuse links and IDs from rendering. It still checks for missing outputs and symlinks. Copied HTML still requires inspection.
 
 Russet also checks HTML copied from asset folders and page bundles. Use published URLs in these files. Change `noindex` in `AfterRender` so the sitemap and manifest agree. With sitemap generation enabled, a change to `noindex` in `BeforePublish` fails the build.
 
@@ -83,8 +87,8 @@ assert!(report.broken_links.is_empty());
 `build` publishes and `check` does not. Both return a `BuildReport` with the pages, the number of assets, the broken links and the time. The Rust `check` method returns broken links in the report so callers can inspect all failures. The CLI exits unsuccessfully when that list is nonempty.
 
 Use `report.elapsed` for the full duration. The fields of `report.timings`
-measure discovery, Markdown, planning, rendering, writing and validation.
-Setup and custom tasks contribute to elapsed time separately.
+measure discovery, Markdown, planning, rendering, writing, validation and tasks.
+Setup contributes to elapsed time separately.
 
 Each request in a build receives the same content snapshot. Pass a clone of
 the repository to any independent Tokio task that needs it, since task-local

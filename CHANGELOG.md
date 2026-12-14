@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.0-rc.3
+
+### Migration from RC2
+
+- Build tasks now run in a Laravel scope. Add `#[async_trait::async_trait]` to each `impl BuildTask` and change `fn run` to `async fn run`. Use `laravel::resolve::<T>().await?` in tasks and providers.
+- The link checker now checks search results against staged files. Export each destination or exempt server-only paths. Use `Search::unique_urls(true)` to reject repeated result URLs.
+
+### Additions
+
+- Tasks that never change HTML can return `false` from `modifies_html` to avoid redundant HTML scans.
+- Shared layouts can use `site.base_path` for browser URLs.
+- `russet:check --seo` reports missing and duplicate metadata. `russet:build` and `russet:check` support `--timings` and `--json`.
+
 ## 0.1.0-rc.2
 
 ### Migration from RC1

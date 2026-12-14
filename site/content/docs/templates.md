@@ -14,7 +14,7 @@ The view of an entry is the `template` of the collection, or the `template` fiel
 | `page` | The entry: `slug`, `title`, `description`, `permalink`, `date`, `updated`, `draft`, `tags`, `terms`, `data`, `toc`, `word_count` and `reading_time`. |
 | `content` | The HTML of the body. |
 | `collection` | The name of the collection. |
-| `site` | `url`, the origin of `APP_URL`, and `name`, from `APP_NAME`. |
+| `site` | `url`, the origin of `APP_URL`; `base_path`, the deployment path with a trailing slash; and `name`, from `APP_NAME`. |
 
 ```html title="resources/views/blog/post.html"
 {% extends "layouts.base" %}
@@ -28,6 +28,13 @@ The view of an entry is the `template` of the collection, or the `template` fiel
 ```
 
 `page.permalink` is the path of the page in the application, such as `/blog/hello-world/`. Write links with it; the build adds the deployment prefix. See [Links and URLs](/docs/links/).
+
+For JavaScript, put `<html data-base-path="{{ site.base_path }}">` in the shared layout. The value is `/` at the domain root or `/nyc/` for `APP_URL=https://example.org/nyc`. Build browser URLs from that value. Do not add it to `href` or `src` values that Russet rewrites.
+
+```js
+const base = new URL(document.documentElement.dataset.basePath, location.origin);
+const response = await fetch(new URL("search.json", base));
+```
 
 ## Listing pages
 

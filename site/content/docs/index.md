@@ -8,7 +8,7 @@ Russet is a package for [Laravel Rust](https://laravel.com/rust). It renders the
 You build the site as an ordinary Laravel Rust application: routes, handlers, middleware, MiniJinja views and services. While you work, the application runs as a server. When you publish, `laravel russet:build` writes each page to `_site/`.
 
 > [!NOTE]
-> Russet 0.1.0-rc.2 is a release candidate for Laravel Rust 0.3.0. It is an independent project, not an official Laravel package.
+> Russet 0.1.0-rc.3 is a release candidate for Laravel Rust 0.3.0. It is an independent project, not an official Laravel package.
 
 ## What it does
 

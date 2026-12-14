@@ -10,10 +10,12 @@ Russet adds four commands to your application. Run them with the [Laravel CLI](h
 Builds the site and replaces the output folder.
 
 ```shell
-laravel russet:build [--drafts]
+laravel russet:build [--drafts] [--timings] [--json]
 ```
 
 - `--drafts` includes drafts and future-dated entries, and writes to `_site-drafts/`.
+- `--timings` shows each phase and the total in milliseconds. Validation includes any HTML scans after tasks.
+- `--json` writes a single report to stdout instead of the timing table. It includes `targets`, `assets`, `collections`, `timings_ms`, `broken_links` and `seo_warnings`. Status messages go to stderr. Check the exit code: a failed build may have no report.
 
 A failed render or broken internal link leaves the previous output in place. Use `fail_on_broken_links(false)` to publish with warnings. This setting only affects broken links.
 
@@ -24,10 +26,12 @@ The build and check summaries count each export target once. HTML pages include 
 Renders every page in a temporary folder, and changes nothing.
 
 ```shell
-laravel russet:check [--drafts]
+laravel russet:check [--drafts] [--timings] [--json] [--seo]
 ```
 
 It fails if a page fails to render, or if a page has a broken link. Run it in CI.
+
+`--timings` and `--json` work as for builds. `--seo` reads the final HTML of pages eligible for the sitemap. It warns about missing titles, descriptions and canonical URLs, and repeated titles or canonical URLs. Warnings identify the affected pages and do not change the exit code. For example, `laravel russet:check --seo --json > report.json` saves the warnings and timings.
 
 ## russet:list
 
