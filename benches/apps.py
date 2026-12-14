@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 
 
@@ -16,10 +17,15 @@ target = Path(os.environ.get("CARGO_TARGET_DIR", root / "target")).resolve()
 def measure(source, app, runs):
     with tempfile.TemporaryDirectory(prefix=f"{app}-") as folder:
         project = Path(folder)
-        for name in ("content", "data", "public", "resources", "src"):
-            shutil.copytree(source / name, project / name)
-        for file in ("Cargo.lock", "catalog.json" if app == "sidereal" else "timetable.json"):
-            shutil.copy(source / file, project / file)
+        for name in ("content", "data", "public", "resources", "src", "source"):
+            if (source / name).is_dir():
+                ignore = shutil.ignore_patterns("archive") if app == "monochrome" and name == "content" else None
+                shutil.copytree(source / name, project / name, ignore=ignore)
+        shutil.copy(source / "Cargo.lock", project)
+        if app in ("sidereal", "dayline"):
+            shutil.copy(source / ("catalog.json" if app == "sidereal" else "timetable.json"), project)
+        if app == "monochrome":
+            subprocess.run([sys.executable, (source / "scripts/archive.py").resolve()], cwd=project, check=True)
         shutil.copy(source / ".env.example", project / ".env")
         manifest = (source / "Cargo.toml").read_text()
         dependency = f'russet = {{ path = {json.dumps(str(root))}, features = ["images"] }}'
@@ -45,5 +51,5 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.runs < 1:
         parser.error("--runs must be positive")
-    for name in ("sidereal", "dayline"):
+    for name in ("sidereal", "dayline", "monochrome", "mise"):
         measure(args.examples / name, name, args.runs)
