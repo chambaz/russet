@@ -16,6 +16,51 @@ impl russet::SearchProvider for SearchRoutes {
     }
 }
 
+struct DataOnly(bool);
+
+#[async_trait::async_trait]
+impl russet::BuildTask for DataOnly {
+    fn name(&self) -> &str {
+        "data-only"
+    }
+    fn stage(&self) -> russet::BuildStage {
+        russet::BuildStage::AfterRender
+    }
+    fn modifies_html(&self) -> bool {
+        false
+    }
+    async fn run(&self, ctx: &russet::BuildContext<'_>) -> russet::Result<()> {
+        let repo = laravel::resolve::<ContentRepository>().await.unwrap();
+        assert_eq!(repo.entries("blog").len(), 1);
+        if self.0 {
+            fs::remove_file(ctx.staging.join("feed.json"))?;
+        }
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn data_tasks_keep_link_checks_draft_snapshot_and_missing_output_checks() {
+    let tmp = tempfile::tempdir().unwrap();
+    write_post(tmp.path(), "preview.md", "title: Preview\ndraft: true");
+    let app = site(tmp.path(), "https://example.com", |c| {
+        c.collection(MarkdownCollection::new("blog"))
+            .route("/lonely")
+            .build_task(DataOnly(false));
+    });
+    let options = BuildOptions::default().with_drafts(true);
+    let report = BuildService.check(&app, &options).await.unwrap();
+    assert!(report.broken_links.iter().any(|l| l.path == "/nowhere/"));
+    let app = site(tmp.path(), "https://example.com", |c| {
+        c.collection(MarkdownCollection::new("blog"))
+            .route("/feed.json")
+            .build_task(DataOnly(true));
+    });
+    assert!(
+        matches!(BuildService.check(&app, &options).await, Err(BuildError::MissingOutput(path)) if path == "/feed.json")
+    );
+}
+
 #[tokio::test]
 async fn search_appends_route_documents_in_order_on_server_and_export() {
     let t = tempfile::tempdir().unwrap();
@@ -130,6 +175,7 @@ impl russet::RouteProvider for Projects {
     }
 }
 struct AdditionalFile;
+#[async_trait::async_trait]
 impl russet::BuildTask for AdditionalFile {
     fn name(&self) -> &str {
         "additional-file"
@@ -137,7 +183,12 @@ impl russet::BuildTask for AdditionalFile {
     fn stage(&self) -> russet::BuildStage {
         russet::BuildStage::BeforePublish
     }
-    fn run(&self, context: &russet::BuildContext<'_>) -> russet::Result<()> {
+    fn modifies_html(&self) -> bool {
+        false
+    }
+    async fn run(&self, context: &russet::BuildContext<'_>) -> russet::Result<()> {
+        let greeting = laravel::resolve::<Greeting>().await.unwrap();
+        assert_eq!(greeting.0, "Injected");
         assert!(context.base.join("Cargo.toml").exists() || context.base.is_dir());
         let name = if context.publishing {
             "extra.txt"
@@ -148,9 +199,9 @@ impl russet::BuildTask for AdditionalFile {
         Ok(())
     }
 }
+struct Greeting(&'static str);
 #[tokio::test]
 async fn native_middleware_injection_and_extensions() {
-    struct Greeting(&'static str);
     let t = tempfile::tempdir().unwrap();
     let app = Application::configure()
         .for_testing(t.path())
@@ -202,6 +253,7 @@ async fn native_middleware_injection_and_extensions() {
 }
 
 struct Exclude;
+#[async_trait::async_trait]
 impl russet::BuildTask for Exclude {
     fn name(&self) -> &str {
         "exclude"
@@ -209,7 +261,7 @@ impl russet::BuildTask for Exclude {
     fn stage(&self) -> russet::BuildStage {
         russet::BuildStage::AfterRender
     }
-    fn run(&self, context: &russet::BuildContext<'_>) -> russet::Result<()> {
+    async fn run(&self, context: &russet::BuildContext<'_>) -> russet::Result<()> {
         fs::write(
             context.staging.join("lonely/index.html"),
             "<meta name='robots' content='noindex'>",
@@ -234,6 +286,7 @@ async fn sitemap_and_manifest_use_the_edited_html() {
 }
 
 struct ChangeHtml(russet::BuildStage);
+#[async_trait::async_trait]
 impl russet::BuildTask for ChangeHtml {
     fn name(&self) -> &str {
         "edit-html"
@@ -241,7 +294,7 @@ impl russet::BuildTask for ChangeHtml {
     fn stage(&self) -> russet::BuildStage {
         self.0
     }
-    fn run(&self, context: &russet::BuildContext<'_>) -> russet::Result<()> {
+    async fn run(&self, context: &russet::BuildContext<'_>) -> russet::Result<()> {
         fs::write(
             context.staging.join("index.html"),
             r#"<a href="/guide/extra.html#new">Updated</a>"#,
