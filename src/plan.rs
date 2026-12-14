@@ -42,6 +42,14 @@ pub struct ExportTarget {
 }
 
 impl ExportTarget {
+    pub(crate) fn indexable(&self, content: &ContentRepository) -> bool {
+        self.request_path != crate::export::NOT_FOUND_PAGE
+            && self.redirect.is_none()
+            && !self.noindex
+            && crate::paths::is_page(&self.output_path)
+            && !content.preview_only(&self.canonical_path)
+    }
+
     /// Creates the target for a URL path, such as `/about`. A bundle file is always a file, even
     /// without an extension.
     pub(crate) fn new(path: &str, source: ExportSource) -> Result<Self> {

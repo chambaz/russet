@@ -32,10 +32,17 @@ fn unwrap_paragraph(html: &str) -> Option<&str> {
 /// as they do with Laravel's `url()`.
 pub(super) fn site_data(repo: &crate::ContentRepository) -> serde_json::Value {
     let app = &laravel::config().app;
-    let url =
-        SiteUrl::parse(&app.url).map_or_else(|_| app.url.clone(), |site| site.origin().to_owned());
+    let site = SiteUrl::parse(&app.url).ok();
+    let url = site.as_ref().map_or(app.url.as_str(), SiteUrl::origin);
+    let prefix = site.as_ref().map_or("", SiteUrl::prefix);
     let extra = &repo.data()["site"];
-    serde_json::json!({ "url": url, "name": app.name,"title":extra["title"].as_str().unwrap_or(&app.name),"description":extra["description"].as_str().unwrap_or_default() })
+    serde_json::json!({
+        "url": url,
+        "base_path": format!("{prefix}/"),
+        "name": app.name,
+        "title": extra["title"].as_str().unwrap_or(&app.name),
+        "description": extra["description"].as_str().unwrap_or_default()
+    })
 }
 
 #[cfg(test)]

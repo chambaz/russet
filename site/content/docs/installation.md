@@ -6,7 +6,7 @@ description: Add Russet to a Laravel Rust application, and publish your first pa
 ## Start a new site
 
 ```sh
-cargo install russet --version '=0.1.0-rc.2' --locked --no-default-features
+cargo install russet --version '=0.1.0-rc.3' --locked --no-default-features
 russet new notes
 cd notes
 cargo run -- russet:build
@@ -27,7 +27,7 @@ Russet does not need Node.js, a database or Redis. If your application uses Vite
 To try the release candidate in an existing application, pin the exact version:
 
 ```shell
-cargo add russet@=0.1.0-rc.2
+cargo add russet@=0.1.0-rc.3
 ```
 
 ## Register the service provider

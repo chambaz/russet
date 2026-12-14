@@ -15,6 +15,7 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
+mod audit;
 mod validation;
 use validation::SiteLinks;
 
@@ -24,6 +25,8 @@ use validation::SiteLinks;
 pub struct BuildOptions {
     /// Includes drafts and future-dated entries, and writes to the drafts output directory.
     pub drafts: bool,
+    /// Check final, indexable HTML for missing or duplicate metadata.
+    pub audit_seo: bool,
 }
 
 impl BuildOptions {
@@ -32,10 +35,16 @@ impl BuildOptions {
         self.drafts = drafts;
         self
     }
+
+    /// Include advisory SEO diagnostics in the report.
+    pub fn with_seo_audit(mut self, enabled: bool) -> Self {
+        self.audit_seo = enabled;
+        self
+    }
 }
 
 /// Wall-clock time spent in the stages of a single check or build.
-/// Custom tasks and staging setup are included only in the overall elapsed time.
+/// Staging setup is included only in the overall elapsed time.
 #[derive(Debug, Clone, Default, Serialize)]
 #[non_exhaustive]
 pub struct BuildTimings {
@@ -51,6 +60,8 @@ pub struct BuildTimings {
     pub writing: Duration,
     /// The broken link check.
     pub validation: Duration,
+    /// Time in application build tasks, including their service scopes.
+    pub tasks: Duration,
 }
 
 /// The result of a successful build or check.
@@ -65,6 +76,8 @@ pub struct BuildReport {
     pub collections: usize,
     /// Links in exported pages to site paths that the output does not have.
     pub broken_links: Vec<BrokenLink>,
+    /// Advisory metadata diagnostics, empty unless the SEO audit was requested.
+    pub seo_warnings: Vec<String>,
     /// The time of the whole build, with build tasks and the replacement of the output.
     pub elapsed: Duration,
     /// The time of each stage.
@@ -95,13 +108,20 @@ pub enum BuildStage {
 }
 
 /// A custom step of the build, registered with `RussetConfig::build_task`.
+#[async_trait::async_trait]
 pub trait BuildTask: Send + Sync {
     /// The name of the task, for the error of a failed build.
     fn name(&self) -> &str;
     /// The point in the build at which the task runs.
     fn stage(&self) -> BuildStage;
-    /// Runs the task. An error fails the build, and the output does not change.
-    fn run(&self, context: &BuildContext<'_>) -> Result<()>;
+    /// Return false only if this task never adds, edits, renames or deletes HTML.
+    /// Russet can then reuse the links and metadata collected during rendering.
+    fn modifies_html(&self) -> bool {
+        true
+    }
+    /// Run in a Laravel scope with the build's snapshot. Use `laravel::resolve` for services.
+    /// An error fails the build, and the output does not change.
+    async fn run(&self, context: &BuildContext<'_>) -> Result<()>;
 }
 
 /// The state of the build that a [`BuildTask`] can read.
@@ -123,9 +143,9 @@ pub struct BuildContext<'a> {
 }
 
 impl BuildContext<'_> {
-    fn run(&self, stage: BuildStage) -> Result<()> {
+    async fn run(&self, stage: BuildStage) -> Result<()> {
         for task in self.config.tasks.iter().filter(|t| t.stage() == stage) {
-            task.run(self).map_err(|error| BuildError::Task {
+            task.run(self).await.map_err(|error| BuildError::Task {
                 name: task.name().to_owned(),
                 error: Box::new(error),
             })?;
@@ -182,7 +202,11 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
         (None, publish::scratch()?)
     };
     let staging = stage.path();
-    let run_tasks = |stage, targets: &[ExportTarget]| {
+    let run_tasks = async |stage, targets: &[ExportTarget]| {
+        if !config.tasks.iter().any(|task| task.stage() == stage) {
+            return Ok(Duration::ZERO);
+        }
+        let start = Instant::now();
         let context = BuildContext {
             config,
             content: &content,
@@ -191,10 +215,14 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
             base,
             publishing: publish,
         };
-        context.run(stage)
+        app.scope(async || {
+            crate::provider::with_snapshot(content.clone(), context.run(stage)).await
+        })
+        .await?;
+        Ok::<_, BuildError>(start.elapsed())
     };
 
-    run_tasks(BuildStage::BeforeRender, &targets)?;
+    timings.tasks += run_tasks(BuildStage::BeforeRender, &targets).await?;
     // Collection handlers and injected repositories read this snapshot during the requests.
     let start = Instant::now();
     let rendering = render_pages(app, config, &site, &content, targets, outputs, staging);
@@ -203,7 +231,7 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
     timings.rendering = start.elapsed().saturating_sub(writing);
     timings.writing = writing;
 
-    run_tasks(BuildStage::AfterRender, &targets)?;
+    timings.tasks += run_tasks(BuildStage::AfterRender, &targets).await?;
 
     let start = Instant::now();
     #[cfg(feature = "images")]
@@ -221,13 +249,14 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
             matches!(t.source, ExportSource::BundleFile { .. })
                 && crate::paths::is_page(&t.output_path)
         });
-    if copied_html
-        || config
-            .tasks
-            .iter()
-            .any(|task| task.stage() != BuildStage::BeforePublish)
-    {
+    let before_sitemap = config
+        .tasks
+        .iter()
+        .filter(|t| t.stage() != BuildStage::BeforePublish);
+    if copied_html || before_sitemap.clone().any(|t| t.modifies_html()) {
         links = SiteLinks::from_staging(staging, &site, &mut targets, false)?;
+    } else if before_sitemap.count() != 0 {
+        validation::check_outputs(staging, &targets)?;
     }
     timings.validation = start.elapsed();
     let start = Instant::now();
@@ -236,17 +265,24 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
         publish::write_new(staging, Path::new("sitemap.xml"), sitemap.as_bytes())?;
     }
     timings.writing += start.elapsed();
-    run_tasks(BuildStage::BeforePublish, &targets)?;
+    timings.tasks += run_tasks(BuildStage::BeforePublish, &targets).await?;
 
     let start = Instant::now();
-    if config
+    let final_tasks = config
         .tasks
         .iter()
-        .any(|task| task.stage() == BuildStage::BeforePublish)
-    {
+        .filter(|t| t.stage() == BuildStage::BeforePublish);
+    if final_tasks.clone().any(|t| t.modifies_html()) {
         links = SiteLinks::from_staging(staging, &site, &mut targets, config.sitemap)?;
+    } else if final_tasks.count() != 0 {
+        validation::check_outputs(staging, &targets)?;
     }
     let broken_links = links.validate(staging, config, &site, &targets)?;
+    let seo_warnings = if options.audit_seo {
+        audit::inspect(staging, &site, &targets, &content)?
+    } else {
+        Vec::new()
+    };
     timings.validation += start.elapsed();
     if publish && config.fail_on_broken_links && !broken_links.is_empty() {
         return Err(BuildError::BrokenLinks(broken_links));
@@ -268,6 +304,7 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
         assets: assets.len() + generated_assets,
         collections: config.collections.len(),
         broken_links,
+        seo_warnings,
         elapsed: started.elapsed(),
         output,
     })
@@ -320,6 +357,7 @@ async fn render_pages(
     let mut queue: VecDeque<_> = planned.into_iter().map(|t| (t, 0usize)).collect();
     let mut discovered = 0;
     let mut site_links = SiteLinks::default();
+    let keep_links = !config.tasks.iter().any(|task| task.modifies_html());
     // Poll on the build task to retain the snapshot. Commit results in BFS order,
     // including link discovery, even when later handlers finish first.
     use futures_util::{StreamExt, stream::FuturesOrdered};
@@ -438,7 +476,7 @@ async fn render_pages(
                 }
             }
         }
-        if config.tasks.is_empty() {
+        if keep_links {
             site_links.record(&target.canonical_path, links);
         }
         targets.push(target);

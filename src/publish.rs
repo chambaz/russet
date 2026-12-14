@@ -131,13 +131,18 @@ pub(crate) fn ensure_managed(output: &Path) -> Result<()> {
 /// The previous output is moved aside first and is restored if the replacement fails.
 pub(crate) fn publish(stage: TempDir, output: &Path) -> Result<()> {
     ensure_managed(output)?;
-    for entry in WalkDir::new(stage.path()) {
+    reject_symlinks(stage.path())?;
+    replace(stage, output, |from, to| fs::rename(from, to))
+}
+
+pub(crate) fn reject_symlinks(root: &Path) -> Result<()> {
+    for entry in WalkDir::new(root) {
         let entry = entry.map_err(|e| BuildError::Publish(e.to_string()))?;
         if entry.file_type().is_symlink() {
             return Err(BuildError::Symlink(entry.into_path()));
         }
     }
-    replace(stage, output, |from, to| fs::rename(from, to))
+    Ok(())
 }
 
 fn replace(

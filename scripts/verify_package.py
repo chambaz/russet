@@ -52,6 +52,17 @@ async-trait = "0.1"
     (app / "projects.txt").write_text("rust\nlaravel\nrusset\n")
     build()
 
+    for action in ("check", "build"):
+        flags = ["--seo"] if action == "check" else []
+        report = json.loads(subprocess.check_output(
+            ["cargo", "run", "--", f"russet:{action}", "--json", *flags], cwd=app, env=env,
+        ))
+        assert report["targets"] > 0 and not report["broken_links"]
+        assert report["timings_ms"]["total"] >= report["timings_ms"]["validation"] >= 0
+    timings = subprocess.check_output(["cargo", "run", "--", "russet:check", "--timings"],
+                                      cwd=app, env=env, text=True)
+    assert "validation" in timings and "tasks" in timings and "total" in timings
+
     # The generated application also exercises CLI exit codes and rollback.
     previous = (app / "_site/blog/first/index.html").read_bytes()
     with (posts / "first.md").open("a") as article:

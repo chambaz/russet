@@ -1,5 +1,48 @@
 use super::*;
 
+#[tokio::test]
+async fn seo_audit_checks_only_indexable_final_pages_and_does_not_fail_publication() {
+    let temp = tempfile::tempdir().unwrap();
+    let app = Application::configure()
+        .for_testing(temp.path())
+        .with_env("APP_URL", "https://example.com/nyc")
+        .with_providers(|p| { p.add(RussetServiceProvider); })
+        .with_config(|c, _| { c.section_mut::<RussetConfig>().export_routes(true); })
+        .with_routing(|r, _| {
+            r.routes(|r| {
+                r.get("/", || async { Html::raw(r#"<title>A &amp; B</title><link rel="canonical" href="/"><meta name="description" content="Home">"#) });
+                r.get("/copy", || async { Html::raw(r#"<title> A   &#38; B </title><link rel="canonical" href="https://example.com/">"#) });
+                r.get("/empty", || async { Html::raw("<title> </title><svg><title>Logo</title></svg>") });
+                r.get("/private", || async { Html::raw("<meta name=robots content=noindex>") });
+                r.permanent_redirect("/old", "/");
+            });
+        }).create();
+    let options = BuildOptions::default();
+    assert!(
+        BuildService
+            .check(&app, &options)
+            .await
+            .unwrap()
+            .seo_warnings
+            .is_empty()
+    );
+    let report = BuildService
+        .build(&app, &options.with_seo_audit(true))
+        .await
+        .unwrap();
+    assert_eq!(
+        report.seo_warnings,
+        [
+            "/copy/: missing description",
+            "/copy/: duplicate title (also on /)",
+            "/copy/: duplicate canonical URL (also on /)",
+            "/empty/: missing description",
+            "/empty/: missing title",
+            "/empty/: missing canonical URL",
+        ]
+    );
+}
+
 struct SearchRoutes(&'static str);
 
 #[async_trait::async_trait]
@@ -14,6 +57,51 @@ impl russet::SearchProvider for SearchRoutes {
         doc.tags.push("star".into());
         Ok(vec![doc])
     }
+}
+
+struct DataOnly(bool);
+
+#[async_trait::async_trait]
+impl russet::BuildTask for DataOnly {
+    fn name(&self) -> &str {
+        "data-only"
+    }
+    fn stage(&self) -> russet::BuildStage {
+        russet::BuildStage::AfterRender
+    }
+    fn modifies_html(&self) -> bool {
+        false
+    }
+    async fn run(&self, ctx: &russet::BuildContext<'_>) -> russet::Result<()> {
+        let repo = laravel::resolve::<ContentRepository>().await?;
+        assert_eq!(repo.entries("blog").len(), 1);
+        if self.0 {
+            fs::remove_file(ctx.staging.join("feed.json"))?;
+        }
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn data_tasks_keep_link_checks_draft_snapshot_and_missing_output_checks() {
+    let tmp = tempfile::tempdir().unwrap();
+    write_post(tmp.path(), "preview.md", "title: Preview\ndraft: true");
+    let app = site(tmp.path(), "https://example.com", |c| {
+        c.collection(MarkdownCollection::new("blog"))
+            .route("/lonely")
+            .build_task(DataOnly(false));
+    });
+    let options = BuildOptions::default().with_drafts(true);
+    let report = BuildService.check(&app, &options).await.unwrap();
+    assert!(report.broken_links.iter().any(|l| l.path == "/nowhere/"));
+    let app = site(tmp.path(), "https://example.com", |c| {
+        c.collection(MarkdownCollection::new("blog"))
+            .route("/feed.json")
+            .build_task(DataOnly(true));
+    });
+    assert!(
+        matches!(BuildService.check(&app, &options).await, Err(BuildError::MissingOutput(path)) if path == "/feed.json")
+    );
 }
 
 #[tokio::test]
@@ -45,6 +133,55 @@ async fn search_appends_route_documents_in_order_on_server_and_export() {
         .await
         .unwrap();
     assert_eq!(read(t.path(), "_site/index.json"), live);
+}
+
+#[tokio::test]
+async fn search_checks_final_files_without_crawling_provider_urls() {
+    let temp = tempfile::tempdir().unwrap();
+    write_files(temp.path(), &[("data/sky.toml", "name = 'Sirius'")]);
+    let app = site(temp.path(), "https://example.com/field", |c| {
+        c.crawl(true).ignore_link("/external").search(
+            russet::Search::new("/index.json")
+                .provider(SearchRoutes("/team"))
+                .provider(SearchRoutes("/external")),
+        );
+    });
+    let report = BuildService
+        .check(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(report.broken_links.len(), 1);
+    assert_eq!(report.broken_links[0].path, "/team/");
+    assert_eq!(report.broken_links[0].linked_from, "/index.json");
+    assert!(matches!(
+        BuildService.build(&app, &BuildOptions::default()).await,
+        Err(BuildError::BrokenLinks(_))
+    ));
+    assert!(!temp.path().join("_site").exists());
+}
+
+#[tokio::test]
+async fn unique_search_urls_compare_published_paths() {
+    let temp = tempfile::tempdir().unwrap();
+    write_files(temp.path(), &[("data/sky.toml", "name = 'Sirius'")]);
+    let app = site(temp.path(), "https://example.com/field", |c| {
+        c.route("/team").search(
+            russet::Search::new("/index.json")
+                .unique_urls(true)
+                .provider(SearchRoutes("/team"))
+                .provider(SearchRoutes("/team/")),
+        );
+    });
+    let error = BuildService
+        .check(&app, &BuildOptions::default())
+        .await
+        .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("duplicate search URL: /field/team/"),
+        "{error}"
+    );
 }
 
 #[tokio::test]
@@ -81,6 +218,7 @@ impl russet::RouteProvider for Projects {
     }
 }
 struct AdditionalFile;
+#[async_trait::async_trait]
 impl russet::BuildTask for AdditionalFile {
     fn name(&self) -> &str {
         "additional-file"
@@ -88,7 +226,12 @@ impl russet::BuildTask for AdditionalFile {
     fn stage(&self) -> russet::BuildStage {
         russet::BuildStage::BeforePublish
     }
-    fn run(&self, context: &russet::BuildContext<'_>) -> russet::Result<()> {
+    fn modifies_html(&self) -> bool {
+        false
+    }
+    async fn run(&self, context: &russet::BuildContext<'_>) -> russet::Result<()> {
+        let greeting = laravel::resolve::<Greeting>().await?;
+        assert_eq!(greeting.0, "Injected");
         assert!(context.base.join("Cargo.toml").exists() || context.base.is_dir());
         let name = if context.publishing {
             "extra.txt"
@@ -99,9 +242,9 @@ impl russet::BuildTask for AdditionalFile {
         Ok(())
     }
 }
+struct Greeting(&'static str);
 #[tokio::test]
 async fn native_middleware_injection_and_extensions() {
-    struct Greeting(&'static str);
     let t = tempfile::tempdir().unwrap();
     let app = Application::configure()
         .for_testing(t.path())
@@ -153,6 +296,7 @@ async fn native_middleware_injection_and_extensions() {
 }
 
 struct Exclude;
+#[async_trait::async_trait]
 impl russet::BuildTask for Exclude {
     fn name(&self) -> &str {
         "exclude"
@@ -160,7 +304,7 @@ impl russet::BuildTask for Exclude {
     fn stage(&self) -> russet::BuildStage {
         russet::BuildStage::AfterRender
     }
-    fn run(&self, context: &russet::BuildContext<'_>) -> russet::Result<()> {
+    async fn run(&self, context: &russet::BuildContext<'_>) -> russet::Result<()> {
         fs::write(
             context.staging.join("lonely/index.html"),
             "<meta name='robots' content='noindex'>",
@@ -185,6 +329,7 @@ async fn sitemap_and_manifest_use_the_edited_html() {
 }
 
 struct ChangeHtml(russet::BuildStage);
+#[async_trait::async_trait]
 impl russet::BuildTask for ChangeHtml {
     fn name(&self) -> &str {
         "edit-html"
@@ -192,7 +337,7 @@ impl russet::BuildTask for ChangeHtml {
     fn stage(&self) -> russet::BuildStage {
         self.0
     }
-    fn run(&self, context: &russet::BuildContext<'_>) -> russet::Result<()> {
+    async fn run(&self, context: &russet::BuildContext<'_>) -> russet::Result<()> {
         fs::write(
             context.staging.join("index.html"),
             r#"<a href="/guide/extra.html#new">Updated</a>"#,

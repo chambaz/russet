@@ -131,4 +131,6 @@ let index = Search::new("/search.json").provider(Stars);
 
 Pass `index` to `config.search(index)`. The server and the build call each provider when they render the index. Use `laravel::resolve::<Catalog>().await?` to read an application service. Return only public documents, in a stable order. Russet appends them in registration order after the selected Markdown entries. Collection filters apply only to Markdown.
 
-Supply application paths without a prefix, query or fragment. Russet validates the path, applies the usual trailing slash rules and adds the deployment prefix. A provider error fails the render. Search does not export the routes, check that their pages exist or remove duplicate documents.
+Supply application paths without a prefix, query or fragment. Russet validates the path, applies the usual trailing slash rules and adds the deployment prefix. A provider error fails the render. Search does not export routes or trigger crawling.
+
+Builds and checks validate the URLs in the final search index against the staged files. Missing destinations follow the usual link exemptions and broken-link policy. Repeated URLs are allowed by default. Use `Search::new("/search.json").unique_urls(true)` to reject duplicates after prefix and trailing slash handling.

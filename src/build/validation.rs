@@ -20,6 +20,17 @@ fn document_path(path: &str) -> PathBuf {
     file
 }
 
+/// Tasks that only write data still must not remove planned files or add symlinks.
+pub(super) fn check_outputs(root: &Path, targets: &[ExportTarget]) -> Result<()> {
+    crate::publish::reject_symlinks(root)?;
+    for target in targets {
+        if !root.join(&target.output_path).is_file() {
+            return Err(BuildError::MissingOutput(target.canonical_path.clone()));
+        }
+    }
+    Ok(())
+}
+
 /// The links of all exported pages.
 #[derive(Default)]
 pub(super) struct SiteLinks {
@@ -49,6 +60,13 @@ impl SiteLinks {
         site: &SiteUrl,
         targets: &[ExportTarget],
     ) -> Result<Vec<BrokenLink>> {
+        if let Some(search) = config.get_search() {
+            for path in search.staged_paths(staging, site)? {
+                self.paths
+                    .entry(path)
+                    .or_insert_with(|| search.path.clone());
+            }
+        }
         self.paths.retain(|path, _| !config.ignores(path));
         self.fragments.retain(|(path, _), _| !config.ignores(path));
         let redirects = redirect_destinations(site, targets, config)?;
