@@ -229,11 +229,7 @@ pub async fn serve(
         )));
     }
     let site = SiteUrl::parse(&app.config().app.url)?;
-    let files = ServeDir::new(&root).not_found_service(ServeFile::new(root.join("404.html")));
-    let router = match site.prefix() {
-        "" => axum::Router::new().fallback_service(files),
-        prefix => axum::Router::new().nest_service(prefix, files),
-    };
+    let router = preview(&root, site.prefix());
     let address = SocketAddr::new(host, port);
     let listener = tokio::net::TcpListener::bind(address)
         .await
@@ -247,9 +243,36 @@ pub async fn serve(
     Ok(())
 }
 
+fn preview(root: &std::path::Path, prefix: &str) -> axum::Router {
+    let files = ServeDir::new(root)
+        .redirect_path_prefix(prefix)
+        .not_found_service(ServeFile::new(root.join("404.html")));
+    match prefix {
+        "" => axum::Router::new().fallback_service(files),
+        _ => axum::Router::new().nest_service(prefix, files),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn directory_redirect_keeps_the_mount_and_query() {
+        use axum::{body::Body, http::Request};
+        use tower::ServiceExt;
+
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir(root.path().join("posts")).unwrap();
+        std::fs::write(root.path().join("posts/index.html"), "Posts").unwrap();
+        let app = preview(root.path(), "/demo");
+        let get = |uri: &str| Request::get(uri).body(Body::empty()).unwrap();
+        let response = app.clone().oneshot(get("/demo/posts?q=1")).await.unwrap();
+        assert_eq!(response.status(), 307);
+        let location = response.headers()["location"].to_str().unwrap();
+        assert_eq!(location, "/demo/posts/?q=1");
+        assert_eq!(app.oneshot(get(location)).await.unwrap().status(), 200);
+    }
 
     #[test]
     fn summary_counts_each_target_once() {
