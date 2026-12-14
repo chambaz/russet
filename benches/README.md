@@ -2,11 +2,12 @@
 
 ## Real applications
 
-Use an RC3-compatible checkout of [russet-examples](https://github.com/chambaz/russet-examples).
+Use a checkout of [russet-examples](https://github.com/chambaz/russet-examples) with Sidereal, Dayline, Monochrome and Mise (commit `3646a9a` or later).
 Run `python3 benches/apps.py ../russet-examples --runs 3 > apps.jsonl` on Linux.
 The script copies each application into a scratch directory, substitutes this
 checkout for the pinned Russet dependency and runs release-mode checks with
-eight workers under `/demo/`. It discards one warm-up and writes a JSON record
+the app's configured concurrency under `/demo/`. It expands Monochrome's pinned
+archive before timing and builds Mise without PostgreSQL. It discards one warm-up and writes a JSON record
 per run. Compare `targets` and the median `timings_ms.total` using the same
 example revision. The checks include publishing tasks and validation, but
 exclude compilation and output replacement. Run the browser and rollback
