@@ -33,7 +33,7 @@ config
 | `smart_punctuation(bool)` | `false` | Writes typographic quotes, dashes and ellipses. |
 | `fail_on_broken_links(bool)` | `true` | Makes `russet:build` fail on a broken link. |
 | `serve_drafts(bool)` | `RUSSET_DRAFTS` | Shows drafts in the server. |
-| `sitemap(bool)` | `true` | Generates sitemap.xml. |
+| `sitemap(bool)` | `true` | Generates `sitemap.xml`. Above 50,000 URLs or 50 MiB, this file indexes numbered parts (`sitemap-1.xml`, `sitemap-2.xml`, …). Reserve those names. |
 | `timeout(Duration)` | 30 seconds | Limits each request. |
 | `max_body(usize)` | 16 MiB | Limits response size in bytes. |
 | `max_crawl_pages(usize)` | 10,000 | Limits newly discovered pages. |

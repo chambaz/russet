@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.0-rc.4
+
+Russet now splits sitemaps above 50,000 URLs or 50 MiB of uncompressed XML. Keep submitting `sitemap.xml`. On large sites it becomes an index that links to `sitemap-1.xml`, `sitemap-2.xml` and so on. Reserve those names when you enable the sitemap. No code change is required.
+
 ## 0.1.0-rc.3
 
 ### Migration from RC2
