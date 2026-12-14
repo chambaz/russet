@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.0-rc.2
+
+### Migration from RC1
+
+- Use a leading slash for images in public asset directories. Relative paths now require a matching bundle file. In a listing, pass `entry=post` to `resize_image` to select the bundle.
+- Drafts and future entries no longer create taxonomy links or term pages in previews. Their original tags and custom metadata remain available.
+- The CLI now reports targets by type instead of calling every output a page.
+
+### Additions
+
+- Add route results to the Markdown search index with `Search::provider`, `SearchProvider` and `SearchDocument`.
+- Use one string or a list of strings for taxonomy terms.
+- Read `current.collection` and `current.page_number` in shared layouts. Default SEO titles distinguish later pages of a listing. Use `seo(noindex=true)` for custom error views.
+
 ## 0.1.0-rc.1
 
 ### Examples
