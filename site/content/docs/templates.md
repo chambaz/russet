@@ -117,6 +117,8 @@ Place optional Markdown with a front matter title in `content/blog/_index.md`. T
 
 All request views receive `site` and `current`. Read `current.kind` (route, error for /404.html, entry, collection, taxonomy or term), `path`, `url`, `title` and `description` on that object. Ordinary routes default to the application name.
 
+In a shared layout, use `{% if current.collection == "guides" %}`. The field is `none` outside a collection. `current.page_number` is the one-based page number for collection and term listings, and `none` elsewhere. Both fields are always available, even with strict variables.
+
 `current.url`, `seo.canonical` and local `seo.image` values are application URLs. Use them in HTML attributes. The build adds the [deployment prefix](/docs/links/#the-site-url) there, not in plain text or JSON.
 
 The server loads content when a handler or view first needs it. A route that uses only `current` can run even if a post is invalid. Builds always read and validate the full snapshot.
@@ -137,6 +139,8 @@ Use `tagged("blog", "Rust")` to select tagged entries. Set `title` and `descript
 Use `{{ asset_url("css/site.css", fingerprint=true) }}` in an attribute for a content-based query string. Pass a filename relative to an asset directory. The build caches each SHA-256 digest and applies the deployment prefix. Omit the flag for a plain path.
 
 Configure `config.seo(russet::Seo::new().title("Notes").description("Field notes").image("/cover.jpg").image_alt("Mountains"))`. Use `{{ seo() }}` once in the head for canonical, Open Graph, Twitter, date, indexing and feed tags. Override individual values with `{{ seo(title="Home", description="Welcome") }}`. For custom markup read `seo.title`, `seo.description`, `seo.canonical` and `seo.image`. Draft and 404 pages receive noindex when using the helper.
+
+After the first page, default listing titles include the page number, such as `Journal - Page 2 - Notes`. An explicit `title` replaces the whole title. Use `{{ seo(noindex=true) }}` in a custom fallback view or another page that search engines should skip. This omits the canonical and Open Graph URL and excludes the page from the sitemap. Russet recognizes `/404.html` automatically. For other paths the template renders before the HTTP status is known. `noindex=false` cannot override the draft or `/404.html` rule.
 
 Set `Highlighting::classes("github-light", "github-dark")` to emit class-based code. Link `/giallo-light.css` and `/giallo-dark.css` with matching prefers-color-scheme media queries, or toggle their media attributes in your theme switcher. These paths are reserved when class mode is active.
 
