@@ -149,6 +149,17 @@ Enable the optional `images` Cargo feature on the Russet dependency. It adds PNG
 <img src="{{ cover.url }}" width="{{ cover.width }}" height="{{ cover.height }}" alt="The valley at dawn">
 ```
 
-Use a path relative to the current page bundle or a leading slash for the asset directories. Supply a width from 1 to 8192. Without a height the aspect ratio determines it. With both dimensions, fit preserves the entire image inside the box and crop fills it from the center. PNG and WebP are lossless. JPEG accepts `quality=1` through `quality=100` and defaults to 85.
+Relative paths use the current page bundle. In a listing, pass the entry that owns the file:
+
+```html
+{% for post in posts %}
+  {% set thumb = resize_image(entry=post, path=post.data.cover, width=540, format="jpeg", quality=82) %}
+  <img src="{{ thumb.url }}" width="{{ thumb.width }}" height="{{ thumb.height }}" alt="{{ post.title }}">
+{% endfor %}
+```
+
+Use a leading slash for shared assets, such as `/photos/sky.jpg`. Unlike RC1, a missing relative image fails the render even if a public file has the same name.
+
+Supply a width from 1 to 8192. Without a height the aspect ratio determines it. With both dimensions, fit preserves the entire image inside the box and crop fills it from the center. PNG and the default WebP are lossless. A small WebP can be larger than the original JPEG. For photographs, try JPEG and compare file sizes. Only JPEG accepts `quality=1` through `quality=100` and defaults to 85.
 
 The cache lives in `target/russet-images`. Source bytes and options determine each variant's name. Only variants requested during the build appear under `/_russet/images/`. Originals remain public like other assets. In development, render the page before requesting a generated image.

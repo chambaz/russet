@@ -702,6 +702,50 @@ async fn search_uses_public_fields_and_excludes_drafts_and_opt_out() {
 
 #[cfg(feature = "images")]
 #[tokio::test]
+async fn listing_images_use_the_supplied_bundle_and_never_substitute_public_files() {
+    let t = tempfile::tempdir().unwrap();
+    let base = t.path();
+    write_files(
+        base,
+        &[
+            (
+                "resources/views/cards.html",
+                r#"{% for post in posts %}{{ resize_image(entry=post,path="media/a.png",width=8).height }};{% endfor %}{{ resize_image(path="/media/a.png",width=8).height }}"#,
+            ),
+            ("resources/views/article.html", "{{ page.title }}"),
+        ],
+    );
+    for (dir, height) in [("content/blog/a", 2), ("content/blog/b", 4), ("public", 6)] {
+        let dir = base.join(dir);
+        fs::create_dir_all(dir.join("media")).unwrap();
+        image::RgbImage::new(8, height)
+            .save(dir.join("media/a.png"))
+            .unwrap();
+    }
+    write_post(base, "a/index.md", "title: A");
+    write_post(base, "b/index.md", "title: B");
+    let app = site(base, "https://example.com", |c| {
+        c.collection(
+            MarkdownCollection::new("blog")
+                .index("/blog/", "cards")
+                .template("article"),
+        );
+    });
+    BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(read(base, "_site/blog/index.html"), "2;4;6");
+    fs::remove_file(base.join("content/blog/b/media/a.png")).unwrap();
+    let err = BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("render /blog:"), "{err}");
+}
+
+#[cfg(feature = "images")]
+#[tokio::test]
 async fn variants_follow_source_content_and_publish_only_current_files() {
     let t = tempfile::tempdir().unwrap();
     let base = t.path();
