@@ -19,6 +19,7 @@ fn blog(base: &Path, files: &[(&str, &str)]) -> Application {
         base.join("resources/views/post.html"),
         "<link rel=\"canonical\" href=\"{{ site.url }}{{ page.permalink }}\"><h1>{{ page.title }}</h1><p>{{ page.data.author }}, {{ page.reading_time }} min</p>\
          {% for h in page.toc %}<a href=\"#{{ h.id }}\">{{ h.title }}</a>{% endfor %}{{ content }}\
+         <div data-base-path=\"{{ site.base_path }}\"></div>\
          <footer>{{ \"Made with **care**\" | markdown(inline=true) }}</footer>",
     )
     .unwrap();
@@ -123,6 +124,7 @@ async fn collections_paginate_bundle_files_highlight_code_and_publish_feeds() {
         #[cfg(feature = "highlighting")]
         "light-dark(",
         "<footer>Made with <strong>care</strong></footer>",
+        r#"data-base-path="/site/""#,
     ] {
         assert!(essay.contains(expected), "{expected}\n{essay}");
     }
