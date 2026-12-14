@@ -1,5 +1,5 @@
 {% extends "base" %}
-{% block title %}Blog{% endblock %}
+{% block title %}Blog{% if pagination.page > 1 %} · Page {{ pagination.page }}{% endif %}{% endblock %}
 {% block content %}
   <p class="kicker">MARKDOWN COLLECTION</p>
   <h1>Blog</h1>

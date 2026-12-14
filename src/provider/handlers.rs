@@ -263,11 +263,19 @@ pub(super) fn index(
             .unwrap_or(&default_title);
         let intro =
             serde_json::json!({"title":title,"description":section.map(|s| &s["description"])});
+        let heading = if page == 1 {
+            title.to_owned()
+        } else {
+            format!("{title} · Page {page}")
+        };
+        if let Some(description) = intro["description"].as_str() {
+            laravel::head::merge(laravel::head::Head::new().description(description));
+        }
         return Ok(listing_response(
             collection,
             component(
                 name,
-                title,
+                &heading,
                 &page_path(page),
                 props! {
                     posts => posts.into_iter().map(|p| summary(p, collection)).collect::<Vec<_>>(), pagination => pagination,
