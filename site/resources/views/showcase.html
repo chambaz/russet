@@ -1,0 +1,34 @@
+{% extends "layouts.base" %}
+{% from "partials.ui" import button_classes, icon %}
+{% block title %}Showcase · Russet{% endblock %}
+{% block description %}Explore live applications built with Russet and Laravel Rust, then inspect their source and publishing tests.{% endblock %}
+{% macro demo(slug,name,url,task,detail,count) %}
+<article class="min-w-0">
+  <a href="{{ url }}" class="group block">
+    <img src="/showcase/{{ slug }}.webp" alt="" class="aspect-[69/44] w-full rounded-xl object-cover outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10" width="1035" height="660">
+    <h2 class="mt-5 flex items-center justify-between text-2xl font-semibold tracking-tight group-hover:underline">{{ name }} {{ icon('arrow-right') }}</h2>
+  </a>
+  <p class="mt-2 text-pretty">{{ task }}</p>
+  <p class="mt-2 text-pretty text-muted-foreground">{{ detail }}</p>
+  <p class="mt-4 font-mono text-sm">{{ count }} export targets</p>
+  <div class="mt-4 flex gap-3">
+    <a class="{{ button_classes('outline', 'sm') }}" href="{{ url }}">Try {{ name }}</a>
+    <a class="{{ button_classes('ghost', 'sm') }}" href="https://github.com/chambaz/russet-examples/tree/main/{{ slug }}">View source {{ icon('github') }}</a>
+  </div>
+</article>
+{% endmacro %}
+{% block body %}
+<main class="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20" id="main">
+  <h1 class="text-4xl font-semibold tracking-tight sm:text-5xl">Showcase</h1>
+  <p class="mt-4 max-w-[60ch] text-lg text-pretty text-muted-foreground">Try a live application, then see how its routes, content and tests fit together. Each project builds independently.</p>
+  <div class="mt-12 grid gap-x-10 gap-y-14 md:grid-cols-2">
+    {{ demo("sidereal","Sidereal","https://sidereal-production-9224f69d.up.railway.app/","Find Sirius and compare the night sky across seasons.","An atlas links 2,848 stars to 88 constellations, monthly charts and downloadable catalogs.","3,107") }}
+    {{ demo("dayline","Dayline","https://dayline-production-2fcabe5a.up.railway.app/","Compare local and express rides from Grand Central to Flushing.","One weekday of subway schedules produces 6,241 direct timetables with almost a million departure options.","8,256") }}
+  </div>
+  <nav class="mt-14 flex flex-wrap gap-6 border-t pt-6 text-sm underline underline-offset-4" aria-label="Build your own">
+    <a href="/docs/installation/">Starter</a>
+    <a href="{{ repository }}/tree/main/examples">Small examples</a>
+    <a href="{{ repository }}/tree/main/benches">How to measure builds</a>
+  </nav>
+</main>
+{% endblock %}

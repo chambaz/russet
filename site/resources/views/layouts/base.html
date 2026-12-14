@@ -39,8 +39,9 @@
           Russet
         </a>
         <nav aria-label="Main" class="ml-auto flex items-center gap-1">
+          <a href="/showcase/" class="{{ button_classes('ghost', 'sm') }}"{% if current_path == "/showcase" %} aria-current="page"{% endif %}>Showcase</a>
           <a href="/docs/" class="{{ button_classes('ghost', 'sm') }}"{% if in_docs %} aria-current="page"{% endif %}>Docs</a>
-          <a href="{{ repository }}" class="{{ button_classes('ghost', 'icon') }}" aria-label="Russet on GitHub">{{ icon("github") }}</a>
+          <a href="{{ repository }}" class="{{ button_classes('ghost', 'icon') }} hidden sm:inline-flex" aria-label="Russet on GitHub">{{ icon("github") }}</a>
           <button type="button" class="{{ button_classes('ghost', 'icon') }}" data-theme-toggle aria-label="Switch to dark theme">
             {{ icon("sun", "hidden dark:block") }}{{ icon("moon", "dark:hidden") }}
           </button>

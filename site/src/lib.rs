@@ -35,6 +35,9 @@ pub fn configure() -> ApplicationBuilder {
 
 fn routes(route: &mut Router) {
     route.get("/", handlers::home);
+    route.get("/showcase", || async {
+        laravel::prelude::view("showcase", ())
+    });
     route.get("/404.html", handlers::not_found);
     route.get("/robots.txt", handlers::robots);
     route.get("/llms.txt", handlers::llms);
