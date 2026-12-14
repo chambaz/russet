@@ -22,20 +22,34 @@ fn invalid(msg: impl ToString) -> minijinja::Error {
 
 fn source(
     repo: &ContentRepository,
-    state: &State<'_, '_>,
+    entry: Option<Value>,
     path: &str,
 ) -> std::result::Result<PathBuf, minijinja::Error> {
     let config = laravel::config();
     let base = &config.app.base_path;
     let relative = Path::new(path.trim_start_matches('/'));
     ensure_relative(relative).map_err(invalid)?;
-    if !path.starts_with('/')
-        && let Some(page) = state.lookup("page")
-        && let Some(collection) = state.lookup("collection")
-        && let Some(entry) = repo.find(&collection.to_string(), &page.get_attr("slug")?.to_string())
-        && let Some(file) = entry.asset(path)
-    {
-        return Ok(file.into());
+    if !path.starts_with('/') {
+        let entry = entry.ok_or_else(|| {
+            invalid("relative images need a page or entry=post; use / for public images")
+        })?;
+        let collection = entry.get_attr("collection")?;
+        let slug = entry.get_attr("slug")?;
+        return repo
+            .find(
+                collection
+                    .as_str()
+                    .ok_or_else(|| invalid("expected a content entry"))?,
+                slug.as_str()
+                    .ok_or_else(|| invalid("expected a content entry"))?,
+            )
+            .and_then(|entry| entry.asset(path))
+            .map(PathBuf::from)
+            .ok_or_else(|| {
+                invalid(format!(
+                    "missing bundle image {path} in {collection}:{slug}"
+                ))
+            });
     }
     for dir in &config.section::<RussetConfig>().assets {
         let file = dir.join(relative);
@@ -52,6 +66,11 @@ pub(super) fn resize(
     opts: Kwargs,
 ) -> std::result::Result<Value, minijinja::Error> {
     let path: String = opts.get("path")?;
+    let entry = if opts.has("entry") {
+        Some(opts.get::<Value>("entry")?)
+    } else {
+        state.lookup("page")
+    };
     let width: u32 = opts.get("width")?;
     let height: Option<u32> = opts.get("height")?;
     let mode = opts
@@ -80,7 +99,7 @@ pub(super) fn resize(
         ));
     }
     let repo = repository()?;
-    let input = source(&repo, state, &path)?;
+    let input = source(&repo, entry, &path)?;
     let bytes = fs::read(&input).map_err(invalid)?;
     let mut digest = Sha256::new();
     digest.update(format!(
