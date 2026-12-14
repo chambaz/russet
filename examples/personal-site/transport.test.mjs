@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { HttpCancelledError } from '@inertiajs/core'
-import { published, staticClient } from '@russet/inertia'
+import { published, staticClient } from 'russet-inertia'
 
 test('only exported pages activate the transport', () => {
   assert.equal(staticClient(), undefined)

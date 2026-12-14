@@ -1,5 +1,5 @@
 {
-  "name": "@russet/inertia",
+  "name": "russet-inertia",
   "version": "0.1.0-rc.1",
   "description": "Static Inertia navigation and build tools for Russet and Laravel Rust",
   "license": "MIT",

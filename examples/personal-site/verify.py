@@ -71,7 +71,7 @@ for mount in ["", "portfolio", "preview", "blog"]:
         subprocess.run(["npm", "run", "export"], check=True,
                        env=dict(os.environ, RENDER_CONCURRENCY="1"))
         assert before == {p: p.read_bytes() for p in site.rglob("*") if p.is_file()}
-        subprocess.run(["node", "node_modules/@russet/inertia/export.mjs",
+        subprocess.run(["node", "node_modules/russet-inertia/export.mjs",
                         "cargo", "run", "--locked", "--features", "inertia",
                         "--", "russet:build", "--drafts"], check=True)
         for name in ("blog/upcoming/index.html", "_russet/inertia/blog/upcoming/index.json"):

@@ -39,7 +39,7 @@ Both `russet:build` and `russet:check` render pages. In the React portfolio,
 use `npm run export` for a build. For a check, run this from `examples/personal-site/`:
 
 ```shell
-node node_modules/@russet/inertia/export.mjs cargo run --locked --features inertia -- russet:check --timings
+node node_modules/russet-inertia/export.mjs cargo run --locked --features inertia -- russet:check --timings
 ```
 
 The script builds the assets, starts the renderer and stops it after the

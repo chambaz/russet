@@ -1,7 +1,7 @@
 # Static Inertia for Laravel Rust
 
 This release candidate targets Russet `0.1.0-rc.5`. Install it with
-`npm install --save-exact @russet/inertia@0.1.0-rc.1`. Use Node 24 for builds.
+`npm install --save-exact russet-inertia@0.1.0-rc.1`. Use Node 24 for builds.
 
 The [portfolio](https://github.com/chambaz/russet/tree/v0.1.0-rc.5/examples/personal-site) runs with Laravel Rust 0.3,
 Inertia 3.8 and React 19. Its Cargo-only edition uses MiniJinja. The `inertia`
@@ -48,7 +48,7 @@ Use `Link` only for full GET visits between exported Inertia pages.
 Queries change the visible URL, not the selected snapshot.
 
 Define `build:ssr` as `vite build && vite build --ssr` in your npm scripts.
-Set `APP_URL` before running `node node_modules/@russet/inertia/export.mjs --release`.
+Set `APP_URL` before running `node node_modules/russet-inertia/export.mjs --release`.
 Pass `--features inertia` if your app gates the integration behind that feature. A missing
 renderer, a client-only response or a changed bootstrap stops publication.
 If the build reports a link outside the mount, check the Vite asset base and

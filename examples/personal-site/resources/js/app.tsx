@@ -1,5 +1,5 @@
 import { createInertiaApp, Head, Link, usePage } from '@inertiajs/react'
-import { published, staticClient } from '@russet/inertia'
+import { published, staticClient } from 'russet-inertia'
 import { useState, type ReactNode } from 'react'
 
 type Term = { name: string; permalink: string; count: number }

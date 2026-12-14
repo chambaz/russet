@@ -5,7 +5,7 @@
 ## 0.1.0-rc.5
 
 - The optional `inertia` feature exports server-rendered HTML and navigation JSON for public routes and Markdown collections. The React portfolio shows how to mix Inertia and MiniJinja. Existing Cargo-only builds need no changes.
-- Use `@russet/inertia` `0.1.0-rc.1` with Inertia 3.8 and React 19. Node runs at build time. Deploy HTML, `_russet/inertia/` and assets together.
+- Use `russet-inertia` `0.1.0-rc.1` with Inertia 3.8 and React 19. Node runs at build time. Deploy HTML, `_russet/inertia/` and assets together.
 - `russet:serve` keeps the deployment prefix and query string when it redirects a directory URL to its trailing-slash form.
 
 ## 0.1.0-rc.4

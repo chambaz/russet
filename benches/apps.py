@@ -43,7 +43,7 @@ def measure(source, app, runs):
                 shutil.copy(source / name, project)
             subprocess.run(["npm", "ci"], cwd=project, env=env, check=True, stdout=sys.stderr)
             # The application owns one renderer for the warmup and all timed runs.
-            subprocess.run(["node", "node_modules/@russet/inertia/export.mjs", sys.executable,
+            subprocess.run(["node", "node_modules/russet-inertia/export.mjs", sys.executable,
                             Path(__file__).resolve(), "--worker", app, "--runs", str(runs)],
                            cwd=project, env=env, check=True, stdout=sys.stderr)
             print((project / "measurements.jsonl").read_text(), end="", flush=True)
