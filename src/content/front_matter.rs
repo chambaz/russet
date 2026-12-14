@@ -17,12 +17,28 @@ pub(super) struct FrontMatter {
     #[serde(default)]
     pub draft: bool,
     pub search: Option<bool>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "tags")]
     pub tags: Vec<String>,
     pub template: Option<String>,
     /// All other fields.
     #[serde(flatten)]
     pub data: Map<String, Value>,
+}
+
+fn tags<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Tags {
+        One(String),
+        Many(Vec<String>),
+    }
+    match Tags::deserialize(deserializer) {
+        Ok(Tags::One(tag)) => Ok(vec![tag]),
+        Ok(Tags::Many(tags)) => Ok(tags),
+        Err(_) => Err(serde::de::Error::custom(
+            "tags must be a string or a list of strings",
+        )),
+    }
 }
 
 /// The front matter fields of an untyped collection that Russet does not read.

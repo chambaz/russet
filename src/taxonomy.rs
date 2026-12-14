@@ -27,8 +27,8 @@ pub struct Taxonomy {
 }
 
 impl Taxonomy {
-    /// A taxonomy of the front matter field `name`, such as `tags`. The field must be a list of
-    /// strings. The pages are at `/<name>/`, with the views `russet::taxonomy` and
+    /// A taxonomy of the front matter field `name`, such as `tags`. The field accepts a string
+    /// or list of strings. The pages are at `/<name>/`, with the views `russet::taxonomy` and
     /// `russet::term`.
     pub fn new(name: impl Into<String>) -> Self {
         let name = name.into();

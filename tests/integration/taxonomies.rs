@@ -121,9 +121,49 @@ async fn taxonomies_publish_a_list_of_terms_and_a_page_for_each_term() {
 }
 
 #[tokio::test]
-async fn a_taxonomy_field_that_is_not_a_list_of_strings_fails_the_build() {
+async fn preview_entries_do_not_change_term_membership_or_publish_new_terms() {
     let t = tempfile::tempdir().unwrap();
-    write_post(t.path(), "one.md", "title: One\ncategories: Notes");
+    let base = t.path();
+    write_post(base, "one.md", "title: One\ntags: Rust\ncategories: Notes");
+    write_post(
+        base,
+        "draft.md",
+        "title: Draft\ndraft: true\ntags: [Rust, Secret]\ncategories: Private",
+    );
+    write_files(
+        base,
+        &[(
+            "content/blog/later.md",
+            "+++\ntitle='Later'\ndate=2999-01-01\ntags='Later'\n+++\n",
+        )],
+    );
+    let app = tagged_blog(base, 1);
+    let report = BuildService
+        .build(&app, &BuildOptions::default().with_drafts(true))
+        .await
+        .unwrap();
+    assert!(report.broken_links.is_empty());
+    for slug in ["draft", "later"] {
+        assert!(!read(base, &format!("_site-drafts/blog/{slug}/index.html")).contains("/tags/"));
+    }
+    assert!(read(base, "_site-drafts/topics/index.html").contains("Notes (1)"));
+    assert!(read(base, "_site-drafts/tags/rust/index.html").contains("One"));
+    let sitemap = read(base, "_site-drafts/sitemap.xml");
+    for path in [
+        "tags/secret",
+        "tags/later",
+        "topics/private",
+        "tags/rust/page/2",
+    ] {
+        assert!(!base.join("_site-drafts").join(path).exists(), "{path}");
+        assert!(!sitemap.contains(path), "{path}");
+    }
+}
+
+#[tokio::test]
+async fn non_string_taxonomy_values_fail_the_build() {
+    let t = tempfile::tempdir().unwrap();
+    write_post(t.path(), "one.md", "title: One\ncategories: [Notes, 42]");
     let error = BuildService
         .check(&tagged_blog(t.path(), 10), &BuildOptions::default())
         .await
