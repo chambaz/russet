@@ -6,7 +6,7 @@ description: Add Russet to a Laravel Rust application, and publish your first pa
 ## Start a new site
 
 ```sh
-cargo install russet --version '=0.1.0-rc.4' --locked --no-default-features
+cargo install russet --version '=0.1.0-rc.5' --locked --no-default-features
 russet new notes
 cd notes
 cargo run -- russet:build
@@ -27,7 +27,7 @@ Russet does not need Node.js, a database or Redis. If your application uses Vite
 To try the release candidate in an existing application, pin the exact version:
 
 ```shell
-cargo add russet@=0.1.0-rc.4
+cargo add russet@=0.1.0-rc.5
 ```
 
 ## Register the service provider
@@ -79,8 +79,9 @@ This serves `_site/` on `http://127.0.0.1:8080`. To work on the site, run the ap
 The [portfolio tutorial](/docs/tutorial/) includes an Inertia edition in the
 repository checkout. Use Node 24 and `npm ci` in `examples/personal-site/`.
 The example enables `inertia` on both Laravel Rust and Russet. The commands
-above install the Cargo-only edition. The React integration requires the
-repository version of Russet and its matching browser package.
+above install the Cargo-only edition. For React, pair Russet `0.1.0-rc.5`
+with `@russet/inertia` `0.1.0-rc.1` and Inertia `3.8`. The portfolio uses
+the local copy of the browser package in `packages/inertia/`.
 
 ## Next steps
 

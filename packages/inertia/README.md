@@ -1,6 +1,9 @@
 # Static Inertia for Laravel Rust
 
-The [portfolio](../../examples/personal-site/) runs with Laravel Rust 0.3,
+This release candidate targets Russet `0.1.0-rc.5`. Install it with
+`npm install --save-exact @russet/inertia@0.1.0-rc.1`. Use Node 24 for builds.
+
+The [portfolio](https://github.com/chambaz/russet/tree/v0.1.0-rc.5/examples/personal-site) runs with Laravel Rust 0.3,
 Inertia 3.8 and React 19. Its Cargo-only edition uses MiniJinja. The `inertia`
 feature selects React for the public pages and keeps the same route list.
 
@@ -14,7 +17,7 @@ Append the Inertia middleware once to the web group.
 In the middleware, return `russet::inertia::configure(config)` from `configure`.
 Call `russet::inertia::capture(page)?` before rendering the root view.
 Use `russet::inertia::vite` for the asset tags as in
-[the example middleware](../../examples/personal-site/src/lib.rs).
+[the example middleware](https://github.com/chambaz/russet/blob/v0.1.0-rc.5/examples/personal-site/src/lib.rs).
 Keep `{{ inertia_head }}` and `{{ inertia }}` in the root template.
 Laravel owns page titles with `serverHead: true`.
 
@@ -44,7 +47,9 @@ Always supply an application path, even when its first segment matches the mount
 Use `Link` only for full GET visits between exported Inertia pages.
 Queries change the visible URL, not the selected snapshot.
 
-Set `APP_URL` before running the [export script](export.mjs). A missing
+Define `build:ssr` as `vite build && vite build --ssr` in your npm scripts.
+Set `APP_URL` before running `node node_modules/@russet/inertia/export.mjs --release`.
+Pass `--features inertia` if your app gates the integration behind that feature. A missing
 renderer, a client-only response or a changed bootstrap stops publication.
 If the build reports a link outside the mount, check the Vite asset base and
 the React URL helper. Use `ignore_link` only for intentional live destinations.
