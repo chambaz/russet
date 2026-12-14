@@ -18,6 +18,12 @@ pub(crate) const NOT_FOUND_PAGE: &str = "/404.html";
 
 /// The response of the application for one export target.
 pub(crate) enum Rendered {
+    #[cfg(feature = "inertia")]
+    Inertia {
+        html: String,
+        json: Vec<u8>,
+        version: String,
+    },
     /// An HTML page.
     Page(String),
     /// A file of another type, such as `feed.json`.
@@ -125,6 +131,14 @@ pub(crate) async fn render(
                 .map_err(|_| RenderFailure::InvalidUtf8)
         } else {
             Ok(Rendered::File(body))
+        }
+    };
+    #[cfg(feature = "inertia")]
+    let response = async {
+        if config.inertia {
+            crate::inertia::render(site, target, config.max_body, response).await
+        } else {
+            response.await
         }
     };
     tokio::time::timeout(config.timeout, response)

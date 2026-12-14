@@ -33,6 +33,19 @@ It fails if a page fails to render, or if a page has a broken link. Run it in CI
 
 `--timings` and `--json` work as for builds. `--seo` reads the final HTML of pages eligible for the sitemap. It warns about missing titles, descriptions and canonical URLs, and repeated titles or canonical URLs. Warnings identify the affected pages and do not change the exit code. For example, `laravel russet:check --seo --json > report.json` saves the warnings and timings.
 
+## Check an Inertia export
+
+Both `russet:build` and `russet:check` render pages. In the React portfolio,
+use `npm run export` for a build. For a check, run this from `examples/personal-site/`:
+
+```shell
+node node_modules/russet-inertia/export.mjs cargo run --locked --features inertia -- russet:check --timings
+```
+
+The script builds the assets, starts the renderer and stops it after the
+command. The JSON report counts navigation files in `inertia_pages` and
+their total size in `inertia_bytes`. They do not increase `targets`.
+
 ## russet:list
 
 Lists the pages that a build publishes, with their source and their output file.

@@ -13,6 +13,24 @@ example revision. The checks include publishing tasks and validation, but
 exclude compilation and output replacement. Run the browser and rollback
 suites separately as described in the examples repository.
 
+For the React editions, install Node 24 and npm 11. The script installs the
+locked dependencies, builds Vite and starts one SSR process per app before the
+warm-up. Leave port 13714 free. `inertia_pages` counts navigation files and
+`inertia_bytes` measures their combined size. These files do not add targets.
+
+### Example output sizes
+
+These are single release builds at `https://example.org/`, with drafts off.
+HTML includes redirect documents. Count JSON only under `_russet/inertia/`.
+Sizes are bytes before compression.
+
+| App | Targets | HTML bytes | Inertia pages | JSON bytes | Largest JSON |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sidereal | 3,107 | 14,201,854 | 2,936 | 3,443,839 | 11,745 |
+| Dayline | 8,256 | 277,126,196 | 8,086 | 68,121,395 | 32,357 |
+| Monochrome | 10,219 | 29,858,055 | 297 | 5,138,981 | 31,597 |
+| Mise | 8 | 20,157 | 5 | 7,652 | 1,873 |
+
 ## Synthetic collections
 
 Run `python3 benches/run.py` on Linux, optionally followed by entry counts

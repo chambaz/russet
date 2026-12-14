@@ -313,6 +313,10 @@ impl Plan {
         }
 
         let mut outputs = OutputPaths::default();
+        #[cfg(feature = "inertia")]
+        if config.inertia {
+            outputs.insert(Path::new(crate::inertia::ROOT), "Inertia navigation data")?;
+        }
         let mut targets = Vec::with_capacity(candidates.len());
         for (path, source) in candidates {
             let target = ExportTarget::new(&path, source)?;

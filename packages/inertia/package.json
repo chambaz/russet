@@ -1,0 +1,16 @@
+{
+  "name": "russet-inertia",
+  "version": "0.1.0-rc.1",
+  "description": "Static Inertia navigation and build tools for Russet and Laravel Rust",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chambaz/russet.git",
+    "directory": "packages/inertia"
+  },
+  "publishConfig": { "access": "public", "tag": "rc" },
+  "type": "module",
+  "exports": "./index.js",
+  "files": ["index.js", "index.d.ts", "export.mjs"],
+  "peerDependencies": { "@inertiajs/core": "3.8.x" }
+}

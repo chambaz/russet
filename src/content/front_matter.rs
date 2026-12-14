@@ -52,6 +52,15 @@ pub(crate) struct EntryData {
 }
 
 impl EntryData {
+    #[cfg(feature = "inertia")]
+    pub(crate) fn select(&self, fields: &[String]) -> Value {
+        Value::Object(
+            fields
+                .iter()
+                .filter_map(|key| self.json.get(key).map(|value| (key.clone(), value.clone())))
+                .collect(),
+        )
+    }
     pub(crate) fn get<T: 'static>(&self) -> Option<&T> {
         self.value.downcast_ref()
     }

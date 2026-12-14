@@ -72,6 +72,12 @@ pub struct BuildReport {
     pub targets: Vec<ExportTarget>,
     /// The number of copied asset files.
     pub assets: usize,
+    /// Number of static Inertia navigation files.
+    #[cfg(feature = "inertia")]
+    pub inertia_pages: usize,
+    /// Total size of static Inertia navigation files.
+    #[cfg(feature = "inertia")]
+    pub inertia_bytes: usize,
     /// The number of configured collections.
     pub collections: usize,
     /// Links in exported pages to site paths that the output does not have.
@@ -225,7 +231,19 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
     timings.tasks += run_tasks(BuildStage::BeforeRender, &targets).await?;
     // Collection handlers and injected repositories read this snapshot during the requests.
     let start = Instant::now();
-    let rendering = render_pages(app, config, &site, &content, targets, outputs, staging);
+    #[cfg(feature = "inertia")]
+    let mut pages = crate::inertia::Pages::default();
+    let rendering = render_pages(
+        app,
+        config,
+        &site,
+        &content,
+        targets,
+        outputs,
+        staging,
+        #[cfg(feature = "inertia")]
+        &mut pages,
+    );
     let (mut targets, mut links, writing) =
         crate::provider::with_snapshot(content.clone(), rendering).await?;
     timings.rendering = start.elapsed().saturating_sub(writing);
@@ -278,6 +296,10 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
     } else if final_tasks.count() != 0 {
         validation::check_outputs(staging, &targets)?;
     }
+    #[cfg(feature = "inertia")]
+    if config.inertia && !config.tasks.is_empty() {
+        pages.verify(staging)?;
+    }
     let broken_links = links.validate(staging, config, &site, &targets)?;
     let seo_warnings = if options.audit_seo {
         audit::inspect(staging, &site, &targets, &content)?
@@ -303,6 +325,10 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
         timings,
         targets,
         assets: assets.len() + generated_assets,
+        #[cfg(feature = "inertia")]
+        inertia_pages: pages.count(),
+        #[cfg(feature = "inertia")]
+        inertia_bytes: pages.bytes,
         collections: config.collections.len(),
         broken_links,
         seo_warnings,
@@ -336,6 +362,7 @@ fn write_manifest(staging: &Path, site: &SiteUrl, targets: &[ExportTarget]) -> R
 /// Renders every target of the plan, and every page that a crawl finds, into `staging`.
 ///
 /// Returns the rendered targets, sorted by URL path, and the site links of all pages.
+#[cfg_attr(feature = "inertia", allow(clippy::too_many_arguments))]
 async fn render_pages(
     app: &Application,
     config: &RussetConfig,
@@ -344,6 +371,7 @@ async fn render_pages(
     planned: Vec<ExportTarget>,
     mut outputs: OutputPaths,
     staging: &Path,
+    #[cfg(feature = "inertia")] pages: &mut crate::inertia::Pages,
 ) -> Result<(Vec<ExportTarget>, SiteLinks, Duration)> {
     let mut writing = Duration::ZERO;
     // A static plan no longer needs collision bookkeeping during rendering.
@@ -412,6 +440,32 @@ async fn render_pages(
             }
         };
         let (bytes, links) = match rendered {
+            #[cfg(feature = "inertia")]
+            Rendered::Inertia {
+                html,
+                json,
+                version,
+            } => {
+                let links = linker.inspect(&target.canonical_path, &html)?;
+                if let Some(path) = links
+                    .outside_mount
+                    .iter()
+                    .find(|path| !config.ignores(path))
+                {
+                    return Err(BuildError::content(
+                        &target.output_path,
+                        format!(
+                            "Inertia link {path} is outside {}. Use the published base or ignore_link for a live route",
+                            site.prefix()
+                        ),
+                    ));
+                }
+                target.noindex = links.noindex;
+                let start = Instant::now();
+                pages.write(staging, &target, &html, &json, version)?;
+                writing += start.elapsed();
+                (html.into_bytes(), links)
+            }
             Rendered::File(bytes) => (bytes, links::PageLinks::default()),
             Rendered::Page(html) => {
                 let (html, links) = linker.rewrite(&target.canonical_path, &html)?;

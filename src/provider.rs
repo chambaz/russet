@@ -142,11 +142,21 @@ impl ServiceProvider for RussetServiceProvider {
             if debug {
                 route.get(dev::VERSION_PATH, dev::poll);
             }
-            for collection in collections {
-                let has_root = collection.has_root(&base);
-                register_collection(route, Arc::new(collection), has_root);
-            }
         });
+        for collection in collections {
+            let has_root = collection.has_root(&base);
+            #[cfg(feature = "inertia")]
+            let web = collection.uses_inertia();
+            let register = move |route: &mut laravel::routing::Router| {
+                register_collection(route, Arc::new(collection), has_root);
+            };
+            #[cfg(feature = "inertia")]
+            if web {
+                app.routing().web(register);
+                continue;
+            }
+            app.routing().routes(register);
+        }
     }
 
     /// Stops the application if the configuration or `APP_URL` is not valid.

@@ -9,21 +9,26 @@ Russet publishes a [Laravel Rust](https://laravel.com/rust) application as a sta
 **Documentation: [russet.up.railway.app](https://russet.up.railway.app)**
 
 > [!NOTE]
-> Russet 0.1.0-rc.4 is a release candidate for Laravel Rust 0.3.0. It is an independent project, not an official Laravel package.
+> Russet 0.1.0-rc.5 is a release candidate for Laravel Rust 0.3.0. It is an independent project, not an official Laravel package.
 
 | Russet | Laravel Rust | Minimum Rust |
 |---|---|---|
-| 0.1.0-rc.4 | 0.3.0 | 1.99 |
+| 0.1.0-rc.5 | 0.3.0 | 1.99 |
 
 Try the [personal site](https://github.com/chambaz/russet/tree/main/examples/personal-site) with Cargo, or
 follow the [portfolio tutorial](https://russet.up.railway.app/docs/tutorial/).
+
+The repository also includes an optional [React and Inertia edition](https://github.com/chambaz/russet/tree/main/packages/inertia).
+It renders public pages during the build and publishes HTML and navigation JSON
+for a static host. Pair the `inertia` feature with `russet-inertia`
+`0.1.0-rc.1` and Inertia `3.8`. The portfolio uses the local browser package.
 Builds fail on broken internal links by default. Use
 `fail_on_broken_links(false)` to publish with warnings.
 
 ## Quick start
 
 ```sh
-cargo install russet --version '=0.1.0-rc.4' --locked --no-default-features
+cargo install russet --version '=0.1.0-rc.5' --locked --no-default-features
 russet new notes
 cd notes
 cargo run -- russet:build
@@ -35,7 +40,7 @@ Commit `Cargo.lock`. See [the migration guide](https://russet.up.railway.app/doc
 Add the package to a Laravel Rust application:
 
 ```sh
-cargo add russet@=0.1.0-rc.4
+cargo add russet@=0.1.0-rc.5
 ```
 
 Register the service provider, and publish every route without parameters:

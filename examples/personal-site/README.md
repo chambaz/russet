@@ -22,3 +22,27 @@ to see the custom 404. Stop the preview with Ctrl+C.
 Set `APP_URL` to your public address before building for deployment.
 Upload the contents of `_site/` and hide the manifest as described in the
 [deployment guide](https://russet.up.railway.app/docs/deployment/).
+
+## React edition
+
+Use the same checkout, content and `.env`. Install Node 24 and run:
+
+```sh
+npm ci
+export APP_URL=http://127.0.0.1:4400/portfolio
+npm run export
+cargo run --locked -- russet:serve --port 4400
+```
+
+Open `/portfolio/projects/rust/`. Turn on **Large text**, then follow Blog
+and Field notes. The button keeps its state across visits. Reload the article
+with JavaScript disabled to read the same Markdown. The 404, downloads,
+redirects and feeds use ordinary HTTP requests.
+
+`npm run export` builds Vite assets and starts one local Inertia renderer
+on port 13714. It stops the renderer after Cargo exits. Stop Vite first.
+To test both editions, run `npx playwright install chromium` and `npm test`.
+The tests replace `_site/` with test builds. Rebuild before deployment.
+
+The browser dependency comes from `../../packages/inertia` in this checkout.
+Only the React edition needs it. See [the integration guide](../../packages/inertia/README.md).

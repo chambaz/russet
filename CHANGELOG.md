@@ -2,13 +2,19 @@
 
 ## Unreleased
 
+## 0.1.0-rc.5
+
+- The optional `inertia` feature exports server-rendered HTML and navigation JSON for public routes and Markdown collections. The React portfolio shows how to mix Inertia and MiniJinja. Existing Cargo-only builds need no changes.
+- Use `russet-inertia` `0.1.0-rc.1` with Inertia 3.8 and React 19. Node runs at build time. Deploy HTML, `_russet/inertia/` and assets together.
+- `russet:serve` keeps the deployment prefix and query string when it redirects a directory URL to its trailing-slash form.
+
+## 0.1.0-rc.4
+
 - A template error in a collection view now fails the build with the view name, the content file and the cause. Before, the build reported only `HTTP 500`.
 - The application now fails at boot if the Russet configuration or `APP_URL` is not valid.
 - A repeated `id` attribute on a page no longer fails the build. Links to that id are valid.
 - Console commands and handlers return `BuildError` to the framework with its type, so `errors.report(|e: &BuildError| ..)` can match it.
 - The starter and the examples now have a library named `app`, so the `laravel` CLI finds them. In a site from an earlier starter, move the builder from `src/main.rs` to a `configure` function in `src/lib.rs`, and add `[lib] name = "app"` and `path = "src/lib.rs"` to `Cargo.toml`.
-
-## 0.1.0-rc.4
 
 Russet now splits sitemaps above 50,000 URLs or 50 MiB of uncompressed XML. Keep submitting `sitemap.xml`. On large sites it becomes an index that links to `sitemap-1.xml`, `sitemap-2.xml` and so on. Reserve those names when you enable the sitemap. No code change is required.
 

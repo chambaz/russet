@@ -81,7 +81,39 @@ pub(super) fn resize(
         .unwrap_or_else(|| "webp".into());
     let quality = opts.get::<Option<u8>>("quality")?;
     opts.assert_all_used()?;
-    let codec = match format.as_str() {
+    let repo = repository()?;
+    variant(&repo, entry, &path, width, height, &mode, &format, quality).map(Value::from_serialize)
+}
+
+#[derive(serde::Serialize)]
+struct Variant {
+    url: String,
+    width: u32,
+    height: u32,
+}
+
+impl ContentRepository {
+    /// Generate a proportional JPEG thumbnail for a public asset. The returned URL is
+    /// application-relative. Apply the deployment prefix when rendering it in React.
+    pub fn jpeg_thumbnail(&self, path: &str, width: u32) -> crate::Result<String> {
+        let image = variant(self, None, path, width, None, "fit", "jpeg", None)
+            .map_err(|e| crate::BuildError::content(Path::new(path), e.to_string()))?;
+        Ok(image.url)
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn variant(
+    repo: &ContentRepository,
+    entry: Option<Value>,
+    path: &str,
+    width: u32,
+    height: Option<u32>,
+    mode: &str,
+    format: &str,
+    quality: Option<u8>,
+) -> std::result::Result<Variant, minijinja::Error> {
+    let codec = match format {
         "png" => ImageFormat::Png,
         "jpg" | "jpeg" => ImageFormat::Jpeg,
         "webp" => ImageFormat::WebP,
@@ -98,8 +130,7 @@ pub(super) fn resize(
             "expected dimensions 1–8192 and fit or crop with a height",
         ));
     }
-    let repo = repository()?;
-    let input = source(&repo, entry, &path)?;
+    let input = source(repo, entry, path)?;
     let bytes = fs::read(&input).map_err(invalid)?;
     let mut digest = Sha256::new();
     digest.update(format!(
@@ -111,14 +142,14 @@ pub(super) fn resize(
         write!(name, "{byte:02x}").unwrap();
     }
     name.push('.');
-    name.push_str(&format);
+    name.push_str(format);
     let cache = laravel::config().app.base_path.join("target/russet-images");
     let output = cache.join(&name);
     if !output.is_file() {
         fs::create_dir_all(&cache).map_err(invalid)?;
         let img = image::load_from_memory(&bytes).map_err(invalid)?;
         let filter = FilterType::Lanczos3;
-        let resized = match (mode.as_str(), height) {
+        let resized = match (mode, height) {
             ("crop", Some(h)) => img.resize_to_fill(width, h, filter),
             (_, Some(h)) => img.resize(width, h, filter),
             _ => {
@@ -147,9 +178,7 @@ pub(super) fn resize(
     let (width, height) = image::image_dimensions(&output).map_err(invalid)?;
     let url = format!("/_russet/images/{name}");
     repo.images().insert(name, output);
-    Ok(Value::from_serialize(
-        serde_json::json!({"url":url,"width":width,"height":height}),
-    ))
+    Ok(Variant { url, width, height })
 }
 
 pub(super) async fn serve(

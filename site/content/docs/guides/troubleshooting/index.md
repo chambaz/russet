@@ -32,6 +32,17 @@ Read the reported source filename. Check the YAML or TOML delimiters and
 required fields, including those of any custom type. Drafts are parsed too.
 If a link points to a draft, remove the link or publish the draft first.
 
+## An Inertia page fails to render
+
+For `SSR unavailable`, stop Vite and use the application's export script
+instead of running Cargo alone. Check that port 13714 is free and the
+component name matches the browser and server builds.
+
+If each link reloads the document, inspect the request under
+`_russet/inertia/`. Check the mount in `APP_URL`, the response type
+(`application/json`) and the asset version. Some hosts return the home
+page for a missing file. Disable that rewrite for navigation files.
+
 ## The output cannot be replaced
 
 Check that another build is not using the same directory. Russet will not

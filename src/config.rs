@@ -77,6 +77,8 @@ pub struct RussetConfig {
     /// The custom steps of the build.
     pub(crate) tasks: Vec<Arc<dyn BuildTask>>,
     pub(crate) concurrency: usize,
+    #[cfg(feature = "inertia")]
+    pub(crate) inertia: bool,
     pub(crate) search: Option<crate::Search>,
     pub(crate) seo: crate::Seo,
     /// Errors from builder calls, reported by `validate`.
@@ -106,6 +108,8 @@ impl Default for RussetConfig {
             providers: vec![],
             tasks: vec![],
             concurrency: 1,
+            #[cfg(feature = "inertia")]
+            inertia: false,
             search: None,
             seo: crate::Seo::default(),
             invalid: vec![],
@@ -116,6 +120,14 @@ impl Default for RussetConfig {
 }
 
 impl RussetConfig {
+    /// Export public Inertia pages with SSR and static navigation data.
+    /// Requires the hooks in [`crate::inertia`]. Off by default.
+    #[cfg(feature = "inertia")]
+    pub fn inertia(&mut self, enabled: bool) -> &mut Self {
+        self.inertia = enabled;
+        self
+    }
+
     /// Generate a JSON search index.
     pub fn search(&mut self, index: crate::Search) -> &mut Self {
         self.search = Some(index);
@@ -415,6 +427,12 @@ impl RussetConfig {
         let mut names = std::collections::BTreeSet::new();
         for collection in &self.collections {
             collection.validate()?;
+            #[cfg(feature = "inertia")]
+            if collection.uses_inertia() && !self.inertia {
+                return Err(BuildError::config(
+                    "enable inertia(true) for Inertia collections",
+                ));
+            }
             if !names.insert(&collection.name) {
                 return Err(BuildError::config(format!(
                     "duplicate collection {}",
@@ -516,6 +534,14 @@ pub struct MarkdownCollection {
     pub raw_html: bool,
     /// The type of the front matter fields that Russet does not read.
     pub(crate) data_type: DataType,
+    #[cfg(feature = "inertia")]
+    pub(crate) entry_component: Option<String>,
+    #[cfg(feature = "inertia")]
+    pub(crate) selected_entries_only: bool,
+    #[cfg(feature = "inertia")]
+    pub(crate) index_component: Option<String>,
+    #[cfg(feature = "inertia")]
+    pub(crate) public_fields: Vec<String>,
 }
 
 impl MarkdownCollection {
@@ -533,6 +559,14 @@ impl MarkdownCollection {
             taxonomies: Vec::new(),
             raw_html: false,
             data_type: DataType::of::<Metadata>(),
+            #[cfg(feature = "inertia")]
+            entry_component: None,
+            #[cfg(feature = "inertia")]
+            selected_entries_only: false,
+            #[cfg(feature = "inertia")]
+            index_component: None,
+            #[cfg(feature = "inertia")]
+            public_fields: Vec::new(),
         }
     }
 
@@ -581,12 +615,20 @@ impl MarkdownCollection {
 
     /// Sets the view of an entry. The `template` field of the front matter replaces it.
     pub fn template(mut self, name: impl Into<String>) -> Self {
+        #[cfg(feature = "inertia")]
+        {
+            self.entry_component = None;
+        }
         self.template = name.into();
         self
     }
 
     /// Adds a listing page at `path`, rendered with the view `template`.
     pub fn index(mut self, path: impl Into<String>, template: impl Into<String>) -> Self {
+        #[cfg(feature = "inertia")]
+        {
+            self.index_component = None;
+        }
         self.index = Some((path.into(), template.into()));
         self
     }

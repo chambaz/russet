@@ -4,9 +4,33 @@ use crate::{
     Taxonomy, paths::ensure_relative, site::SiteUrl,
 };
 use axum::http::header;
+#[cfg(feature = "inertia")]
+use laravel::inertia::{self, props};
 use laravel::{prelude::*, view::Html};
 use serde::Serialize;
 use std::path::Path;
+
+#[cfg(feature = "inertia")]
+fn summary(page: &ContentEntry, collection: &MarkdownCollection) -> serde_json::Value {
+    serde_json::json!({
+        "title":page.title, "description":page.description, "date":page.date,
+        "updated":page.updated, "permalink":page.permalink, "terms":page.terms,
+        "tags":page.tags, "slug":page.slug, "reading_time":page.reading_time,
+        "data":page.data.select(&collection.public_fields)
+    })
+}
+
+#[cfg(feature = "inertia")]
+fn component(name: &str, title: &str, path: &str, mut props: inertia::Props) -> inertia::Page {
+    let root = laravel::config().app.url.trim_end_matches('/').to_owned();
+    laravel::head::merge(
+        laravel::head::Head::new()
+            .title(title)
+            .canonical_url(format!("{root}{path}")),
+    );
+    props.extend(props! { current => path.to_owned(), site => laravel::config().app.name.clone() });
+    inertia::render(name, props)
+}
 
 /// A collection view that failed to render during a build. The provider copies it to the error
 /// response, because the framework builds that response from the error alone.
@@ -77,6 +101,41 @@ pub(super) fn entry(
     slug: &str,
 ) -> laravel::Result<Response> {
     let page = find(collection, repository, slug)?;
+    #[cfg(feature = "inertia")]
+    if let Some(name) = &collection.entry_component
+        && (!collection.selected_entries_only || &page.template == name)
+    {
+        let mut public = summary(page, collection);
+        public["toc"] = serde_json::json!(page.toc);
+        if let Some(description) = &page.description {
+            laravel::head::merge(laravel::head::Head::new().description(description));
+        }
+        if page.draft {
+            laravel::head::merge(laravel::head::Head::new().robots(laravel::head::Robots::NoIndex));
+        }
+        let content = if in_build() {
+            let site = SiteUrl::parse(&laravel::config().app.url)?;
+            crate::links::Linker::new(&site, &|_| false)
+                .rewrite(&page.permalink, &page.body_html)?
+                .0
+        } else {
+            page.body_html.clone()
+        };
+        return Ok(marked(
+            component(
+                name,
+                &page.title,
+                &page.permalink,
+                props! {
+                    page => public, content => content, collection => collection.name.clone()
+                },
+            ),
+            ExportSource::CollectionEntry {
+                collection: collection.name.clone(),
+                slug: page.slug.clone(),
+            },
+        ));
+    }
     super::context::current(
         PageKind::Entry,
         &page.permalink,
@@ -196,6 +255,35 @@ pub(super) fn index(
     let entries = repository.iter_collection(&collection.name);
     let (posts, pagination) = listing(entries, collection.per_page, page, page_path)?;
     let section = repository.section(&collection.name);
+    #[cfg(feature = "inertia")]
+    if let Some(name) = &collection.index_component {
+        let default_title = collection.name.headline();
+        let title = section
+            .and_then(|s| s["title"].as_str())
+            .unwrap_or(&default_title);
+        let intro =
+            serde_json::json!({"title":title,"description":section.map(|s| &s["description"])});
+        let heading = if page == 1 {
+            title.to_owned()
+        } else {
+            format!("{title} · Page {page}")
+        };
+        if let Some(description) = intro["description"].as_str() {
+            laravel::head::merge(laravel::head::Head::new().description(description));
+        }
+        return Ok(listing_response(
+            collection,
+            component(
+                name,
+                &heading,
+                &page_path(page),
+                props! {
+                    posts => posts.into_iter().map(|p| summary(p, collection)).collect::<Vec<_>>(), pagination => pagination,
+                    section => intro, collection => collection.name.clone()
+                },
+            ),
+        ));
+    }
     super::context::current(
         PageKind::Collection,
         &page_path(page),
@@ -231,6 +319,21 @@ pub(super) fn taxonomy_list(
         None,
     );
     let terms = repository.terms(&collection.name, &taxonomy.name);
+    #[cfg(feature = "inertia")]
+    if taxonomy.inertia {
+        return Ok(taxonomy_response(
+            collection,
+            taxonomy,
+            component(
+                &taxonomy.list_view,
+                &taxonomy.name.headline(),
+                &taxonomy.path,
+                props! {
+                    terms => serde_json::json!(terms), taxonomy => taxonomy.name.clone(), collection => collection.name.clone()
+                },
+            ),
+        ));
+    }
     Ok(taxonomy_response(
         collection,
         taxonomy,
@@ -268,6 +371,22 @@ pub(super) fn term_page(
         Some(&collection.name),
         Some(page),
     );
+    #[cfg(feature = "inertia")]
+    if taxonomy.inertia {
+        return Ok(taxonomy_response(
+            collection,
+            taxonomy,
+            component(
+                &taxonomy.term_view,
+                &term.name,
+                &page_path(page),
+                props! {
+                    term => serde_json::json!(term), posts => posts.into_iter().map(|p| summary(p, collection)).collect::<Vec<_>>(),
+                    pagination => pagination, taxonomy => taxonomy.name.clone(), collection => collection.name.clone()
+                },
+            ),
+        ));
+    }
     Ok(taxonomy_response(
         collection,
         taxonomy,

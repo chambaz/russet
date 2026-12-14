@@ -1,6 +1,6 @@
 [package]
 name = "russet"
-version = "0.1.0-rc.4"
+version = "0.1.0-rc.5"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT"
@@ -14,6 +14,7 @@ categories = ["web-programming", "template-engine"]
 exclude = [".github/", ".dockerignore", "deny.toml", "scripts/"]
 
 [features]
+inertia = ["laravel-rust/inertia"]
 default = ["highlighting"]
 highlighting = ["dep:giallo", "dep:tracing"]
 images = ["dep:image"]
