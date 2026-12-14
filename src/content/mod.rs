@@ -115,6 +115,8 @@ struct RepositoryData {
     sections: HashMap<String, serde_json::Value>,
     entries: Vec<ContentEntry>,
     collections: HashMap<String, CollectionIndex>,
+    // Draft entry URLs and additional listing pages that exist only in a preview.
+    preview_only: BTreeSet<String>,
     // Decoded output path -> entry and file positions in this snapshot.
     bundles: HashMap<String, (usize, usize)>,
     markdown_time: Duration,
@@ -161,6 +163,9 @@ impl RepositoryData {
                 );
         }
         for (i, entry) in self.entries.iter().enumerate() {
+            if entry.draft {
+                self.preview_only.insert(entry.permalink.clone());
+            }
             let index = self
                 .collections
                 .get_mut(&entry.collection)
@@ -195,11 +200,30 @@ impl RepositoryData {
                 }
             }
         }
+        if !self.preview_only.is_empty() {
+            for collection in &config.collections {
+                let positions = &self.collections[&collection.name].positions;
+                let published = positions
+                    .iter()
+                    .filter(|&&i| !self.entries[i].draft)
+                    .count();
+                let first_extra = collection.page_count(published) + 1;
+                for page in first_extra..=collection.page_count(positions.len()) {
+                    if let Some(path) = collection.page_path(page) {
+                        self.preview_only.insert(path);
+                    }
+                }
+            }
+        }
         Ok(())
     }
 }
 
 impl ContentRepository {
+    pub(crate) fn preview_only(&self, path: &str) -> bool {
+        self.0.preview_only.contains(path)
+    }
+
     #[cfg(feature = "images")]
     pub(crate) fn images(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, PathBuf>> {
         self.0

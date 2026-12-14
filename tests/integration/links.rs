@@ -1,6 +1,122 @@
 use super::*;
 
 #[tokio::test]
+async fn preview_only_listing_pages_are_not_indexed_even_without_the_seo_helper() {
+    let tmp = tempfile::tempdir().unwrap();
+    let base = tmp.path();
+    write_post(base, "a.md", "title: A");
+    write_post(base, "draft.md", "title: Preview\ndraft: true");
+    write_files(
+        base,
+        &[
+            (
+                "resources/views/listing.html",
+                "{% if pagination.page == 2 %}{{ seo(noindex=false) }}{% else %}{{ seo() }}{% endif %}",
+            ),
+            (
+                "resources/views/entry.html",
+                "{% set page = none %}{{ seo() }}",
+            ),
+        ],
+    );
+    let app = site(base, "https://example.com/prefix", |c| {
+        c.collection(
+            MarkdownCollection::new("blog")
+                .index("/blog/", "listing")
+                .paginate(1)
+                .template("entry"),
+        );
+    });
+    let options = BuildOptions::default().with_drafts(true);
+    BuildService.build(&app, &options).await.unwrap();
+    assert!(read(base, "_site-drafts/blog/index.html").contains("canonical"));
+    assert!(read(base, "_site-drafts/blog/page/2/index.html").contains("noindex"));
+    assert!(read(base, "_site-drafts/blog/draft/index.html").contains("noindex"));
+    let plain = site(base, "https://example.com/prefix", |c| {
+        c.collection(
+            MarkdownCollection::new("blog")
+                .index("/blog/", "russet::collection")
+                .paginate(1),
+        );
+    });
+    BuildService.build(&plain, &options).await.unwrap();
+    let xml = read(base, "_site-drafts/sitemap.xml");
+    assert!(xml.contains("/prefix/blog/"));
+    assert!(
+        !xml.contains("/page/2/") && !xml.contains("/draft/"),
+        "{xml}"
+    );
+}
+
+#[tokio::test]
+async fn shared_layouts_can_select_a_collection_and_identify_paginated_titles() {
+    let tmp = tempfile::tempdir().unwrap();
+    let base = tmp.path();
+    for name in ["one.md", "two.md"] {
+        write_post(base, name, "title: Note\ntags: [Field]");
+    }
+    write_files(
+        base,
+        &[
+            (
+                "resources/views/shared.html",
+                r#"{% if current.collection == "blog" %}blog:{{ current.page_number }}{% endif %}{{ seo() }}{{ seo.title }}"#,
+            ),
+            (
+                "resources/views/hidden.html",
+                r#"{{ seo(title="Unavailable",noindex=true) }}"#,
+            ),
+            ("resources/views/error.html", "{{ seo(noindex=false) }}"),
+        ],
+    );
+    let app = Application::configure()
+        .for_testing(base)
+        .with_env("APP_URL", "https://example.com")
+        .with_providers(|p| {
+            p.add(RussetServiceProvider);
+        })
+        .with_config(|c, _| {
+            c.section_mut::<RussetConfig>()
+                .seo(russet::Seo::new().title("Atlas").title_separator(" · "))
+                .export_routes(true)
+                .collection(
+                    MarkdownCollection::new("blog")
+                        .index("/blog/", "shared")
+                        .paginate(1)
+                        .taxonomy(Taxonomy::new("tags").views("shared", "shared")),
+                );
+        })
+        .with_routing(|r, _| {
+            r.routes(|r| {
+                r.get("/", || async { view("shared", ()) });
+                r.get("/hidden", || async { view("hidden", ()) });
+                r.get("/404.html", || async { view("error", ()).with_status(404) });
+                r.fallback(|| async { view("hidden", ()).with_status(404) });
+            });
+        })
+        .create();
+    let fallback = app.get("/missing").await.assert_status(404).text();
+    assert!(fallback.contains("noindex") && !fallback.contains("canonical"));
+    BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    assert!(!read(base, "_site/index.html").contains("blog:"));
+    assert!(read(base, "_site/blog/index.html").contains("blog:1<title>blog · Atlas</title>"));
+    for (path, title) in [("blog", "blog"), ("tags/field", "Field")] {
+        let html = read(base, &format!("_site/{path}/page/2/index.html"));
+        let expected = format!("{title} · Page 2 · Atlas");
+        assert!(
+            html.contains(&format!("blog:2<title>{expected}</title>")),
+            "{html}"
+        );
+        assert!(html.trim_end().ends_with(&expected));
+    }
+    assert!(read(base, "_site/404.html").contains("noindex"));
+    assert!(!read(base, "_site/sitemap.xml").contains("/hidden/"));
+}
+
+#[tokio::test]
 async fn application_urls_are_prefixed_once_and_fragments_follow_redirects() {
     let tmp = tempfile::tempdir().unwrap();
     write_files(

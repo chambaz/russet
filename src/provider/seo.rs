@@ -48,6 +48,8 @@ impl Seo {
 #[derive(Default, serde::Serialize)]
 pub(super) struct Page {
     pub kind: PageKind,
+    pub collection: Option<String>,
+    pub page_number: Option<usize>,
     pub path: String,
     pub title: String,
     pub description: String,
@@ -72,6 +74,7 @@ tokio::task_local! {
 
 #[derive(serde::Serialize)]
 struct Metadata {
+    preview_only: bool,
     title: String,
     description: String,
     image: String,
@@ -96,15 +99,20 @@ fn metadata() -> Result<Metadata, Error> {
         .unwrap_or_default();
     META.try_with(|slot| {
         let page = slot.borrow();
-        let title = if page.title == config.app.name || page.title == name {
+        let mut title = if page.title == config.app.name || page.title == name {
             name.to_owned()
         } else {
-            format!(
-                "{}{}{name}",
-                page.title,
-                defaults.separator.as_deref().unwrap_or(" - ")
-            )
+            page.title.clone()
         };
+        let separator = defaults.separator.as_deref().unwrap_or(" - ");
+        let include_site = title != name;
+        if let Some(number) = page.page_number.filter(|&number| number > 1) {
+            title.push_str(&format!("{separator}Page {number}"));
+        }
+        if include_site {
+            title.push_str(separator);
+            title.push_str(name);
+        }
         let description = if page.description.is_empty() {
             defaults
                 .description
@@ -116,6 +124,7 @@ fn metadata() -> Result<Metadata, Error> {
             page.description.clone()
         };
         Metadata {
+            preview_only: repo.preview_only(&page.path),
             title,
             description,
             image: absolute(image),
@@ -168,6 +177,7 @@ impl Object for Tags {
                 .unwrap_or_default(),
         );
         let canonical = field("canonical", meta.canonical)?;
+        let noindex = opts.get::<Option<bool>>("noindex")?.unwrap_or(false);
         opts.assert_all_used()?;
         let article = meta.kind == PageKind::Entry;
         let kind = if article { "article" } else { "website" };
@@ -175,7 +185,7 @@ impl Object for Tags {
             r#"<title>{title}</title><meta name="description" content="{description}"><meta property="og:type" content="{kind}"><meta property="og:title" content="{title}"><meta property="og:description" content="{description}"><meta name="twitter:title" content="{title}"><meta name="twitter:description" content="{description}">"#
         );
         let page = state.lookup("page").unwrap_or(Value::UNDEFINED);
-        if meta.kind == PageKind::Error || page.get_attr("draft").is_ok_and(|v| v.is_true()) {
+        if noindex || meta.kind == PageKind::Error || meta.preview_only {
             out.push_str(r#"<meta name="robots" content="noindex, nofollow">"#)
         } else {
             out.push_str(&format!(r#"<link rel="canonical" href="{canonical}"><meta property="og:url" content="{canonical}">"#))

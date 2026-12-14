@@ -320,7 +320,7 @@ pub(crate) fn sitemap(
             continue;
         }
         let entry = entries.get(target.canonical_path.as_str());
-        if entry.is_some_and(|e| e.draft) {
+        if content.preview_only(&target.canonical_path) {
             continue;
         }
         let location = escape(&site.absolute(&target.canonical_path));

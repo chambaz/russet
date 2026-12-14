@@ -92,13 +92,22 @@ impl Object for Shared {
     }
 }
 
-pub(super) fn current(kind: PageKind, path: &str, title: &str, description: Option<&str>) {
+pub(super) fn current(
+    kind: PageKind,
+    path: &str,
+    title: &str,
+    description: Option<&str>,
+    collection: Option<&str>,
+    page_number: Option<usize>,
+) {
     let app = &laravel::config().app;
     let url = SiteUrl::parse(&app.url)
         .map(|s| s.application_url(path))
         .unwrap_or_else(|_| path.into());
     let page = Page {
         kind,
+        collection: collection.map(str::to_owned),
+        page_number,
         path: path.into(),
         url,
         title: title.into(),
@@ -127,6 +136,8 @@ pub(super) async fn layout(request: Request, next: Next) -> laravel::Result<Resp
                     },
                     path,
                     &laravel::config().app.name,
+                    None,
+                    None,
                     None,
                 );
                 next.run(request).await
