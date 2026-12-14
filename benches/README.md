@@ -1,5 +1,19 @@
 # Publishing benchmarks
 
+## Real applications
+
+Use an RC3-compatible checkout of [russet-examples](https://github.com/chambaz/russet-examples).
+Run `python3 benches/apps.py ../russet-examples --runs 3 > apps.jsonl` on Linux.
+The script copies each application into a scratch directory, substitutes this
+checkout for the pinned Russet dependency and runs release-mode checks with
+eight workers under `/demo/`. It discards one warm-up and writes a JSON record
+per run. Compare `targets` and the median `timings_ms.total` using the same
+example revision. The checks include publishing tasks and validation, but
+exclude compilation and output replacement. Run the browser and rollback
+suites separately as described in the examples repository.
+
+## Synthetic collections
+
 Run `python3 benches/run.py` on Linux, optionally followed by entry counts
 such as `100 1000`. The manual GitHub workflow also saves the JSON lines.
 Keep the filesystem, Rust version, build profile and CPU load consistent.

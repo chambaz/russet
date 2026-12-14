@@ -114,6 +114,12 @@ pub enum BuildError {
     Other(String),
 }
 
+impl From<laravel::Error> for BuildError {
+    fn from(error: laravel::Error) -> Self {
+        Self::Application(error.to_string())
+    }
+}
+
 impl BuildError {
     /// Creates an error from a message, for use in route providers and build tasks.
     pub fn other(message: impl Into<String>) -> Self {

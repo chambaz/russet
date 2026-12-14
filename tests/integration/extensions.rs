@@ -73,7 +73,7 @@ impl russet::BuildTask for DataOnly {
         false
     }
     async fn run(&self, ctx: &russet::BuildContext<'_>) -> russet::Result<()> {
-        let repo = laravel::resolve::<ContentRepository>().await.unwrap();
+        let repo = laravel::resolve::<ContentRepository>().await?;
         assert_eq!(repo.entries("blog").len(), 1);
         if self.0 {
             fs::remove_file(ctx.staging.join("feed.json"))?;
@@ -230,7 +230,7 @@ impl russet::BuildTask for AdditionalFile {
         false
     }
     async fn run(&self, context: &russet::BuildContext<'_>) -> russet::Result<()> {
-        let greeting = laravel::resolve::<Greeting>().await.unwrap();
+        let greeting = laravel::resolve::<Greeting>().await?;
         assert_eq!(greeting.0, "Injected");
         assert!(context.base.join("Cargo.toml").exists() || context.base.is_dir());
         let name = if context.publishing {
