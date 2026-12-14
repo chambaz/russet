@@ -461,6 +461,7 @@ fn read_entry(
         return Err(BuildError::content(path, format!("invalid slug {slug:?}")));
     }
     let (permalink, _) = output_path(&collection.entry_path(&slug))?;
+    let draft = matter.draft || matter.date.is_some_and(|date| date > today);
     let terms = collection
         .taxonomies
         .iter()
@@ -470,7 +471,11 @@ fn read_entry(
             let links = taxonomy
                 .links(&names)
                 .map_err(|e| BuildError::content(path, e))?;
-            Ok((taxonomy.name.clone(), links))
+            // Validate drafts too, but never create preview-only terms or links to them.
+            Ok((
+                taxonomy.name.clone(),
+                if draft { Vec::new() } else { links },
+            ))
         })
         .collect::<Result<_>>()?;
     let data =
@@ -493,7 +498,7 @@ fn read_entry(
         description: matter.description,
         date: matter.date,
         updated: matter.updated,
-        draft: matter.draft || matter.date.is_some_and(|date| date > today),
+        draft,
         searchable: matter.search.unwrap_or(true),
         tags: matter.tags,
         data,
@@ -512,7 +517,7 @@ fn read_entry(
 }
 
 /// The terms of the taxonomy `name` in the front matter of an entry: the tags for `tags`, or the
-/// field `name` of the data, which must be a list of strings. A missing field has no terms.
+/// field `name` of the data. A missing field has no terms.
 fn entry_terms(
     name: &str,
     tags: &[String],
@@ -522,9 +527,10 @@ fn entry_terms(
     if name == "tags" {
         return Ok(tags.to_vec());
     }
-    let invalid = || format!("the taxonomy field {name} must be a list of strings");
+    let invalid = || format!("the taxonomy field {name} must be a string or a list of strings");
     match data.get(name) {
         None | Some(Value::Null) => Ok(vec![]),
+        Some(Value::String(term)) => Ok(vec![term.clone()]),
         Some(Value::Array(items)) => items
             .iter()
             .map(|item| item.as_str().map(str::to_owned).ok_or_else(invalid))

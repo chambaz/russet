@@ -76,7 +76,7 @@ Russet reads these fields:
 | `updated` | date | The sitemap and Atom feeds. |
 | `slug` | string | The URL segment, or the path for `{path}`. |
 | `draft` | boolean | Leaves the entry out of a build. |
-| `tags` | list of strings | `ContentRepository::tagged`. |
+| `tags` | string or list of strings | `ContentRepository::tagged`. Templates always receive a list. |
 | `template` | string | The view for this entry. |
 
 All other fields are the data of the entry. By default, the data is a map. To check it at build time, give the collection a type:
@@ -124,7 +124,7 @@ MarkdownCollection::new("blog")
 | The list of terms | `/tags/` | `russet::taxonomy` |
 | The entries with a term, newest first | `/tags/rust/` | `russet::term` |
 
-The field must be a list of strings, such as `tags = ["Rust", "Laravel Rust"]`. A file with another value fails the build. Any field can be a taxonomy, so a collection can also have `categories`. Set the path and the views with `Taxonomy`:
+Use a string for one term, such as `level = "Beginner"`, or a list of strings, such as `tags = ["Rust", "Laravel Rust"]`. Custom fields keep their original type in `page.data`. For typed front matter, use `String` for a single value or `Vec<String>` for a list. Set the path and the views with `Taxonomy`:
 
 ```rust
 use russet::Taxonomy;
@@ -136,7 +136,7 @@ MarkdownCollection::new("blog")
 
 The URL of a term is its name in lowercase, with `-` for spaces: `Laravel Rust` is `/tags/laravel-rust/`. Two spellings with the same URL, such as `Rust` and `rust`, fail the build; use one spelling.
 
-Term pages have pages of the size that `.paginate()` sets: page 2 of `rust` is `/tags/rust/page/2/`. Drafts add no terms. See [Templates](/docs/templates/#taxonomy-pages) for the variables.
+Term pages have pages of the size that `.paginate()` sets: page 2 of `rust` is `/tags/rust/page/2/`. Even in previews, only published entries contribute to taxonomy pages, counts and links. Drafts and future entries retain their raw `page.tags` and custom data, but each list in `page.terms` is empty. See [Templates](/docs/templates/#taxonomy-pages) for the variables.
 
 ## Feeds
 
