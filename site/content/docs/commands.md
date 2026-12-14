@@ -17,6 +17,8 @@ laravel russet:build [--drafts]
 
 A failed render or broken internal link leaves the previous output in place. Use `fail_on_broken_links(false)` to publish with warnings. This setting only affects broken links.
 
+The build and check summaries count each export target once. HTML pages include the custom `404.html`. Redirects have a separate count even though they use HTML files. Feeds are the configured collection feeds. Other files include JSON, CSV and non-HTML bundle files. Assets are counted separately. The target count excludes the sitemap, manifest and extra files written by build tasks.
+
 ## russet:check
 
 Renders every page in a temporary folder, and changes nothing.
