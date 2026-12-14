@@ -47,6 +47,6 @@ environment `crates-io`. No repository secret is needed.
 For each subsequent release, update the version, lockfile, install instructions
 and changelog in a PR. After CI passes and the PR merges, publish a GitHub
 release from `main` with the exact tag `v` followed by the Cargo version.
-For example, use `v0.1.0-rc.3` and select **Set as a pre-release** for that
+For example, use `v0.1.0-rc.4` and select **Set as a pre-release** for that
 candidate. Publishing the GitHub release starts the upload. Pushing a tag
 or saving a draft does not.

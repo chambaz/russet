@@ -261,8 +261,9 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
     timings.validation = start.elapsed();
     let start = Instant::now();
     if config.sitemap {
-        let sitemap = feed::sitemap(&site, &targets, &content);
-        publish::write_new(staging, Path::new("sitemap.xml"), sitemap.as_bytes())?;
+        for (name, xml) in feed::sitemaps(&site, &targets, &content)? {
+            publish::write_new(staging, Path::new(&name), xml.as_bytes())?;
+        }
     }
     timings.writing += start.elapsed();
     timings.tasks += run_tasks(BuildStage::BeforePublish, &targets).await?;

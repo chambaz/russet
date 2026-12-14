@@ -295,33 +295,82 @@ pub(crate) fn escape(text: &str) -> String {
 ///
 /// Drafts, redirects, pages marked `noindex`, `/404.html` and files that are not HTML pages are
 /// left out.
-pub(crate) fn sitemap(
+pub(crate) fn sitemaps(
     site: &SiteUrl,
     targets: &[ExportTarget],
     content: &ContentRepository,
-) -> String {
+) -> Result<Vec<(String, String)>> {
     let entries: HashMap<&str, &ContentEntry> = content
         .all()
         .iter()
         .map(|entry| (entry.permalink.as_str(), entry))
         .collect();
-    let mut xml = String::from(
-        r#"<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">"#,
-    );
-    for target in targets {
-        if !target.indexable(content) {
-            continue;
+    let rows = targets
+        .iter()
+        .filter(|t| t.indexable(content))
+        .map(|target| {
+            let entry = entries.get(target.canonical_path.as_str());
+            let location = escape(&site.absolute(&target.canonical_path));
+            let mut xml = format!("<url><loc>{location}</loc>");
+            if let Some(date) = entry.and_then(|e| e.updated.or(e.date)) {
+                let _ = write!(xml, "<lastmod>{date}</lastmod>");
+            }
+            xml.push_str("</url>");
+            xml
+        });
+    split_sitemap(site, rows, 50_000, 50 * 1024 * 1024)
+}
+
+fn split_sitemap(
+    site: &SiteUrl,
+    rows: impl Iterator<Item = String>,
+    limit: usize,
+    bytes: usize,
+) -> Result<Vec<(String, String)>> {
+    const HEADER: &str = r#"<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">"#;
+    const END: &str = "</urlset>";
+    let mut parts = Vec::new();
+    let mut xml = HEADER.to_owned();
+    let mut count = 0;
+    for row in rows {
+        if HEADER.len() + row.len() + END.len() > bytes {
+            return Err(crate::BuildError::Config(
+                "one sitemap entry exceeds the file size limit".into(),
+            ));
         }
-        let entry = entries.get(target.canonical_path.as_str());
-        let location = escape(&site.absolute(&target.canonical_path));
-        let _ = write!(xml, "<url><loc>{location}</loc>");
-        if let Some(date) = entry.and_then(|e| e.updated.or(e.date)) {
-            let _ = write!(xml, "<lastmod>{date}</lastmod>");
+        if count == limit || xml.len() + row.len() + END.len() > bytes {
+            xml.push_str(END);
+            parts.push(xml);
+            xml = HEADER.to_owned();
+            count = 0;
         }
-        xml.push_str("</url>");
+        xml.push_str(&row);
+        count += 1;
     }
-    xml.push_str("</urlset>");
-    xml
+    xml.push_str(END);
+    let root = "sitemap.xml".to_owned();
+    if parts.is_empty() {
+        return Ok(vec![(root, xml)]);
+    }
+    parts.push(xml);
+    let mut index = String::from(
+        r#"<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">"#,
+    );
+    let mut files = Vec::new();
+    for (i, part) in parts.into_iter().enumerate() {
+        let name = format!("sitemap-{}.xml", i + 1);
+        let location = escape(&site.absolute(&format!("/{name}")));
+        let _ = write!(index, "<sitemap><loc>{location}</loc></sitemap>");
+        files.push((name, part));
+    }
+    index.push_str("</sitemapindex>");
+    if files.len() > 50_000 || index.len() > 50 * 1024 * 1024 {
+        return Err(crate::BuildError::Config(
+            "sitemap index exceeds protocol limits".into(),
+        ));
+    }
+    files.push((root, index));
+    Ok(files)
 }
 
 #[cfg(test)]
@@ -385,7 +434,8 @@ mod tests {
             target("/blog/new/"),
             target("/blog/draft/"),
         ];
-        let xml = sitemap(&site, &targets, &content);
+        let files = sitemaps(&site, &targets, &content).unwrap();
+        let xml = &files[0].1;
         assert!(xml.contains("<url><loc>https://example.com/docs/about/</loc></url>"));
         assert!(xml.contains(
             "<loc>https://example.com/docs/blog/old/</loc><lastmod>2020-06-01</lastmod>"
@@ -397,6 +447,28 @@ mod tests {
             assert!(!xml.contains(excluded), "{excluded}: {xml}");
         }
         assert!(xml.ends_with("</urlset>"));
+    }
+
+    #[test]
+    fn split_at_the_url_or_byte_limit_and_preserve_the_site_prefix() {
+        let (_, _, site) = fixture();
+        let row = "<url><loc>https://example.com/docs/été/</loc></url>";
+        let rows = |n| std::iter::repeat_n(row.to_owned(), n);
+        let single = split_sitemap(&site, rows(2), 2, 1024).unwrap();
+        assert_eq!(single.len(), 1);
+        let exact = single[0].1.len();
+        for (limit, size) in [(2, 1024), (10, exact)] {
+            let files = split_sitemap(&site, rows(3), limit, size).unwrap();
+            assert_eq!(files.len(), 3);
+            assert_eq!(files[0].1, single[0].1);
+            assert_eq!(files[1].1.matches(row).count(), 1);
+            assert_eq!(files[2].0, "sitemap.xml");
+            assert!(
+                files[2]
+                    .1
+                    .contains("https://example.com/docs/sitemap-2.xml")
+            );
+        }
     }
 
     #[test]
