@@ -149,6 +149,10 @@ impl BuildError {
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum RenderFailure {
+    /// An Inertia response cannot be published as a static page.
+    #[cfg(feature = "inertia")]
+    #[error("Inertia: {0}")]
+    Inertia(String),
     /// The view failed to render.
     #[error("{0}")]
     Template(String),

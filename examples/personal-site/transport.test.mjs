@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { HttpCancelledError } from '@inertiajs/core'
+import { published, staticClient } from '@russet/inertia'
+
+test('only exported pages activate the transport', () => {
+  assert.equal(staticClient(), undefined)
+  globalThis.document = { querySelector: () => null }
+  assert.equal(staticClient(), undefined)
+})
+
+test('public visits use static files and preserve browser state', async () => {
+  const base = '/docs/'
+  const initial = { version: 'v1', component: 'Page', props: { russet: { base, version: 1 } } }
+  globalThis.document = { querySelector: () => ({ textContent: JSON.stringify(initial) }) }
+  globalThis.location = new URL('https://example.org/docs/')
+  const client = staticClient()
+  const headers = { 'X-Inertia': 'true', Authorization: 'unused' }
+  const visit = { method: 'get', url: '/docs/', headers }
+  for (const [route, file, canonical] of [
+    ['/', 'index', '/'], ['/guide.html', 'guide', '/guide.html'],
+    ['/docs', 'docs/index', '/docs/'], ['/v1.2/', 'v1.2/index', '/v1.2/'],
+    ['/a%20b/index.html', 'a%20b/index', '/a%20b/'], ['/é/', '%C3%A9/index', '/%C3%A9/'],
+  ]) {
+    const url = published(base, route)
+    let request
+    globalThis.fetch = async (path, options) => {
+      request = { path, options }
+      return Response.json({ ...initial, url: published(base, canonical) })
+    }
+    const result = await client.request({ ...visit, url: url + '?q=rust#intro' })
+    assert.equal(request.path, `/docs/_russet/inertia/${file}.json`)
+    assert.equal(request.options.credentials, 'omit')
+    assert.equal(request.options.headers, undefined)
+    assert.equal(result.headers['x-inertia'], 'true')
+    assert.equal(JSON.parse(result.data).url, published(base, canonical) + '?q=rust')
+  }
+  for (const invalid of [{ method: 'post' }, { url: '/docs2/' }, { url: 'https://elsewhere.org/docs/' },
+    { headers: { ...headers, 'x-inertia-partial-component': 'Page' } }]) {
+    await assert.rejects(client.request({ ...visit, ...invalid }))
+  }
+  for (const response of [() => new Response('', { status: 404 }), () => new Response('<html>'),
+    () => Response.json({ ...initial, url: '/docs/', version: 'v2' }), () => Response.json({})]) {
+    globalThis.fetch = async () => response()
+    const fallback = await client.request(visit)
+    assert.equal(fallback.status, 409)
+    assert.equal(fallback.headers['x-inertia-location'], location.href)
+    await assert.rejects(client.request({ ...visit, signal: AbortSignal.abort() }), HttpCancelledError)
+    await assert.rejects(client.request({ ...visit, headers: { ...headers, Purpose: 'prefetch' } }), HttpCancelledError)
+  }
+})

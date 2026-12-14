@@ -55,7 +55,7 @@ pub struct ContentEntry {
     /// The view of the entry.
     pub template: String,
     /// The front matter fields that Russet does not read. Read it with [`Self::data`].
-    data: EntryData,
+    pub(crate) data: EntryData,
     /// The headings of the body, for a table of contents.
     pub toc: Vec<Heading>,
     /// The number of words in the body, without code blocks.
@@ -512,6 +512,15 @@ fn read_entry(
         ));
     }
     let start = Instant::now();
+    #[cfg(feature = "inertia")]
+    if let (Some(component), Some(name)) = (&collection.entry_component, &matter.template)
+        && name != component
+    {
+        return Err(BuildError::content(
+            path,
+            format!("undeclared Inertia component {name}; expected {component}"),
+        ));
+    }
     let document = markdown.render(body)?;
     *markdown_time += start.elapsed();
     Ok(ContentEntry {

@@ -1,0 +1,8 @@
+{
+  "name": "@russet/inertia",
+  "version": "0.1.0-rc.1",
+  "type": "module",
+  "exports": "./index.js",
+  "files": ["index.js", "index.d.ts", "export.mjs"],
+  "peerDependencies": { "@inertiajs/core": "3.8.x" }
+}

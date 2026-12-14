@@ -3,3 +3,7 @@
 **/_site-drafts/
 **/.russet-*
 **/.env
+node_modules/
+examples/personal-site/public/build/
+examples/personal-site/public/hot
+examples/personal-site/bootstrap/ssr/

@@ -41,18 +41,30 @@ fn diagnostics(console: &mut Console, report: &crate::BuildReport, timings: bool
             .into_iter()
             .map(|(name, time)| (name, time.as_secs_f64() * 1000.0))
             .collect();
-        console.line(
-            serde_json::json!({
-                "targets": report.targets.len(),
-                "assets": report.assets,
-                "collections": report.collections,
-                "timings_ms": ms,
-                "broken_links": report.broken_links,
-                "seo_warnings": report.seo_warnings,
-            })
-            .to_string(),
-        );
+        let report_json = serde_json::json!({
+            "targets": report.targets.len(),
+            "assets": report.assets,
+            "collections": report.collections,
+            "timings_ms": ms,
+            "broken_links": report.broken_links,
+            "seo_warnings": report.seo_warnings,
+        });
+        #[cfg(feature = "inertia")]
+        let report_json = {
+            let mut value = report_json;
+            value["inertia_pages"] = report.inertia_pages.into();
+            value["inertia_bytes"] = report.inertia_bytes.into();
+            value
+        };
+        console.line(report_json.to_string());
     } else {
+        #[cfg(feature = "inertia")]
+        if report.inertia_pages > 0 {
+            console.line(format!(
+                "Inertia: {} pages, {} bytes of JSON",
+                report.inertia_pages, report.inertia_bytes
+            ));
+        }
         for (name, time) in phases {
             console.line(format!(
                 "{name:<12} {:>9.2} ms",

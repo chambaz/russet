@@ -15,6 +15,8 @@ const URL_ATTRIBUTES: [&str; 4] = ["href", "src", "poster", "action"];
 /// The links of one page to other paths of the site, and the ids that links can point to.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct PageLinks {
+    #[cfg(feature = "inertia")]
+    pub outside_mount: Vec<String>,
     /// Site paths from `<a href>`, such as `/about/`. These are pages that a crawl can export.
     pub anchors: Vec<String>,
     /// Site paths from all other links except form actions, such as `/css/site.css`.
@@ -193,7 +195,16 @@ impl<'a> Linker<'a> {
         // Relative links resolve from the page, or from `<base href>` after it.
         let base = RefCell::new(page_url.clone());
         let publish = |link: &str, kind: Kind| {
-            let resolved = self.resolve_from(&base.borrow(), link, form)?;
+            let resolved = self.resolve_from(&base.borrow(), link, form);
+            #[cfg(feature = "inertia")]
+            if form == Form::Published
+                && resolved.is_none()
+                && let Ok(url) = base.borrow().join(link.trim())
+                && self.site.same_origin(&url)
+            {
+                links.borrow_mut().outside_mount.push(url.path().to_owned());
+            }
+            let resolved = resolved?;
             let mut links = links.borrow_mut();
             match kind {
                 Kind::Anchor => {

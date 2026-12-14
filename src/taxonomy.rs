@@ -24,6 +24,8 @@ pub struct Taxonomy {
     pub(crate) path: String,
     pub(crate) list_view: String,
     pub(crate) term_view: String,
+    #[cfg(feature = "inertia")]
+    pub(crate) inertia: bool,
 }
 
 impl Taxonomy {
@@ -37,6 +39,8 @@ impl Taxonomy {
             name,
             list_view: "russet::taxonomy".into(),
             term_view: "russet::term".into(),
+            #[cfg(feature = "inertia")]
+            inertia: false,
         }
     }
 
@@ -48,6 +52,10 @@ impl Taxonomy {
 
     /// Sets the view of the list of terms, and the view of a term page.
     pub fn views(mut self, list: impl Into<String>, term: impl Into<String>) -> Self {
+        #[cfg(feature = "inertia")]
+        {
+            self.inertia = false;
+        }
         self.list_view = list.into();
         self.term_view = term.into();
         self

@@ -9,6 +9,9 @@ name = "app"
 path = "src/lib.rs"
 doc = false
 
+[features]
+inertia = ["russet/inertia", "laravel-rust/inertia"]
+
 [dependencies]
 russet = { path = "../..", default-features = false }
 laravel-rust = { version = "=0.3.0", default-features = false, features = ["minijinja"] }

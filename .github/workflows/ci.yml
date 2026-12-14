@@ -6,6 +6,23 @@ on:
 permissions:
   contents: read
 jobs:
+  inertia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: cargo test --locked -p russet --no-default-features --features inertia
+      - working-directory: examples/personal-site
+        run: |
+          cp .env.example .env
+          npm ci
+          npx playwright install --with-deps chromium
+          npm test
   test:
     strategy:
       matrix:

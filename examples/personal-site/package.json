@@ -1,0 +1,27 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:ssr": "vite build && vite build --ssr",
+    "export": "node node_modules/@russet/inertia/export.mjs --features inertia",
+    "test": "tsc --noEmit --strict --skipLibCheck --target esnext --moduleResolution bundler --jsx react-jsx resources/js/app.tsx && node --test transport.test.mjs && python3 verify.py",
+    "dev": "vite"
+  },
+  "dependencies": {
+    "@inertiajs/core": "3.8.0",
+    "@inertiajs/react": "3.8.0",
+    "@inertiajs/vite": "3.8.0",
+    "@russet/inertia": "file:../../packages/inertia",
+    "@vitejs/plugin-react": "6.1.1",
+    "laravel-vite-plugin": "3.2.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "vite": "8.3.8"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "playwright": "^1.66.0",
+    "typescript": "^5.9.3"
+  }
+}
