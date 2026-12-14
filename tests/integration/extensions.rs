@@ -1,5 +1,67 @@
 use super::*;
 
+struct SearchRoutes(&'static str);
+
+#[async_trait::async_trait]
+impl russet::SearchProvider for SearchRoutes {
+    async fn documents(&self) -> laravel::Result<Vec<russet::SearchDocument>> {
+        let repo = laravel::resolve::<ContentRepository>().await?;
+        let mut doc = russet::SearchDocument::new(
+            "routes",
+            self.0,
+            repo.data()["sky"]["name"].as_str().unwrap(),
+        );
+        doc.tags.push("star".into());
+        Ok(vec![doc])
+    }
+}
+
+#[tokio::test]
+async fn search_appends_route_documents_in_order_on_server_and_export() {
+    let t = tempfile::tempdir().unwrap();
+    write_post(t.path(), "a.md", "title: A");
+    write_files(t.path(), &[("data/sky.toml", "name = 'Sirius'")]);
+    let app = site(t.path(), "https://example.com/field", |c| {
+        c.collection(MarkdownCollection::new("blog"))
+            .search(
+                russet::Search::new("/index.json")
+                    .collection("blog")
+                    .provider(SearchRoutes("/team"))
+                    .provider(SearchRoutes("/feed.json")),
+            )
+            .route("/team")
+            .route("/feed.json");
+    });
+    let live = app.get("/index.json").await.assert_ok().text();
+    let docs: Vec<serde_json::Value> = serde_json::from_str(&live).unwrap();
+    assert_eq!(docs.len(), 3);
+    assert_eq!(docs[0]["url"], "/field/blog/a/");
+    assert_eq!(docs[1]["url"], "/field/team/");
+    assert_eq!(docs[1]["tags"][0], "star");
+    assert_eq!(docs[2]["url"], "/field/feed.json");
+    assert_eq!(docs[2]["title"], "Sirius");
+    BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(read(t.path(), "_site/index.json"), live);
+}
+
+#[tokio::test]
+async fn invalid_search_paths_stop_publication() {
+    let t = tempfile::tempdir().unwrap();
+    write_files(t.path(), &[("data/sky.toml", "name = 'Sirius'")]);
+    let app = site(t.path(), "https://example.com", |c| {
+        c.search(russet::Search::new("/index.json").provider(SearchRoutes("//external")));
+    });
+    let error = BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("/index.json"), "{error}");
+    assert!(!t.path().join("_site").exists());
+}
+
 #[laravel::http::middleware]
 async fn verify_export_request(
     request: Request,

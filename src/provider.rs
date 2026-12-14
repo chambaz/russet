@@ -117,7 +117,9 @@ impl ServiceProvider for RussetServiceProvider {
                         async move {
                             let site = crate::site::SiteUrl::parse(&laravel::config().app.url)
                                 .map_err(|e| laravel::Error::msg(e.to_string()))?;
-                            Ok::<_, laravel::Error>(axum::Json(index.documents(&repo, &site)))
+                            Ok::<_, laravel::Error>(axum::Json(
+                                index.documents(&repo, &site).await?,
+                            ))
                         }
                     },
                 );
