@@ -1,6 +1,54 @@
 use super::*;
 
 #[tokio::test]
+async fn preview_only_listing_pages_are_not_indexed_even_without_the_seo_helper() {
+    let tmp = tempfile::tempdir().unwrap();
+    let base = tmp.path();
+    write_post(base, "a.md", "title: A");
+    write_post(base, "draft.md", "title: Preview\ndraft: true");
+    write_files(
+        base,
+        &[
+            (
+                "resources/views/listing.html",
+                "{% if pagination.page == 2 %}{{ seo(noindex=false) }}{% else %}{{ seo() }}{% endif %}",
+            ),
+            (
+                "resources/views/entry.html",
+                "{% set page = none %}{{ seo() }}",
+            ),
+        ],
+    );
+    let app = site(base, "https://example.com/prefix", |c| {
+        c.collection(
+            MarkdownCollection::new("blog")
+                .index("/blog/", "listing")
+                .paginate(1)
+                .template("entry"),
+        );
+    });
+    let options = BuildOptions::default().with_drafts(true);
+    BuildService.build(&app, &options).await.unwrap();
+    assert!(read(base, "_site-drafts/blog/index.html").contains("canonical"));
+    assert!(read(base, "_site-drafts/blog/page/2/index.html").contains("noindex"));
+    assert!(read(base, "_site-drafts/blog/draft/index.html").contains("noindex"));
+    let plain = site(base, "https://example.com/prefix", |c| {
+        c.collection(
+            MarkdownCollection::new("blog")
+                .index("/blog/", "russet::collection")
+                .paginate(1),
+        );
+    });
+    BuildService.build(&plain, &options).await.unwrap();
+    let xml = read(base, "_site-drafts/sitemap.xml");
+    assert!(xml.contains("/prefix/blog/"));
+    assert!(
+        !xml.contains("/page/2/") && !xml.contains("/draft/"),
+        "{xml}"
+    );
+}
+
+#[tokio::test]
 async fn shared_layouts_can_select_a_collection_and_identify_paginated_titles() {
     let tmp = tempfile::tempdir().unwrap();
     let base = tmp.path();

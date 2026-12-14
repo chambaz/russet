@@ -74,6 +74,7 @@ tokio::task_local! {
 
 #[derive(serde::Serialize)]
 struct Metadata {
+    preview_only: bool,
     title: String,
     description: String,
     image: String,
@@ -123,6 +124,7 @@ fn metadata() -> Result<Metadata, Error> {
             page.description.clone()
         };
         Metadata {
+            preview_only: repo.preview_only(&page.path),
             title,
             description,
             image: absolute(image),
@@ -183,10 +185,7 @@ impl Object for Tags {
             r#"<title>{title}</title><meta name="description" content="{description}"><meta property="og:type" content="{kind}"><meta property="og:title" content="{title}"><meta property="og:description" content="{description}"><meta name="twitter:title" content="{title}"><meta name="twitter:description" content="{description}">"#
         );
         let page = state.lookup("page").unwrap_or(Value::UNDEFINED);
-        if noindex
-            || meta.kind == PageKind::Error
-            || page.get_attr("draft").is_ok_and(|v| v.is_true())
-        {
+        if noindex || meta.kind == PageKind::Error || meta.preview_only {
             out.push_str(r#"<meta name="robots" content="noindex, nofollow">"#)
         } else {
             out.push_str(&format!(r#"<link rel="canonical" href="{canonical}"><meta property="og:url" content="{canonical}">"#))

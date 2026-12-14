@@ -140,7 +140,9 @@ Use `{{ asset_url("css/site.css", fingerprint=true) }}` in an attribute for a co
 
 Configure `config.seo(russet::Seo::new().title("Notes").description("Field notes").image("/cover.jpg").image_alt("Mountains"))`. Use `{{ seo() }}` once in the head for canonical, Open Graph, Twitter, date, indexing and feed tags. Override individual values with `{{ seo(title="Home", description="Welcome") }}`. For custom markup read `seo.title`, `seo.description`, `seo.canonical` and `seo.image`. Draft and 404 pages receive noindex when using the helper.
 
-After the first page, default listing titles include the page number, such as `Journal - Page 2 - Notes`. An explicit `title` replaces the whole title. Use `{{ seo(noindex=true) }}` in a custom fallback view or another page that search engines should skip. This omits the canonical and Open Graph URL and excludes the page from the sitemap. Russet recognizes `/404.html` automatically. For other paths the template renders before the HTTP status is known. `noindex=false` cannot override the draft or `/404.html` rule.
+After the first page, default listing titles include the page number, such as `Journal - Page 2 - Notes`. An explicit `title` replaces the whole title. Use `{{ seo(noindex=true) }}` in a custom fallback view or another page that search engines should skip. This omits the canonical and Open Graph URL and excludes the page from the sitemap. Russet recognizes `/404.html` automatically. For other paths the template renders before the HTTP status is known.
+
+Draft entries and extra collection listing pages created by drafts are absent from the preview sitemap even without `seo()`. With the helper, these pages also receive `noindex`. `noindex=false` cannot override these rules or the rule for `/404.html`.
 
 Set `Highlighting::classes("github-light", "github-dark")` to emit class-based code. Link `/giallo-light.css` and `/giallo-dark.css` with matching prefers-color-scheme media queries, or toggle their media attributes in your theme switcher. These paths are reserved when class mode is active.
 
