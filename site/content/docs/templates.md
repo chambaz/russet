@@ -118,7 +118,7 @@ The snapshot indexes slugs, tags, terms and files once. Listings read only the r
 
 ## Site data and queries
 
-Put TOML, JSON or YAML under `data/`. The filename without its extension is the key. Read `data/team/lead.toml` as `{{ data.team.lead }}`. Avoid duplicate keys such as `nav.yml` and `nav.json`. Russet parses the files once per build and refreshes them in debug mode.
+Put TOML, JSON or YAML under `data/`. The filename without its extension is the key. Read `data/team/lead.toml` as `{{ data.team.lead }}`. Two files with the same key, such as `nav.yml` and `nav.json`, fail the build. Russet parses the files once per build and refreshes them in debug mode.
 
 Place optional Markdown with a front matter title in `content/blog/_index.md`. This describes the listing and stays out of posts and feeds. On the listing, use `{% if section %}{{ section.title }}{{ section.content | safe }}{% endif %}`. The rendered body uses the collection's Markdown policy. Extra fields live under `section.data`.
 
@@ -145,7 +145,7 @@ Use `tagged("blog", "Rust")` to select tagged entries. Set `title` and `descript
 
 Use `{{ asset_url("css/site.css", fingerprint=true) }}` in an attribute for a content-based query string. Pass a filename relative to an asset directory. The build caches each SHA-256 digest and applies the deployment prefix. Omit the flag for a plain path.
 
-Configure `config.seo(russet::Seo::new().title("Notes").description("Field notes").image("/cover.jpg").image_alt("Mountains"))`. Use `{{ seo() }}` once in the head for canonical, Open Graph, Twitter, date, indexing and feed tags. Override individual values with `{{ seo(title="Home", description="Welcome") }}`. For custom markup read `seo.title`, `seo.description`, `seo.canonical` and `seo.image`. Draft and 404 pages receive noindex when using the helper.
+Configure `config.section_mut::<RussetConfig>().seo(russet::Seo::new().title("Notes").description("Field notes").image("/cover.jpg").image_alt("Mountains"))`. Use `{{ seo() }}` once in the head for canonical, Open Graph, Twitter, date, indexing and feed tags. Override individual values with `{{ seo(title="Home", description="Welcome") }}`. For custom markup read `seo.title`, `seo.description`, `seo.canonical` and `seo.image`. Draft and 404 pages receive noindex when using the helper.
 
 After the first page, default listing titles include the page number, such as `Journal - Page 2 - Notes`. An explicit `title` replaces the whole title. Use `{{ seo(noindex=true) }}` in a custom fallback view or another page that search engines should skip. This omits the canonical and Open Graph URL and excludes the page from the sitemap. Russet recognizes `/404.html` automatically. For other paths the template renders before the HTTP status is known.
 

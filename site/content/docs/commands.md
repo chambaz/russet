@@ -1,6 +1,6 @@
 ---
 title: Commands
-description: The site commands, their options and their exit codes.
+description: The site commands and their options.
 ---
 
 Russet adds four commands to your application. Run them with the [Laravel CLI](https://laravel.com/rust/docs/installation#installing-the-laravel-cli) from any folder of the application, such as `laravel russet:build`. Without the CLI, run them with Cargo, such as `cargo run -- russet:build`.
@@ -15,7 +15,7 @@ laravel russet:build [--drafts] [--timings] [--json]
 
 - `--drafts` includes drafts and future-dated entries, and writes to `_site-drafts/`.
 - `--timings` shows each phase and the total in milliseconds. Validation includes any HTML scans after tasks.
-- `--json` writes a single report to stdout instead of the timing table. It includes `targets`, `assets`, `collections`, `timings_ms`, `broken_links` and `seo_warnings`. Status messages go to stderr. Check the exit code: a failed build may have no report.
+- `--json` writes a single report to stdout instead of the timing table. It includes `targets`, `assets`, `collections`, `timings_ms`, `broken_links` and `seo_warnings`. `seo_warnings` is empty for a build, because only `russet:check --seo` runs the audit. Status messages go to stderr. Check the exit code: a failed build may have no report.
 
 A failed render or broken internal link leaves the previous output in place. Use `fail_on_broken_links(false)` to publish with warnings. This setting only affects broken links.
 

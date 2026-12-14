@@ -216,7 +216,6 @@ impl<'a> Linker<'a> {
             }
         };
         let mut css = String::new();
-        let mut explicit_ids = HashSet::new();
         let handler = element!("*", |element| {
             let tag = element.tag_name();
             if let Some(style) = element.get_attribute("style").map(unescape_attribute) {
@@ -252,11 +251,10 @@ impl<'a> Linker<'a> {
                 return Ok(());
             }
             if let Some(id) = element.get_attribute("id") {
-                let id = unescape_attribute(id).into_owned();
-                if !explicit_ids.insert(id.clone()) {
-                    return Err(format!("duplicate id {id:?} on {page}").into());
-                }
-                links.borrow_mut().ids.insert(id);
+                links
+                    .borrow_mut()
+                    .ids
+                    .insert(unescape_attribute(id).into_owned());
             }
             if tag == "a"
                 && let Some(name) = element.get_attribute("name")
@@ -774,14 +772,22 @@ mod tests {
 /prefix/icon.svg, /prefix/other.png 600w"
         );
     }
-}
 
-#[test]
-fn embedded_links() {
-    let site = SiteUrl::parse("https://example.org/docs").unwrap();
-    let (out,links)=Linker::new(&site,&|_|false).rewrite("/",r#"<meta http-equiv="Refresh" content="0; URL=/home"><style>p{background:url(/a.jpg)}</style><p style="background:url('/b.jpg')">"#).unwrap();
-    for target in ["/docs/home/", "/docs/a.jpg", "/docs/b.jpg"] {
-        assert!(out.contains(target), "{out}")
+    #[test]
+    fn rewrites_links_in_meta_refresh_and_css() {
+        let site = site("https://example.org/docs");
+        let html = r#"<meta http-equiv="Refresh" content="0; URL=/home"><style>p{background:url(/a.jpg)}</style><p style="background:url('/b.jpg')">"#;
+        let (output, links) = rewrite(&site, "/", html).unwrap();
+        for target in ["/docs/home/", "/docs/a.jpg", "/docs/b.jpg"] {
+            assert!(output.contains(target), "{output}");
+        }
+        assert_eq!(links.resources.len(), 2);
     }
-    assert_eq!(links.resources.len(), 2);
+
+    #[test]
+    fn a_repeated_id_does_not_fail_the_page() {
+        let html = r#"<svg><linearGradient id="g"/></svg><svg><linearGradient id="g"/></svg>"#;
+        let (_, links) = rewrite(&site("https://example.com"), "/", html).unwrap();
+        assert_eq!(links.ids, HashSet::from(["g".to_owned()]));
+    }
 }

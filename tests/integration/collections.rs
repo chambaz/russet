@@ -836,3 +836,35 @@ async fn a_sibling_page_does_not_shadow_files_in_the_parent_bundle() {
         .unwrap();
     assert_eq!(read(temp.path(), "_site/docs/guide/logo.png"), "logo");
 }
+
+#[tokio::test]
+async fn a_template_error_names_the_view_and_the_content_file() {
+    let temp = tempfile::tempdir().unwrap();
+    write_files(
+        temp.path(),
+        &[
+            ("content/blog/one.md", "---\ntitle: One\n---\nBody\n"),
+            ("resources/views/broken.html", "{{ page.title | missing }}"),
+        ],
+    );
+    let app = Application::configure()
+        .for_testing(temp.path())
+        .with_env("APP_URL", "https://example.com")
+        .with_providers(|p| {
+            p.add(RussetServiceProvider);
+        })
+        .with_config(|c, _| {
+            c.section_mut::<RussetConfig>()
+                .collection(MarkdownCollection::new("blog").template("broken"));
+        })
+        .create();
+    let error = BuildService
+        .check(&app, &BuildOptions::default())
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("/blog/one") && error.contains("one.md: template broken"),
+        "{error}"
+    );
+}

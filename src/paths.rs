@@ -147,20 +147,6 @@ fn portable(name: &str) -> bool {
             })
 }
 
-#[test]
-fn encoded_and_reserved_names_are_rejected() {
-    for path in [
-        "/a%3Ab/",
-        "/a%2A/",
-        "/%3Cb%3Ex/",
-        "/Nul.txt",
-        "/a%20/",
-        "/com1/",
-    ] {
-        assert!(validate_url_path(path).is_err(), "{path}");
-    }
-}
-
 /// Checks that a filesystem path is relative and cannot leave its root.
 pub(crate) fn ensure_relative(path: &Path) -> Result<()> {
     if path.as_os_str().is_empty()
@@ -277,6 +263,20 @@ mod tests {
         }
         assert_eq!(encode_segment("My Photo@2x.png"), "My%20Photo%402x.png");
         assert_eq!(encode_segment("caf\u{e9}.png"), "caf%C3%A9.png");
+    }
+
+    #[test]
+    fn encoded_and_reserved_names_are_rejected() {
+        for path in [
+            "/a%3Ab/",
+            "/a%2A/",
+            "/%3Cb%3Ex/",
+            "/Nul.txt",
+            "/a%20/",
+            "/com1/",
+        ] {
+            assert!(validate_url_path(path).is_err(), "{path}");
+        }
     }
 
     #[test]

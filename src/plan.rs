@@ -175,13 +175,13 @@ impl Plan {
     ///
     /// This does not render pages and does not write files.
     pub(crate) async fn create(app: &Application, options: &BuildOptions) -> Result<Self> {
-        app.boot()
-            .await
-            .map_err(|e| BuildError::Application(e.to_string()))?;
+        // The provider checks the same things when the application boots. Check them first, so a
+        // build reports them with their own error types.
         let config = app.config().section::<RussetConfig>();
         config.validate()?;
-        let base = &app.config().app.base_path;
         let site = SiteUrl::parse(&app.config().app.url)?;
+        app.boot().await?;
+        let base = &app.config().app.base_path;
         let output = config.output_for(options.drafts);
         config.ensure_output_is_separate(&output)?;
         let sources = config

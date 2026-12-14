@@ -2,7 +2,7 @@
 use crate::{BuildService, RussetConfig, content::Markdown, dev};
 use laravel::{
     config::{Config, Env},
-    container::Registrar,
+    container::{Container, Registrar},
     foundation::ServiceProvider,
     view::minijinja::value::Kwargs,
 };
@@ -66,6 +66,14 @@ impl ServiceProvider for RussetServiceProvider {
             });
         });
         app.instance(BuildService);
+        // The framework builds an error response from the error alone, so a failed collection
+        // view is copied to the response for the build to read.
+        app.errors().respond(|mut response, error, _| {
+            if let Some(failure) = error.downcast_ref::<handlers::ViewFailure>() {
+                response.extensions_mut().insert(failure.clone());
+            }
+            response
+        });
         app.middleware().append(context::layout);
         let debug = app.config().app.debug;
         if debug {
@@ -86,15 +94,11 @@ impl ServiceProvider for RussetServiceProvider {
                 let result = if config.app.debug {
                     let base = config.app.base_path.clone();
                     let site = site.clone();
-                    tokio::task::spawn_blocking(move || live.get(&base, &site, true))
-                        .await
-                        .map_err(|e| laravel::Error::msg(e.to_string()))?
+                    tokio::task::spawn_blocking(move || live.get(&base, &site, true)).await?
                 } else {
                     live.get(&config.app.base_path, site, false)
                 };
-                result
-                    .map(context::remember)
-                    .map_err(|e| laravel::Error::msg(e.to_string()))
+                Ok(context::remember(result?))
             }
         });
 
@@ -115,8 +119,7 @@ impl ServiceProvider for RussetServiceProvider {
                     move |repo: laravel::container::Inject<crate::ContentRepository>| {
                         let index = index.clone();
                         async move {
-                            let site = crate::site::SiteUrl::parse(&laravel::config().app.url)
-                                .map_err(|e| laravel::Error::msg(e.to_string()))?;
+                            let site = crate::site::SiteUrl::parse(&laravel::config().app.url)?;
                             Ok::<_, laravel::Error>(axum::Json(
                                 index.documents(&repo, &site).await?,
                             ))
@@ -144,5 +147,12 @@ impl ServiceProvider for RussetServiceProvider {
                 register_collection(route, Arc::new(collection), has_root);
             }
         });
+    }
+
+    /// Stops the application if the configuration or `APP_URL` is not valid.
+    async fn boot(&self, app: &Container) -> laravel::Result<()> {
+        app.config().section::<RussetConfig>().validate()?;
+        crate::site::SiteUrl::parse(&app.config().app.url)?;
+        Ok(())
     }
 }

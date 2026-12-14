@@ -69,7 +69,6 @@ pub(super) fn register_collection(
                     async move {
                         // Page 1 is the index itself.
                         match page {
-                            0 => Err(laravel::abort(404)),
                             1 => {
                                 let path = collection.page_path(1).unwrap_or_default();
                                 Ok(listing_response(

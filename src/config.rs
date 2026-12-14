@@ -76,10 +76,10 @@ pub struct RussetConfig {
     pub(crate) providers: Vec<Arc<dyn RouteProvider>>,
     /// The custom steps of the build.
     pub(crate) tasks: Vec<Arc<dyn BuildTask>>,
-    /// Errors from builder calls, reported by `validate`.
     pub(crate) concurrency: usize,
     pub(crate) search: Option<crate::Search>,
     pub(crate) seo: crate::Seo,
+    /// Errors from builder calls, reported by `validate`.
     invalid: Vec<String>,
     ignored: Vec<String>,
     prefixes: Vec<String>,
@@ -540,7 +540,7 @@ impl MarkdownCollection {
     /// match it.
     ///
     /// `T` receives every field except the ones that Russet reads: `title`,
-    /// `description`, `date`, `updated`, `slug`, `draft`, `tags` and `template`. Read the value
+    /// `description`, `date`, `updated`, `slug`, `draft`, `search`, `tags` and `template`. Read the value
     /// with [`ContentEntry::data`](crate::ContentEntry::data). Templates receive it as `page.data`. Without this call, the
     /// data is a [`Metadata`](crate::Metadata) map.
     ///

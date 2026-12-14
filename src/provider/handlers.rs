@@ -8,23 +8,21 @@ use laravel::{prelude::*, view::Html};
 use serde::Serialize;
 use std::path::Path;
 
-#[derive(Clone)]
+/// A collection view that failed to render during a build. The provider copies it to the error
+/// response, because the framework builds that response from the error alone.
+#[derive(Debug, Clone, thiserror::Error)]
+#[error("{0}")]
 pub(crate) struct ViewFailure(pub String);
 
-fn render_view(v: laravel::view::View) -> Response {
+/// Renders the view during a build, so that a template error reaches the build report.
+fn render_view(template: laravel::view::View) -> laravel::Result<Response> {
     if !in_build() {
-        return v.into_response();
+        return Ok(template.into_response());
     }
-    match v.render() {
-        Ok(html) => html.into_response(),
-        Err(error) => {
-            let mut response = laravel::abort(500).into_response();
-            response
-                .extensions_mut()
-                .insert(ViewFailure(format!("template {}: {error}", v.name())));
-            response
-        }
-    }
+    let html = template
+        .render()
+        .map_err(|error| ViewFailure(format!("template {}: {error}", template.name())))?;
+    Ok(html.into_response())
 }
 
 /// Only the build consumes this marker. Middleware can modify the response body
@@ -92,7 +90,7 @@ pub(super) fn entry(
     Ok(marked(
         render_view(
             view(&page.template, data).with_html("content", Html::raw(page.body_html.clone())),
-        ),
+        )?,
         ExportSource::CollectionEntry {
             collection: collection.name.clone(),
             slug: page.slug.clone(),
@@ -137,7 +135,7 @@ async fn serve_bundle(
 ) -> laravel::Result<Response> {
     let bytes = tokio::fs::read(path)
         .await
-        .map_err(|e| laravel::Error::msg(format!("{}: {e}", path.display())))?;
+        .map_err(|e| crate::BuildError::file(path, e))?;
     let content_type = mime_guess::from_path(path).first_or_octet_stream();
     Ok(marked(
         ([(header::CONTENT_TYPE, content_type.to_string())], bytes),
@@ -214,7 +212,7 @@ pub(super) fn index(
         render_view(view(
             template,
             data! { posts, pagination, collection => &collection.name, site => site_data(repository) },
-        )),
+        ))?,
     ))
 }
 
@@ -223,7 +221,7 @@ pub(super) fn taxonomy_list(
     collection: &MarkdownCollection,
     taxonomy: &Taxonomy,
     repository: &ContentRepository,
-) -> Response {
+) -> laravel::Result<Response> {
     super::context::current(
         PageKind::Taxonomy,
         &taxonomy.path,
@@ -233,7 +231,7 @@ pub(super) fn taxonomy_list(
         None,
     );
     let terms = repository.terms(&collection.name, &taxonomy.name);
-    taxonomy_response(
+    Ok(taxonomy_response(
         collection,
         taxonomy,
         render_view(view(
@@ -244,8 +242,8 @@ pub(super) fn taxonomy_list(
                 collection => &collection.name,
                 site => site_data(repository),
             },
-        )),
-    )
+        ))?,
+    ))
 }
 
 /// Page `page` of the entries with the term whose URL segment is `slug`.
@@ -283,7 +281,7 @@ pub(super) fn term_page(
                 collection => &collection.name,
                 site => site_data(repository),
             },
-        )),
+        ))?,
     ))
 }
 
@@ -293,7 +291,7 @@ pub(super) fn feed_response(
     repository: &ContentRepository,
 ) -> laravel::Result<Response> {
     let config = laravel::config();
-    let site = SiteUrl::parse(&config.app.url).map_err(|e| laravel::Error::msg(e.to_string()))?;
+    let site = SiteUrl::parse(&config.app.url)?;
     // A feed renders as a route, without the files of the build, so it looks for the file in
     // the asset directories and the page bundles.
     let base = &config.app.base_path;
@@ -303,9 +301,7 @@ pub(super) fn feed_response(
             && (assets.iter().any(|dir| base.join(dir).join(path).is_file())
                 || repository.bundle(path).is_some())
     };
-    let xml = feed
-        .render(&site, &config.app.name, collection, repository, &is_file)
-        .map_err(|e| laravel::Error::msg(e.to_string()))?;
+    let xml = feed.render(&site, &config.app.name, collection, repository, &is_file)?;
     Ok(marked(
         ([(header::CONTENT_TYPE, feed.content_type())], xml),
         ExportSource::Feed {

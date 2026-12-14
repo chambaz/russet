@@ -103,7 +103,7 @@ Use `render_concurrency(4)` for handlers that wait on independent services. The 
 
 ## Search documents
 
-Call `config.search(russet::Search::new("/search.json").collection("writing"))`. Repeat collection to select multiple collections, or omit it to include them all. Use a distinct JSON path. The index is generated through a route and subject to the response body limit.
+Call `config.section_mut::<RussetConfig>().search(russet::Search::new("/search.json").collection("writing"))`. Repeat collection to select multiple collections, or omit it to include them all. Use a distinct JSON path. The index is generated through a route and subject to the response body limit.
 
 Each document has a title, description, URL including the deployment prefix, collection, plain text content, headings and tags. Documents follow repository order. Add `search: false` to front matter to omit an entry. Drafts and future entries are excluded even in preview indexes. Use the JSON in your preferred client search library.
 
@@ -129,7 +129,7 @@ impl SearchProvider for Stars {
 let index = Search::new("/search.json").provider(Stars);
 ```
 
-Pass `index` to `config.search(index)`. The server and the build call each provider when they render the index. Use `laravel::resolve::<Catalog>().await?` to read an application service. Return only public documents, in a stable order. Russet appends them in registration order after the selected Markdown entries. Collection filters apply only to Markdown.
+Pass `index` to `config.section_mut::<RussetConfig>().search(index)`. The server and the build call each provider when they render the index. Use `laravel::resolve::<Catalog>().await?` to read an application service. Return only public documents, in a stable order. Russet appends them in registration order after the selected Markdown entries. Collection filters apply only to Markdown.
 
 Supply application paths without a prefix, query or fragment. Russet validates the path, applies the usual trailing slash rules and adds the deployment prefix. A provider error fails the render. Search does not export routes or trigger crawling.
 

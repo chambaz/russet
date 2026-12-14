@@ -25,7 +25,7 @@ Build the old site once. Save its sitemap, feed IDs, canonical URLs and screensh
 The portfolio at chambaz.tech has a separate homepage and two Atom URLs. Replace the starter's root listing with a route and configure the writing collection.
 
 ```rust
-config.route("/").collection(
+config.section_mut::<RussetConfig>().route("/").collection(
     MarkdownCollection::new("writing")
         .index("/writing/", "writing.section")
         .template("writing.page")
