@@ -39,11 +39,13 @@ fn reject_session_and_incremental_data_without_logging_values() {
 
 #[test]
 fn require_matching_capture_bootstrap_and_ssr_root() {
-    let (_, page) = fixture();
+    let (_, mut page) = fixture();
+    page.props.insert("stars".into(), json!([{"mag": 1.0}]));
     let html = format!(
         r#"<head></head><script type="application/json" data-page="app">{}</script><div data-server-rendered="true" id="app"></div>"#,
         json!(page)
     );
+    let html = html.replace("\"mag\":1.0", "\"mag\":1");
     assert!(document::ordinary(&html).is_err());
     assert!(document::ordinary("<head></head><p>Normal</p>").is_ok());
     let (output, _) = document::prepare(&html, &page, 4096).unwrap();

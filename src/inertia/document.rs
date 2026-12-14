@@ -4,6 +4,25 @@ use serde_json::Value;
 
 const BOOTSTRAP: &str = "script[data-page]";
 
+// JSON.stringify emits 1 for 1.0. Compare numbers as JavaScript does, but never
+// round distinct integer IDs into equality.
+fn equivalent(left: &Value, right: &Value) -> bool {
+    match (left, right) {
+        (Value::Number(a), Value::Number(b)) if a.is_f64() || b.is_f64() => {
+            a.as_f64() == b.as_f64()
+        }
+        (Value::Object(a), Value::Object(b)) => {
+            a.len() == b.len()
+                && a.iter()
+                    .all(|(key, v)| b.get(key).is_some_and(|other| equivalent(v, other)))
+        }
+        (Value::Array(a), Value::Array(b)) => {
+            a.len() == b.len() && a.iter().zip(b).all(|(a, b)| equivalent(a, b))
+        }
+        _ => left == right,
+    }
+}
+
 pub(super) fn ordinary(html: &str) -> Result<(), String> {
     let mut found = false;
     rewrite_str(
@@ -78,7 +97,7 @@ pub(super) fn prepare(
     }
     let parsed =
         serde_json::from_str::<Value>(&embedded).map_err(|_| error("invalid bootstrap JSON"))?;
-    if serde_json::from_slice::<Value>(&json).ok().as_ref() != Some(&parsed) {
+    if !serde_json::from_slice::<Value>(&json).is_ok_and(|value| equivalent(&value, &parsed)) {
         return Err(error("bootstrap does not match the captured page"));
     }
     Ok((output, json))
