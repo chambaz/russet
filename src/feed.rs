@@ -1,10 +1,7 @@
 //! The sitemap and the RSS and Atom feeds.
 use crate::{
-    ContentEntry, ContentRepository, ExportTarget, MarkdownCollection, Result,
-    export::NOT_FOUND_PAGE,
-    links::Linker,
-    paths::{is_page, output_path},
-    site::SiteUrl,
+    ContentEntry, ContentRepository, ExportTarget, MarkdownCollection, Result, links::Linker,
+    paths::output_path, site::SiteUrl,
 };
 use jiff::civil::Date;
 use std::{collections::HashMap, fmt::Write};
@@ -312,17 +309,10 @@ pub(crate) fn sitemap(
         r#"<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">"#,
     );
     for target in targets {
-        if target.request_path == NOT_FOUND_PAGE
-            || target.redirect.is_some()
-            || target.noindex
-            || !is_page(&target.output_path)
-        {
+        if !target.indexable(content) {
             continue;
         }
         let entry = entries.get(target.canonical_path.as_str());
-        if content.preview_only(&target.canonical_path) {
-            continue;
-        }
         let location = escape(&site.absolute(&target.canonical_path));
         let _ = write!(xml, "<url><loc>{location}</loc>");
         if let Some(date) = entry.and_then(|e| e.updated.or(e.date)) {

@@ -1,5 +1,48 @@
 use super::*;
 
+#[tokio::test]
+async fn seo_audit_checks_only_indexable_final_pages_and_does_not_fail_publication() {
+    let temp = tempfile::tempdir().unwrap();
+    let app = Application::configure()
+        .for_testing(temp.path())
+        .with_env("APP_URL", "https://example.com/nyc")
+        .with_providers(|p| { p.add(RussetServiceProvider); })
+        .with_config(|c, _| { c.section_mut::<RussetConfig>().export_routes(true); })
+        .with_routing(|r, _| {
+            r.routes(|r| {
+                r.get("/", || async { Html::raw(r#"<title>A &amp; B</title><link rel="canonical" href="/"><meta name="description" content="Home">"#) });
+                r.get("/copy", || async { Html::raw(r#"<title> A   &#38; B </title><link rel="canonical" href="https://example.com/">"#) });
+                r.get("/empty", || async { Html::raw("<title> </title><svg><title>Logo</title></svg>") });
+                r.get("/private", || async { Html::raw("<meta name=robots content=noindex>") });
+                r.permanent_redirect("/old", "/");
+            });
+        }).create();
+    let options = BuildOptions::default();
+    assert!(
+        BuildService
+            .check(&app, &options)
+            .await
+            .unwrap()
+            .seo_warnings
+            .is_empty()
+    );
+    let report = BuildService
+        .build(&app, &options.with_seo_audit(true))
+        .await
+        .unwrap();
+    assert_eq!(
+        report.seo_warnings,
+        [
+            "/copy/: missing description",
+            "/copy/: duplicate title (also on /)",
+            "/copy/: duplicate canonical URL (also on /)",
+            "/empty/: missing description",
+            "/empty/: missing title",
+            "/empty/: missing canonical URL",
+        ]
+    );
+}
+
 struct SearchRoutes(&'static str);
 
 #[async_trait::async_trait]

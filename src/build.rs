@@ -15,6 +15,7 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
+mod audit;
 mod validation;
 use validation::SiteLinks;
 
@@ -24,6 +25,8 @@ use validation::SiteLinks;
 pub struct BuildOptions {
     /// Includes drafts and future-dated entries, and writes to the drafts output directory.
     pub drafts: bool,
+    /// Check final, indexable HTML for missing or duplicate metadata.
+    pub audit_seo: bool,
 }
 
 impl BuildOptions {
@@ -32,10 +35,16 @@ impl BuildOptions {
         self.drafts = drafts;
         self
     }
+
+    /// Include advisory SEO diagnostics in the report.
+    pub fn with_seo_audit(mut self, enabled: bool) -> Self {
+        self.audit_seo = enabled;
+        self
+    }
 }
 
 /// Wall-clock time spent in the stages of a single check or build.
-/// Custom tasks and staging setup are included only in the overall elapsed time.
+/// Staging setup is included only in the overall elapsed time.
 #[derive(Debug, Clone, Default, Serialize)]
 #[non_exhaustive]
 pub struct BuildTimings {
@@ -67,6 +76,8 @@ pub struct BuildReport {
     pub collections: usize,
     /// Links in exported pages to site paths that the output does not have.
     pub broken_links: Vec<BrokenLink>,
+    /// Advisory metadata diagnostics, empty unless the SEO audit was requested.
+    pub seo_warnings: Vec<String>,
     /// The time of the whole build, with build tasks and the replacement of the output.
     pub elapsed: Duration,
     /// The time of each stage.
@@ -267,6 +278,11 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
         validation::check_outputs(staging, &targets)?;
     }
     let broken_links = links.validate(staging, config, &site, &targets)?;
+    let seo_warnings = if options.audit_seo {
+        audit::inspect(staging, &site, &targets, &content)?
+    } else {
+        Vec::new()
+    };
     timings.validation += start.elapsed();
     if publish && config.fail_on_broken_links && !broken_links.is_empty() {
         return Err(BuildError::BrokenLinks(broken_links));
@@ -288,6 +304,7 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
         assets: assets.len() + generated_assets,
         collections: config.collections.len(),
         broken_links,
+        seo_warnings,
         elapsed: started.elapsed(),
         output,
     })

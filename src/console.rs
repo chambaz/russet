@@ -14,6 +14,50 @@ fn framework_error(error: BuildError) -> laravel::Error {
     laravel::Error::msg(error.to_string())
 }
 
+fn diagnostics(console: &mut Console, report: &crate::BuildReport, timings: bool, json: bool) {
+    for warning in &report.seo_warnings {
+        console.warn(warning);
+    }
+    if !timings && !json {
+        return;
+    }
+    let t = &report.timings;
+    let phases = [
+        ("discovery", t.discovery),
+        ("markdown", t.markdown),
+        ("planning", t.planning),
+        ("rendering", t.rendering),
+        ("writing", t.writing),
+        ("validation", t.validation),
+        ("tasks", t.tasks),
+        ("total", report.elapsed),
+    ];
+    if json {
+        let ms: std::collections::BTreeMap<_, _> = phases
+            .into_iter()
+            .map(|(name, time)| (name, time.as_secs_f64() * 1000.0))
+            .collect();
+        console.line(
+            serde_json::json!({
+                "targets": report.targets.len(),
+                "assets": report.assets,
+                "collections": report.collections,
+                "timings_ms": ms,
+                "broken_links": report.broken_links,
+                "seo_warnings": report.seo_warnings,
+            })
+            .to_string(),
+        );
+    } else {
+        for (name, time) in phases {
+            console.line(format!(
+                "{name:<12} {:>9.2} ms",
+                time.as_secs_f64() * 1000.0
+            ));
+        }
+    }
+}
+
 fn report_broken_links(console: &mut Console, links: &[BrokenLink]) {
     for link in links {
         let missing = if link.path.contains('#') {
@@ -34,6 +78,8 @@ pub async fn build(
     app: &Application,
     console: &mut Console,
     #[arg(long)] drafts: bool,
+    #[arg(long)] timings: bool,
+    #[arg(long)] json: bool,
 ) -> laravel::Result<()> {
     console.info("Building static site...");
     let (exact, prefixes) = app.config().section::<RussetConfig>().link_exemptions();
@@ -53,6 +99,7 @@ pub async fn build(
         Err(error) => return Err(framework_error(error)),
     };
     report_broken_links(console, &report.broken_links);
+    diagnostics(console, &report, timings, json);
     let site = SiteUrl::parse(&app.config().app.url).map_err(framework_error)?;
     if site.is_local() {
         console.warn(format!(
@@ -143,17 +190,23 @@ pub async fn check(
     app: &Application,
     console: &mut Console,
     #[arg(long)] drafts: bool,
+    #[arg(long)] seo: bool,
+    #[arg(long)] timings: bool,
+    #[arg(long)] json: bool,
 ) -> laravel::Result<()> {
     let (exact, prefixes) = app.config().section::<RussetConfig>().link_exemptions();
     if !exact.is_empty() || !prefixes.is_empty() {
         console.info(format!("Link exemptions {exact:?}, subtrees {prefixes:?}"));
     }
-    let options = BuildOptions::default().with_drafts(drafts);
+    let options = BuildOptions::default()
+        .with_drafts(drafts)
+        .with_seo_audit(seo);
     let report = BuildService
         .check(app, &options)
         .await
         .map_err(framework_error)?;
     report_broken_links(console, &report.broken_links);
+    diagnostics(console, &report, timings, json);
     if !report.broken_links.is_empty() {
         return Err(laravel::Error::msg(count(
             report.broken_links.len(),
