@@ -20,6 +20,8 @@ Route providers, search providers and build tasks all run in a Laravel scope. Us
 
 A build task adds a step to the build, such as a search index or redirect rules for a host.
 
+Run `cargo add async-trait` if the application does not already depend on it. To migrate a task from RC2, add `#[async_trait::async_trait]` to the implementation and change `fn run` to `async fn run`. Existing checks and file writes can stay synchronous.
+
 ```rust
 use russet::{BuildContext, BuildStage, BuildTask, Result};
 

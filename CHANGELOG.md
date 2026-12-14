@@ -4,7 +4,7 @@
 
 ### Migration from RC2
 
-- Build tasks now run in a Laravel scope. Add `#[async_trait::async_trait]` to each `impl BuildTask` and change `fn run` to `async fn run`. Use `laravel::resolve::<T>().await?` in tasks and providers.
+- Build tasks now run in a Laravel scope. Run `cargo add async-trait` if needed. Add `#[async_trait::async_trait]` to each `impl BuildTask` and change `fn run` to `async fn run`. Use `laravel::resolve::<T>().await?` in tasks and providers.
 - The link checker now checks search results against staged files. Export each destination or exempt server-only paths. Use `Search::unique_urls(true)` to reject repeated result URLs.
 
 ### Additions
