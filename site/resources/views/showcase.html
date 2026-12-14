@@ -3,7 +3,7 @@
 {% block title %}Showcase · Russet{% endblock %}
 {% block description %}Explore live applications built with Russet and Laravel Rust, then inspect their source and publishing tests.{% endblock %}
 {% macro demo(slug,name,url,task,detail,count) %}
-<article class="min-w-0">
+<article id="{{ slug }}" class="min-w-0 scroll-mt-20">
   <a href="{{ url }}" class="group block">
     <img src="/showcase/{{ slug }}.webp" alt="" class="aspect-[69/44] w-full rounded-xl object-cover outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10" width="1035" height="660">
     <h2 class="mt-5 flex items-center justify-between text-2xl font-semibold tracking-tight group-hover:underline">{{ name }} {{ icon('arrow-right') }}</h2>
