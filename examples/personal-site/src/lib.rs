@@ -7,7 +7,7 @@ pub fn configure() -> ApplicationBuilder {
         .with_providers(|p| {
             p.add(RussetServiceProvider);
         })
-        .with_config(|c, _| {
+        .with_config(|c, _env| {
             let blog = MarkdownCollection::new("blog")
                 .paginate(2)
                 .feed("/rss.xml")
@@ -24,7 +24,8 @@ pub fn configure() -> ApplicationBuilder {
                 .taxonomy(Taxonomy::new("tags").views("tags", "tag"));
             let site = c.section_mut::<RussetConfig>();
             #[cfg(feature = "inertia")]
-            site.inertia(true).render_concurrency(8);
+            site.inertia(true)
+                .render_concurrency(_env.get("RENDER_CONCURRENCY").unwrap_or(8));
             site.route("/")
                 .route("/about")
                 .route("/404.html")
@@ -81,7 +82,7 @@ impl laravel::inertia::Middleware for HandleInertia {
 async fn home() -> impl laravel::http::IntoResponse {
     #[cfg(feature = "inertia")]
     {
-        laravel::head::merge(laravel::head::Head::new().title("Russet"));
+        title("Russet", "/");
         laravel::inertia::render("Home", laravel::inertia::props! {})
     }
     #[cfg(not(feature = "inertia"))]
@@ -90,7 +91,7 @@ async fn home() -> impl laravel::http::IntoResponse {
 async fn about() -> impl laravel::http::IntoResponse {
     #[cfg(feature = "inertia")]
     {
-        laravel::head::merge(laravel::head::Head::new().title("About"));
+        title("About", "/about/");
         laravel::inertia::render("About", laravel::inertia::props! {})
     }
     #[cfg(not(feature = "inertia"))]
@@ -99,7 +100,7 @@ async fn about() -> impl laravel::http::IntoResponse {
 async fn project(Params(slug): Params<String>) -> impl laravel::http::IntoResponse {
     #[cfg(feature = "inertia")]
     {
-        laravel::head::merge(laravel::head::Head::new().title(format!("Project · {slug}")));
+        title(&format!("Project · {slug}"), &format!("/projects/{slug}/"));
         laravel::inertia::render("Project", laravel::inertia::props! {slug => slug})
     }
     #[cfg(not(feature = "inertia"))]
@@ -108,4 +109,14 @@ async fn project(Params(slug): Params<String>) -> impl laravel::http::IntoRespon
 
 async fn not_found() -> View {
     view("404", ()).with_status(404)
+}
+
+#[cfg(feature = "inertia")]
+fn title(title: &str, path: &str) {
+    let root = laravel::config().app.url.trim_end_matches('/').to_owned();
+    laravel::head::merge(
+        laravel::head::Head::new()
+            .title(title)
+            .canonical_url(format!("{root}{path}")),
+    );
 }

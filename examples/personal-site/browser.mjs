@@ -19,6 +19,8 @@ try {
     await page.waitForURL(base + path)
     await page.waitForFunction(t => document.title === t, title)
     assert.equal(await page.locator('title').count(), 1)
+    const canonical = await page.locator('link[rel="canonical"]').getAttribute('href')
+    assert.equal(new URL(canonical).pathname, new URL(base + path).pathname)
     assert.equal(await page.getByRole('button').getAttribute('aria-pressed'), 'true')
     assert.equal(await page.evaluate(() => window.original), true)
   }

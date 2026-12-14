@@ -123,3 +123,26 @@ Open the preview address printed by the last command. Follow a project link,
 visit both journal pages and check the feed. Press Ctrl+C to stop the server.
 If you used a local URL, set the public URL and rebuild. Upload the contents
 of `_site/` using the [deployment guide](/docs/deployment/).
+
+## Try the React edition
+
+The [portfolio](https://github.com/chambaz/russet/tree/main/examples/personal-site)
+also includes an optional Inertia edition. In that folder, use Node 24 to run:
+
+```sh
+npm ci
+export APP_URL=http://127.0.0.1:4400/portfolio
+npm run export
+cargo run --locked -- russet:serve --port 4400
+```
+
+Open `/portfolio/projects/rust/`, select **Large text**, then follow **Blog**
+and **Field notes**. The reading setting stays active. Reload with JavaScript
+disabled to read the same article. Both editions use the same Markdown,
+routes, feeds and download.
+
+The `inertia` Cargo feature enables the Laravel middleware and switches the
+collection views to React. The export script builds the browser assets, starts
+the renderer, runs Cargo and stops the renderer. See the
+[integration guide](https://github.com/chambaz/russet/tree/main/packages/inertia)
+for the two middleware hooks, public props and cache settings.

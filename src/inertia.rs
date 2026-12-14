@@ -3,7 +3,7 @@
 //! All resolved props, including shared props, are public.
 use crate::{BuildError, ExportTarget, RenderFailure, Result, export::Rendered, site::SiteUrl};
 use laravel::inertia::{Config, PageObject, RootPage, props};
-use std::cell::OnceCell;
+use std::cell::RefCell;
 
 mod collections;
 mod document;
@@ -15,7 +15,7 @@ pub(crate) use output::{Pages, ROOT};
 struct Visit {
     url: String,
     base: String,
-    page: OnceCell<std::result::Result<PageObject, String>>,
+    page: RefCell<Option<std::result::Result<PageObject, String>>>,
 }
 
 tokio::task_local! {
@@ -40,7 +40,10 @@ pub fn capture(root: &RootPage<'_>) -> laravel::Result<()> {
     VISIT
         .try_with(|visit| {
             let page = root.page();
-            let result = if !root.ssr() {
+            let mut slot = visit.page.borrow_mut();
+            let result = if slot.is_some() {
+                Err(format!("{}: multiple Inertia renders", page.component))
+            } else if !root.ssr() {
                 Err(format!(
                     "{}: SSR unavailable. Enable INERTIA_SSR and start the renderer",
                     page.component
@@ -49,10 +52,7 @@ pub fn capture(root: &RootPage<'_>) -> laravel::Result<()> {
                 validate(page, visit).map(|()| page.clone())
             };
             let error = result.as_ref().err().cloned();
-            visit
-                .page
-                .set(result)
-                .map_err(|_| laravel::Error::msg("Multiple Inertia renders"))?;
+            *slot = Some(result);
             match error {
                 Some(message) => Err(laravel::Error::msg(message)),
                 None => Ok(()),
@@ -129,12 +129,12 @@ pub(crate) async fn render(
     let visit = Visit {
         url: format!("{}{}", site.prefix(), target.canonical_path),
         base: format!("{}/", site.prefix()),
-        page: OnceCell::new(),
+        page: RefCell::default(),
     };
     let (response, captured) = VISIT
         .scope(visit, async {
             let response = request.await;
-            (response, VISIT.with(|v| v.page.get().cloned()))
+            (response, VISIT.with(|v| v.page.take()))
         })
         .await;
     let page = captured.transpose().map_err(RenderFailure::Inertia)?;

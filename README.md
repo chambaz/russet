@@ -17,6 +17,10 @@ Russet publishes a [Laravel Rust](https://laravel.com/rust) application as a sta
 
 Try the [personal site](https://github.com/chambaz/russet/tree/main/examples/personal-site) with Cargo, or
 follow the [portfolio tutorial](https://russet.up.railway.app/docs/tutorial/).
+
+The repository also includes an optional [React and Inertia edition](https://github.com/chambaz/russet/tree/main/packages/inertia).
+It renders public pages during the build and publishes HTML and navigation JSON
+for a static host. Use the repository checkout for this edition.
 Builds fail on broken internal links by default. Use
 `fail_on_broken_links(false)` to publish with warnings.
 

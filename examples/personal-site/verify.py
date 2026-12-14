@@ -25,7 +25,7 @@ def inspect():
                 (tag, "".join(html.unescape(re.sub("<[^>]+>", "", body)).split()))
                 for tag, body in fields
             ]
-    return pages, result, (site / "sitemap.xml").read_bytes()
+    return pages, result, [(site / name).read_bytes() for name in ("sitemap.xml", "rss.xml", "atom.xml")]
 
 
 def browse(prefix):
@@ -43,7 +43,7 @@ def browse(prefix):
                 server.shutdown()
 
 
-for mount in ["", "portfolio", "blog"]:
+for mount in ["", "portfolio", "preview", "blog"]:
     os.environ["APP_URL"] = f"https://example.org/{mount}"
     subprocess.run(["cargo", "run", "--locked", "--", "russet:build"], check=True)
     expected = inspect()
@@ -59,3 +59,21 @@ for mount in ["", "portfolio", "blog"]:
         assert "upcoming" not in file.read_text()
         assert page["url"].startswith(f"/{mount}/" if mount else "/")
     browse(mount)
+    if mount == "portfolio":
+        # Without the renderer, even a successful HTML response must fail closed.
+        before = {p: p.read_bytes() for p in site.rglob("*") if p.is_file()}
+        failure = subprocess.run(["cargo", "run", "--locked", "--features", "inertia",
+                                  "--", "russet:build"], capture_output=True, text=True,
+                                 env=dict(os.environ, INERTIA_SSR="false", SESSION_DRIVER="memory",
+                                          CACHE_STORE="memory", APP_KEY="base64:" + "A" * 43 + "="))
+        assert failure.returncode and "SSR unavailable" in failure.stdout + failure.stderr
+        assert before == {p: p.read_bytes() for p in site.rglob("*") if p.is_file()}
+        subprocess.run(["npm", "run", "export"], check=True,
+                       env=dict(os.environ, RENDER_CONCURRENCY="1"))
+        assert before == {p: p.read_bytes() for p in site.rglob("*") if p.is_file()}
+        subprocess.run(["node", "node_modules/@russet/inertia/export.mjs",
+                        "cargo", "run", "--locked", "--features", "inertia",
+                        "--", "russet:build", "--drafts"], check=True)
+        for name in ("blog/upcoming/index.html", "_russet/inertia/blog/upcoming/index.json"):
+            assert (Path("_site-drafts") / name).is_file()
+            assert not (site / name).exists()

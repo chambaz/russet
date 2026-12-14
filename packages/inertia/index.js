@@ -7,8 +7,12 @@ export function published(base, path) {
 
 function target(url, base) {
   const path = url.pathname.slice(base.length)
-  if (url.origin !== location.origin || !url.pathname.startsWith(base) ||
-      /%2f|%5c|\\|\/\//i.test(path) || path.startsWith('/')) {
+  if (
+    url.origin !== location.origin ||
+    !url.pathname.startsWith(base) ||
+    /%2f|%5c|\\|\/\//i.test(path) ||
+    path.startsWith('/')
+  ) {
     throw new Error('Use a document link outside the static mount')
   }
   const file = path.endsWith('.html') ? path : `${path}${path && !path.endsWith('/') ? '/' : ''}index.html`
@@ -19,7 +23,8 @@ function target(url, base) {
 }
 
 export function staticClient() {
-  if (typeof document === 'undefined' || !document.querySelector('meta[name="russet-static"][content="1"]')) return
+  if (typeof document === 'undefined' || !document.querySelector('meta[name="russet-static"][content="1"]'))
+    return
   const initial = JSON.parse(document.querySelector('script[data-page]').textContent)
   const { base } = initial.props.russet
   return {
@@ -36,13 +41,25 @@ export function staticClient() {
           throw new Error('Missing page')
         }
         const page = await response.json()
-        if (signal?.aborted || page.url !== canonical || page.version !== initial.version ||
-            typeof page.component !== 'string' || !page.component || page.props?.russet?.base !== base ||
-            page.props.russet.version !== 1) throw new Error('Invalid page')
+        if (
+          signal?.aborted ||
+          page.url !== canonical ||
+          page.version !== initial.version ||
+          typeof page.component !== 'string' ||
+          !page.component ||
+          page.props?.russet?.base !== base ||
+          page.props.russet.version !== 1
+        )
+          throw new Error('Invalid page')
         page.url += visit.search
-        return { status: 200, data: JSON.stringify(page), headers: {
-          'x-inertia': 'true', 'content-type': 'application/json',
-        } }
+        return {
+          status: 200,
+          data: JSON.stringify(page),
+          headers: {
+            'x-inertia': 'true',
+            'content-type': 'application/json',
+          },
+        }
       } catch {
         if (signal?.aborted || h.get('purpose') === 'prefetch') throw new HttpCancelledError()
         return { status: 409, data: '', headers: { 'x-inertia-location': visit.href } }

@@ -6,7 +6,7 @@ fn fixture() -> (Visit, PageObject) {
     let visit = Visit {
         url: "/demo/demo/".into(),
         base: "/demo/".into(),
-        page: OnceCell::new(),
+        page: RefCell::default(),
     };
     let mut page = PageObject {
         component: "Article".into(),

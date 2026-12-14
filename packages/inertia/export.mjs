@@ -6,13 +6,24 @@ import { createServer } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const env = process.env
+try {
+  process.loadEnvFile()
+} catch (error) {
+  if (error.code !== 'ENOENT') throw error
+}
 env.APP_URL ||= 'http://localhost:3000'
 env.ASSET_URL = new URL(env.APP_URL).pathname.replace(/\/$/, '')
 env.APP_KEY ||= `base64:${randomBytes(32).toString('base64')}`
-Object.assign(env, { APP_DEBUG: 'false', INERTIA_SSR: 'true', SESSION_DRIVER: 'memory',
-  CACHE_STORE: 'memory', QUEUE_CONNECTION: 'sync' })
+Object.assign(env, {
+  APP_ENV: 'production',
+  APP_DEBUG: 'false',
+  INERTIA_SSR: 'true',
+  SESSION_DRIVER: 'memory',
+  CACHE_STORE: 'memory',
+  QUEUE_CONNECTION: 'sync',
+})
 
-const hot = await stat('public/hot').catch(error => {
+const hot = await stat('public/hot').catch((error) => {
   if (error.code !== 'ENOENT') throw error
 })
 if (hot) throw new Error('Stop Vite and remove public/hot before exporting')
@@ -50,7 +61,9 @@ try {
     try {
       const res = await fetch('http://127.0.0.1:13714/health', { signal: AbortSignal.timeout(500) })
       if (res.ok && (await res.json()).status === 'OK') break
-    } catch { /* Not listening yet. */ }
+    } catch {
+      /* Not listening yet. */
+    }
     await delay(100)
   }
   const [command, ...args] = process.argv.slice(2)
