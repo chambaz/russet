@@ -13,8 +13,13 @@ try {
     if (['warning','error'].includes(m.type())) errors.push(m.text())
   })
   page.setDefaultTimeout(4000)
-  await page.goto(base + 'projects/rust/')
+  const deepLink = base + 'projects/rust/?q=a%20b&q=c#intro'
+  await page.goto(deepLink)
   await page.waitForFunction(() => history.state?.page)
+  assert.equal(page.url(), deepLink)
+  await page.reload()
+  await page.waitForFunction(() => history.state?.page)
+  assert.equal(page.url(), deepLink)
   await page.getByRole('button').click()
   await page.evaluate(() => { window.original = true })
   async function verify(path, title) {

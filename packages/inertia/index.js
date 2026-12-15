@@ -1,4 +1,4 @@
-import { HttpCancelledError } from '@inertiajs/core'
+import { getInitialPageFromDOM, HttpCancelledError } from '@inertiajs/core'
 
 export function published(base, path) {
   if (!path.startsWith('/') || path.startsWith('//')) throw new Error('Expected an application path')
@@ -23,10 +23,24 @@ function documentVisit(visit) {
   return { status: 409, data: '', headers: { 'x-inertia-location': visit.href } }
 }
 
-export function staticClient() {
+export function staticOptions(id = 'app') {
   if (typeof document === 'undefined' || !document.querySelector('meta[name="russet-static"][content="1"]'))
-    return
-  const initial = JSON.parse(document.querySelector('script[data-page]').textContent)
+    return {}
+  const page = getInitialPageFromDOM(id)
+  if (!page) throw new Error(`Missing static Inertia page for ${id}`)
+  // Inertia restores the hash itself, but replaces the initial history entry
+  // with the exported URL before the application can read its query.
+  page.url += location.search
+  return { page, http: client(page) }
+}
+
+export function staticClient() {
+  // Older integrations did not specify a root ID.
+  const id = typeof document !== 'undefined' && document.querySelector('script[data-page]')?.dataset?.page
+  return staticOptions(id || 'app').http
+}
+
+function client(initial) {
   const { base } = initial.props.russet
   return {
     async request({ method, url, headers, signal }) {

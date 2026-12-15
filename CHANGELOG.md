@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `russet-inertia` `0.1.0-rc.4`: replace `http: staticClient()` with `...staticOptions()` in `createInertiaApp` to keep query strings on initial visits and reloads. Compatible with Russet RC7.
+
 ## 0.1.0-rc.7
 
 - Pair with `russet-inertia` `0.1.0-rc.3`. Full GET visits outside the static mount open as documents.
