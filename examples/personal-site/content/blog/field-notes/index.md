@@ -10,3 +10,5 @@ tags: [rust, publishing]
 This article lives in a directory alongside a [printable checklist](checklist.txt).
 Russet publishes both files together. Read [the introduction](/blog/hello-world/#one-application-two-modes)
 to see how development and publishing fit together.
+
+Download the [packing list](PACKING) or read the [site credits](/CREDITS).

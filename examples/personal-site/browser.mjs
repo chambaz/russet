@@ -6,8 +6,10 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PAT
 try {
   const page = await browser.newPage()
   const errors = []
+  const aboutJson = base + '_russet/inertia/about/index.json'
   page.on('pageerror', e => errors.push(e.message))
   page.on('console', m => {
+    if (m.location().url === aboutJson && m.text().includes('404')) return
     if (['warning','error'].includes(m.type())) errors.push(m.text())
   })
   page.setDefaultTimeout(4000)
@@ -29,6 +31,8 @@ try {
   await page.getByText('Field notes').click()
   await verify('blog/field-notes/', 'Field notes')
   assert.equal(await page.getByText('printable checklist').evaluate(a => a.href), base + 'blog/field-notes/checklist.txt')
+  assert.equal(await page.getByText('packing list').evaluate(a => a.href), base + 'blog/field-notes/PACKING')
+  assert.equal(await page.getByText('site credits').evaluate(a => a.href), base + 'CREDITS')
   await page.goBack()
   await verify('blog/', 'Blog')
   await page.goForward()
@@ -39,11 +43,30 @@ try {
   const reader = await browser.newPage({ javaScriptEnabled: false })
   await reader.goto(base + 'blog/field-notes/')
   assert.equal(await reader.locator('article h2').innerText(), 'Packing a page')
-  await page.route('**/_russet/inertia/about/index.json', route => route.fulfill({ status: 200, contentType: 'text/html', body: 'Missing' }))
-  await page.evaluate(() => { window.original = true })
-  await page.getByText('About').click()
-  await page.waitForURL(base + 'about/')
-  assert.equal(await page.evaluate(() => window.original), undefined)
+  for (const inFlight of [false, true]) {
+    await page.goto(base + 'blog/field-notes/')
+    await page.waitForFunction(() => history.state?.page)
+    await page.evaluate(() => {
+      window.original = true
+      document.addEventListener('inertia:prefetched', () => { window.prefetched = true }, { once: true })
+    })
+    const about = page.getByText('About', { exact: true })
+    const pending = Promise.withResolvers()
+    await page.route(aboutJson, pending.resolve, { times: 1 })
+    await about.hover()
+    const route = await pending.promise
+    if (inFlight) await about.click()
+    await route.fulfill(inFlight ? { status: 200, contentType: 'text/html', body: 'Missing' } : { status: 404 })
+    if (!inFlight) {
+      await page.waitForFunction(() => window.prefetched)
+      assert.equal(page.url(), base + 'blog/field-notes/')
+      await about.click()
+    }
+    await page.waitForURL(base + 'about/')
+    assert.equal(await page.evaluate(() => window.original), undefined)
+    await page.mouse.move(0, 0)
+  }
+  assert.deepEqual(errors, [])
 } finally {
   await browser.close()
 }

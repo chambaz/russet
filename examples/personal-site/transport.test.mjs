@@ -37,6 +37,13 @@ test('public visits use static files and preserve browser state', async () => {
     { headers: { ...headers, 'x-inertia-partial-component': 'Page' } }]) {
     await assert.rejects(client.request({ ...visit, ...invalid }))
   }
+  const controller = new AbortController()
+  globalThis.fetch = (_, { signal }) => new Promise((_, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+  })
+  const interrupted = client.request({ ...visit, signal: controller.signal })
+  controller.abort()
+  await assert.rejects(interrupted, HttpCancelledError)
   for (const response of [() => new Response('', { status: 404 }), () => new Response('<html>'),
     () => new Response('{', { headers: { 'Content-Type': 'application/json' } }),
     () => Response.json({ ...initial, url: '/docs/', version: 'v2' }), () => Response.json({})]) {
@@ -45,6 +52,8 @@ test('public visits use static files and preserve browser state', async () => {
     assert.equal(fallback.status, 409)
     assert.equal(fallback.headers['x-inertia-location'], location.href)
     await assert.rejects(client.request({ ...visit, signal: AbortSignal.abort() }), HttpCancelledError)
-    await assert.rejects(client.request({ ...visit, headers: { ...headers, Purpose: 'prefetch' } }), HttpCancelledError)
+    const prefetch = { ...visit, headers: { ...headers, Purpose: 'prefetch' } }
+    assert.deepEqual(await client.request(prefetch), fallback)
+    await assert.rejects(client.request({ ...prefetch, signal: AbortSignal.abort() }), HttpCancelledError)
   }
 })

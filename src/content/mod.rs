@@ -515,10 +515,16 @@ fn read_entry(
     #[cfg(feature = "inertia")]
     if let (Some(component), Some(name)) = (&collection.entry_component, &matter.template)
         && name != component
+        && !(collection.selected_entries_only && name == &collection.template)
     {
+        let expected = if collection.selected_entries_only {
+            format!("{component} or {}", collection.template)
+        } else {
+            component.clone()
+        };
         return Err(BuildError::content(
             path,
-            format!("undeclared Inertia component {name}; expected {component}"),
+            format!("undeclared template {name}; expected {expected}"),
         ));
     }
     let document = markdown.render(body)?;
@@ -651,6 +657,43 @@ mod tests {
     fn discover(files: &[(&str, &str)], drafts: bool) -> Result<ContentRepository> {
         let (temp, config) = site(files);
         ContentRepository::discover(temp.path(), &config, drafts)
+    }
+
+    #[cfg(feature = "inertia")]
+    #[test]
+    fn selective_entries_accept_the_default_view_and_declared_component_only() {
+        let (temp, mut config) = site(&[
+            ("content/blog/implicit.md", "---\ntitle: A\n---\nText"),
+            (
+                "content/blog/explicit.md",
+                "---\ntitle: B\ntemplate: record\n---\nText",
+            ),
+            (
+                "content/blog/photo.md",
+                "---\ntitle: C\ntemplate: Plate\n---\nText",
+            ),
+        ]);
+        config.inertia(true);
+        config.collections[0] = MarkdownCollection::new("blog")
+            .template("record")
+            .inertia_template("Plate");
+        let repo = ContentRepository::discover(temp.path(), &config, false).unwrap();
+        for (slug, expected) in [
+            ("implicit", "record"),
+            ("explicit", "record"),
+            ("photo", "Plate"),
+        ] {
+            assert_eq!(repo.find("blog", slug).unwrap().template, expected);
+        }
+        fs::write(
+            temp.path().join("content/blog/other.md"),
+            "---\ntitle: D\ntemplate: Unknown\n---\nText",
+        )
+        .unwrap();
+        let error = ContentRepository::discover(temp.path(), &config, false)
+            .err()
+            .unwrap();
+        assert!(error.to_string().contains("Unknown"));
     }
 
     #[test]

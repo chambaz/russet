@@ -115,7 +115,7 @@ pub(super) fn entry(
         }
         let content = if in_build() {
             let site = SiteUrl::parse(&laravel::config().app.url)?;
-            crate::links::Linker::new(&site, &|_| false)
+            crate::build::planned_linker(&site)
                 .rewrite(&page.permalink, &page.body_html)?
                 .0
         } else {
@@ -411,11 +411,13 @@ pub(super) fn feed_response(
 ) -> laravel::Result<Response> {
     let config = laravel::config();
     let site = SiteUrl::parse(&config.app.url)?;
-    // A feed renders as a route, without the files of the build, so it looks for the file in
-    // the asset directories and the page bundles.
+    // Live requests have no build plan. Check the configured asset directories and bundles.
     let base = &config.app.base_path;
     let assets = &config.section::<RussetConfig>().assets;
     let is_file = |path: &str| {
+        if let Some(found) = crate::build::planned_file(path) {
+            return found;
+        }
         ensure_relative(Path::new(path)).is_ok()
             && (assets.iter().any(|dir| base.join(dir).join(path).is_file())
                 || repository.bundle(path).is_some())

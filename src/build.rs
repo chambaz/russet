@@ -11,13 +11,31 @@ use crate::{
 use laravel::Application;
 use serde::Serialize;
 use std::{
-    collections::VecDeque,
+    collections::{HashSet, VecDeque},
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
 mod audit;
 mod validation;
 use validation::SiteLinks;
+
+tokio::task_local! {
+    // Handlers that render Markdown before SSR must resolve files against the
+    // same output plan as the HTML rewriter, including extensionless files.
+    static PLANNED_FILES: HashSet<PathBuf>;
+}
+
+pub(crate) fn planned_file(path: &str) -> Option<bool> {
+    PLANNED_FILES
+        .try_with(|files| files.contains(Path::new(&path.to_ascii_lowercase())))
+        .ok()
+}
+
+pub(crate) fn planned_linker(site: &SiteUrl) -> Linker<'_> {
+    Linker::new(site, &|path| {
+        planned_file(path).expect("rendering requires a plan")
+    })
+}
 
 /// Options for one build.
 #[derive(Debug, Clone, Default)]
@@ -189,7 +207,7 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
         assets,
         site,
         output,
-        outputs,
+        mut outputs,
         discovery,
     } = Plan::create(app, options).await?;
     let mut timings = BuildTimings {
@@ -233,6 +251,12 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
     let start = Instant::now();
     #[cfg(feature = "inertia")]
     let mut pages = crate::inertia::Pages::default();
+    // A static plan no longer needs collision bookkeeping during rendering.
+    let files = if config.crawl {
+        outputs.files()
+    } else {
+        std::mem::take(&mut outputs).into_files()
+    };
     let rendering = render_pages(
         app,
         config,
@@ -245,7 +269,8 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
         &mut pages,
     );
     let (mut targets, mut links, writing) =
-        crate::provider::with_snapshot(content.clone(), rendering).await?;
+        crate::provider::with_snapshot(content.clone(), PLANNED_FILES.scope(files, rendering))
+            .await?;
     timings.rendering = start.elapsed().saturating_sub(writing);
     timings.writing = writing;
 
@@ -374,14 +399,7 @@ async fn render_pages(
     #[cfg(feature = "inertia")] pages: &mut crate::inertia::Pages,
 ) -> Result<(Vec<ExportTarget>, SiteLinks, Duration)> {
     let mut writing = Duration::ZERO;
-    // A static plan no longer needs collision bookkeeping during rendering.
-    let files = if config.crawl {
-        outputs.files()
-    } else {
-        std::mem::take(&mut outputs).into_files()
-    };
-    let is_file = |path: &str| files.contains(Path::new(&path.to_ascii_lowercase()));
-    let linker = Linker::new(site, &is_file);
+    let linker = planned_linker(site);
     let mut targets = Vec::with_capacity(planned.len());
     let mut queue: VecDeque<_> = planned.into_iter().map(|t| (t, 0usize)).collect();
     let mut discovered = 0;
