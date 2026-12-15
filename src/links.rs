@@ -198,6 +198,7 @@ impl<'a> Linker<'a> {
             let resolved = self.resolve_from(&base.borrow(), link, form);
             #[cfg(feature = "inertia")]
             if form == Form::Published
+                && !link.trim().is_empty()
                 && resolved.is_none()
                 && let Ok(url) = base.borrow().join(link.trim())
                 && self.site.same_origin(&url)
@@ -757,6 +758,8 @@ mod tests {
             let root = site(&format!("https://example.com{prefix}"));
             let linker = Linker::new(&root, &no_files);
             for target in [
+                "",
+                "  ",
                 "/",
                 "/blog",
                 "/a%20b/",
@@ -765,7 +768,7 @@ mod tests {
                 "?q=1",
                 "#local",
             ] {
-                let html = format!(r#"<a href="{target}">go</a>"#);
+                let html = format!(r#"<a href="{target}">go</a><form action="{target}"></form>"#);
                 let (published, original) = linker.rewrite("/page/", &html).unwrap();
                 assert_eq!(linker.inspect("/page/", &published).unwrap(), original);
             }

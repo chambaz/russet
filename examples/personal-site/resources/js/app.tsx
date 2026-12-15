@@ -35,7 +35,7 @@ function Layout({ children }: { children: ReactNode }) {
           Russet<span>.</span>
         </Link>
         <nav aria-label="Main">
-          <Link href={path('/about/')}>About</Link>
+          <Link href={path('/about/')} prefetch>About</Link>
           <Link href={path('/projects/rust/')}>Projects</Link>
           <Link href={path('/blog/')}>Blog</Link>
           <Link href={path('/tags/')}>Tags</Link>

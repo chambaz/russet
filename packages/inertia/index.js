@@ -61,7 +61,9 @@ export function staticClient() {
           },
         }
       } catch {
-        if (signal?.aborted || h.get('purpose') === 'prefetch') throw new HttpCancelledError()
+        if (signal?.aborted) throw new HttpCancelledError()
+        // Inertia stores a prefetched response until a visit consumes it. Reporting
+        // cancellation instead would leave the prefetch unresolved.
         return { status: 409, data: '', headers: { 'x-inertia-location': visit.href } }
       }
     },

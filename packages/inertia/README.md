@@ -1,9 +1,9 @@
 # Static Inertia for Laravel Rust
 
-This release candidate targets Russet `0.1.0-rc.5`. Install it with
-`npm install --save-exact russet-inertia@0.1.0-rc.1`. Use Node 24 for builds.
+This release candidate targets Russet `0.1.0-rc.6`. Install it with
+`npm install --save-exact russet-inertia@0.1.0-rc.2`. Use Node 24 for builds.
 
-The [portfolio](https://github.com/chambaz/russet/tree/v0.1.0-rc.5/examples/personal-site) runs with Laravel Rust 0.3,
+The [portfolio](https://github.com/chambaz/russet/tree/v0.1.0-rc.6/examples/personal-site) runs with Laravel Rust 0.3,
 Inertia 3.8 and React 19. Its Cargo-only edition uses MiniJinja. The `inertia`
 feature selects React for the public pages and keeps the same route list.
 
@@ -17,7 +17,7 @@ Append the Inertia middleware once to the web group.
 In the middleware, return `russet::inertia::configure(config)` from `configure`.
 Call `russet::inertia::capture(page)?` before rendering the root view.
 Use `russet::inertia::vite` for the asset tags as in
-[the example middleware](https://github.com/chambaz/russet/blob/v0.1.0-rc.5/examples/personal-site/src/lib.rs).
+[the example middleware](https://github.com/chambaz/russet/blob/v0.1.0-rc.6/examples/personal-site/src/lib.rs).
 Keep `{{ inertia_head }}` and `{{ inertia }}` in the root template.
 Laravel owns page titles with `serverHead: true`.
 
@@ -28,7 +28,8 @@ uses its relative filename. The publisher resolves it before SSR.
 Use `.inertia_fields(["photo", "minutes"])` to expose selected fields from
 typed or untyped front matter under `page.data` and each listing summary's `data`.
 Use `.template("record").inertia_template("Plate")` to opt in only entries
-with `template: Plate`. Other entries use the `record` view.
+with `template: Plate`. Omit `template` or set `template: record` for the
+MiniJinja view. Other names fail the build.
 The field selection includes all nested
 values of each selected field. Keep raw Markdown HTML disabled for untrusted input.
 

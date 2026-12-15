@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.1.0-rc.6
+
+- Pair this release with `russet-inertia` `0.1.0-rc.2`. A failed prefetch now falls back to a document visit when you follow the link, including while the request is still in flight.
+- Markdown links to extensionless public files and bundle files keep their file URLs in Inertia pages.
+- A collection that uses `inertia_template` accepts the configured MiniJinja view as an explicit front matter template.
+- Empty links and form actions no longer cause a false deployment prefix error.
+
 ## 0.1.0-rc.5
 
 - The optional `inertia` feature exports server-rendered HTML and navigation JSON for public routes and Markdown collections. The React portfolio shows how to mix Inertia and MiniJinja. Existing Cargo-only builds need no changes.

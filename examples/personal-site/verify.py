@@ -13,13 +13,18 @@ import threading
 site = Path("_site")
 
 
-def inspect():
+def inspect(mount):
+    prefix = f"/{mount}" if mount else ""
     pages = json.loads((site / ".russet-manifest.json").read_text())["pages"]
     result = {}
     for page in pages:
         file = site / page["output_path"]
         if file.suffix == ".html" and not page.get("redirect"):
             text = file.read_text()
+            if page["canonical_path"] == "/blog/field-notes/":
+                for path in ("blog/field-notes/PACKING", "CREDITS"):
+                    assert (site / path).is_file()
+                    assert f'href="{prefix}/{path}"' in text
             fields = re.findall(r"<(title|h[1-6]|article)\b[^>]*>(.*?)</\1>", text, re.S)
             result[page["canonical_path"]] = [
                 (tag, "".join(html.unescape(re.sub("<[^>]+>", "", body)).split()))
@@ -46,9 +51,9 @@ def browse(prefix):
 for mount in ["", "portfolio", "preview", "blog"]:
     os.environ["APP_URL"] = f"https://example.org/{mount}"
     subprocess.run(["cargo", "run", "--locked", "--", "russet:build"], check=True)
-    expected = inspect()
+    expected = inspect(mount)
     subprocess.run(["npm", "run", "export"], check=True)
-    actual = inspect()
+    actual = inspect(mount)
     assert expected[0] == actual[0] and expected[2] == actual[2], mount
     for path, fields in expected[1].items():
         assert fields == actual[1][path], (path, fields, actual[1][path])
