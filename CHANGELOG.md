@@ -1,8 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.1.0
 
-- `russet-inertia` `0.1.0-rc.4`: replace `http: staticClient()` with `...staticOptions()` in `createInertiaApp` to keep query strings on initial visits and reloads. Compatible with Russet RC7.
+- Publish `russet` and `russet-inertia` under the same version. Use Laravel Rust 0.3.0 and Rust 1.99 or later. React sites use Inertia 3.8 and Node 24 at build time.
+- Export Laravel routes and Markdown collections with Cargo. Add React and Inertia to selected pages without running a server in production.
+- When upgrading from `russet-inertia` versions before 0.1.0-rc.4, replace `http: staticClient()` with `...staticOptions()` in `createInertiaApp` to preserve query strings on initial visits and reloads.
+- Follow the new portfolio, catalog and React tutorials at [russet.site](https://www.russet.site/docs/).
 
 ## 0.1.0-rc.7
 

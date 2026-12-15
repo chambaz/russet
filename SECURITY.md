@@ -7,5 +7,5 @@ Include the affected Russet version, Rust version, operating system, and a
 minimal example. Describe the expected behavior and the impact. Remove any
 credentials or private site content before sending files.
 
-During the preview, report problems against the latest release candidate or
+Report problems against the latest release or
 `main`. The maintainer will coordinate fixes and disclosure in the private report.

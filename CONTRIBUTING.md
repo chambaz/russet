@@ -39,14 +39,15 @@ For timing and memory comparisons, see [publishing benchmarks](benches/README.md
 
 ## Publishing a release (maintainers)
 
-The first upload (`0.1.0-rc.1`) uses `cargo publish --locked -p russet` locally.
-After that upload, add a [trusted publisher](https://crates.io/docs/trusted-publishing)
-in the crate settings: GitHub repository `chambaz/russet`, workflow `publish.yml`,
-environment `crates-io`. No repository secret is needed.
+Update both package versions, lockfiles, READMEs and the changelog in a PR.
+After CI passes and the PR merges, publish a GitHub release from `main` with
+the Cargo version prefixed by `v`, for example `v0.1.0`. Mark only prerelease
+versions as pre-releases. Publishing the release starts `publish.yml`, which
+uses the `crates-io` environment and trusted publishing. A tag alone does not.
 
-For each subsequent release, update the version, lockfile, install instructions
-and changelog in a PR. After CI passes and the PR merges, publish a GitHub
-release from `main` with the exact tag `v` followed by the Cargo version.
-For example, use `v0.1.0-rc.7` and select **Set as a pre-release** for that
-candidate. Publishing the GitHub release starts the upload. Pushing a tag
-or saving a draft does not.
+Check that the workflow succeeded. From `packages/inertia`, inspect the files
+with `npm pack --dry-run`, then run `npm publish --tag latest` for a regular
+release. Use `--tag rc` for a release candidate.
+
+Once both packages are available, update the website and tutorial CI pins.
+The tutorial tests install both packages from their registries.
