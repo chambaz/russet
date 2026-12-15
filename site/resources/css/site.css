@@ -105,6 +105,19 @@
   --tw-prose-td-borders: var(--border);
 }
 
+/* The examples use native radio navigation, including without JavaScript. */
+input[name="example"]:checked + label {
+  @apply bg-muted text-foreground;
+}
+input[name="example"]:focus-visible + label {
+  @apply outline-2 outline-offset-2 outline-ring;
+}
+#example-routes:checked ~ #panel-routes,
+#example-markdown:checked ~ #panel-markdown,
+#example-inertia:checked ~ #panel-inertia {
+  display: block;
+}
+
 /* Markdown details that the typography plugin does not cover. */
 @layer components {
   .prose :where(h2, h3, h4) {

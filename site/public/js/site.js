@@ -18,7 +18,7 @@ document.querySelectorAll('[data-theme-toggle]').forEach((button) => {
   })
 })
 
-// Copy buttons: for the install command, and for each code block.
+// Copy buttons for code blocks.
 const copy = async (button, text) => {
   try {
     await navigator.clipboard.writeText(text)
@@ -34,11 +34,6 @@ const copy = async (button, text) => {
     button.setAttribute('aria-label', 'Copy')
   }, 2000)
 }
-
-document.querySelectorAll('[data-copy]').forEach((button) => {
-  const source = button.parentElement.querySelector('[data-copy-source]')
-  button.addEventListener('click', () => copy(button, source.textContent))
-})
 
 document.querySelectorAll('.prose pre').forEach((pre) => {
   const button = document.createElement('button')
