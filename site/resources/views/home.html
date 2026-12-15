@@ -1,140 +1,148 @@
 {% extends "layouts.base" %}
-{% from "partials.ui" import icon, button_classes, card_classes %}
-{% block title %}Russet: static publishing for Laravel Rust{% endblock %}
+{% from "partials.ui" import icon, button_classes %}
+{% block title %}Russet: static publishing for Laravel Rust applications{% endblock %}
+{% block description %}Publish Laravel Rust routes and Markdown as static HTML. Use MiniJinja templates or add React and Inertia for interactive pages. Deploy to any static host.{% endblock %}
 {% block body %}
 <main id="main" tabindex="-1">
   <section class="mx-auto flex max-w-6xl flex-col items-center gap-6 px-4 pt-20 pb-16 text-center sm:px-6 sm:pt-28">
     <h1 class="max-w-3xl text-4xl font-semibold tracking-tight text-balance sm:text-6xl">
-      Build static websites as Laravel Rust applications
+      Static publishing for Laravel Rust applications
     </h1>
-    <p class="max-w-2xl text-lg text-pretty text-muted-foreground">
-      Russet renders your routes and Markdown through the application router, and writes plain HTML that any static host can serve. The same application runs as a server while you write.
+    <p class="max-w-2xl text-lg text-balance text-muted-foreground">
+      From simple blogs to interactive web applications, get the flexibility of Laravel Rust with the simplicity of static hosting.
     </p>
     <div class="flex flex-wrap justify-center gap-3">
-      <a href="/docs/installation/" class="{{ button_classes('default', 'lg') }}">Get started {{ icon("arrow-right") }}</a>
+      <a href="#start" class="{{ button_classes('default', 'lg') }}">Get started {{ icon("arrow-right") }}</a>
       <a href="/showcase/" class="{{ button_classes('outline', 'lg') }}">View showcase</a>
     </div>
-    <div class="mt-2 flex max-w-full items-center gap-3 rounded-lg border bg-muted/50 py-1.5 pr-1.5 pl-4 font-mono text-sm">
-      <span class="text-muted-foreground select-none">$</span>
-      <code data-copy-source class="overflow-x-auto whitespace-nowrap">cargo add russet@=0.1.0-rc.7</code>
-      <button type="button" class="{{ button_classes('ghost', 'icon') }} size-7" data-copy aria-label="Copy the command">
-        {{ icon("copy", "copy-icon") }}{{ icon("check", "check-icon hidden") }}
-      </button>
-    </div>
   </section>
 
-  <section aria-labelledby="example-title" class="mx-auto max-w-6xl px-4 pb-20 sm:px-6">
-    <h2 id="example-title" class="sr-only">Example</h2>
-    <div class="grid gap-4 lg:grid-cols-5">
-      <div class="prose prose-site max-w-none min-w-0 lg:col-span-3 [&_figure]:my-0 [&_pre]:min-h-full">
-        {{ "```rust title=\"src/app.rs\"
-Application::configure()
-    .with_providers(|providers| {
-        providers.add(RussetServiceProvider);
-    })
-    .with_config(|config, _| {
-        config
-            .section_mut::<RussetConfig>()
-            // Publish every GET route without parameters.
-            .export_routes(true)
-            .collection(
-                MarkdownCollection::new(\"blog\")
-                    .index(\"/blog/\", \"blog.index\")
-                    .feed(\"/blog/rss.xml\"),
-            );
-    })
-```" | markdown }}
-      </div>
-      <div class="prose prose-site max-w-none min-w-0 lg:col-span-2 [&_figure]:my-0">
-        {{ "```text title=\"Terminal\"
-$ laravel russet:build
-Building static site...
-Published 24 pages, 1 collection and 12 assets
-to ./_site in 41 ms
+  <fieldset class="mx-auto min-w-0 max-w-6xl px-4 pb-20 text-center sm:px-6">
+    <legend class="sr-only">Choose a publishing example</legend>
+    {% set examples = [
+      ("routes", "Routes", "/docs/routes/", "Export routes",
+       'config.section_mut::<RussetConfig>()
+    .route("/")
+    .route("/about")
+    .routes_from(
+        "/projects/{slug}",
+        ["rust", "laravel"],
+    );',
+       'index.html
+about/index.html
+projects/rust/index.html
+projects/laravel/index.html
+sitemap.xml'),
+      ("markdown", "Markdown", "/docs/collections/", "Publish a collection",
+       'config.section_mut::<RussetConfig>()
+    .collection(
+        MarkdownCollection::new("posts")
+            .index("/", "home")
+            .template("article")
+            .feed("/rss.xml"),
+    );',
+       'index.html
+posts/hello/index.html
+posts/second/index.html
+rss.xml
+sitemap.xml'),
+      ("inertia", "Inertia + React", "/docs/inertia/", "Build a React site",
+       'config.section_mut::<RussetConfig>()
+    .inertia(true)
+    .route("/")
+    .route("/moon");
 
-$ ls _site
-index.html  about/  blog/  css/
-sitemap.xml  404.html
-```" | markdown }}
+// In your Laravel handler:
+inertia::render("Article", props! { title => "Moon" })',
+       'index.html
+moon/index.html
+_russet/inertia/index.json
+_russet/inertia/moon/index.json
+build/assets/
+sitemap.xml')
+    ] %}
+    {% for id, label, href, action, code, output in examples %}
+    <input type="radio" name="example" id="example-{{ id }}" aria-controls="panel-{{ id }}" class="sr-only" {% if loop.first %}checked{% endif %}>
+    <label for="example-{{ id }}" class="inline-flex min-h-11 cursor-pointer items-center rounded-md px-2 text-sm font-medium text-muted-foreground hover:text-foreground sm:px-4">{{ label }}</label>
+    {% endfor %}
+    {% for id, label, href, action, code, output in examples %}
+    <div id="panel-{{ id }}" class="mt-5 hidden text-left">
+      <div class="prose prose-site grid max-w-none gap-4 lg:grid-cols-5 [&_figure]:my-0 [&_pre]:mb-0">
+        <div class="min-w-0 lg:col-span-3">{{ ('```rust title="src/lib.rs"\n' ~ code ~ '\n```') | markdown }}</div>
+        <div class="min-w-0 lg:col-span-2">{{ ('```text title="Generated files · _site/"\n' ~ output ~ '\n```') | markdown }}</div>
       </div>
+      <a href="{{ href }}" class="mt-4 inline-flex items-center gap-1 text-sm font-medium underline-offset-4 hover:underline">{{ action }} {{ icon("arrow-right", "size-4") }}</a>
     </div>
-  </section>
+    {% endfor %}
+  </fieldset>
 
   <section aria-labelledby="showcase-title" class="border-t">
     <div class="mx-auto max-w-6xl px-4 py-20 sm:px-6">
       <h2 id="showcase-title" class="mb-10 text-center text-3xl font-semibold tracking-tight">Built with Russet</h2>
       <ul role="list" class="grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-6 lg:grid-cols-4">
         {% for slug, name, description in [
-          ["sidereal", "Sidereal", "Interactive star atlas"],
-          ["dayline", "Dayline", "NYC subway planner"],
-          ["monochrome", "Monochrome", "Photography magazine"],
-          ["mise", "Mise", "Cookbook and meal planner"]
+          ["sidereal", "Sidereal", "Compare 2,848 stars. Inertia keeps your selections as you browse."],
+          ["dayline", "Dayline", "Plan a subway trip with 6,241 timetables generated from NYC transit data."],
+          ["monochrome", "Monochrome", "Browse 10,000 photography records in MiniJinja and open interactive essays in React."],
+          ["mise", "Mise", "Browse static recipes and save a private meal plan in a live Laravel Rust app."]
         ] %}
         <li>
           <a class="group block rounded-lg" href="/showcase/#{{ slug }}">
             <img src="/showcase/{{ slug }}.webp" alt="" loading="lazy" width="1035" height="660" class="w-full rounded-lg outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10">
             <h3 class="mt-3 font-semibold underline-offset-4 group-hover:underline">{{ name }}</h3>
-            <p class="text-sm text-muted-foreground">{{ description }}</p>
+            <p class="mt-1 text-pretty text-muted-foreground sm:text-sm">{{ description }}</p>
           </a>
         </li>
         {% endfor %}
       </ul>
       <div class="mt-10 flex justify-center">
-        <a href="/showcase/" class="{{ button_classes('default', 'lg') }}">Explore the showcase {{ icon("arrow-right") }}</a>
+        <a href="/showcase/" class="{{ button_classes('outline', 'lg') }}">Explore the showcase {{ icon("arrow-right") }}</a>
       </div>
     </div>
   </section>
 
   <section aria-labelledby="features-title" class="border-t bg-muted/30">
     <div class="mx-auto max-w-6xl px-4 py-20 sm:px-6">
-      <div class="mx-auto mb-12 max-w-2xl text-center">
-        <h2 id="features-title" class="text-3xl font-semibold tracking-tight">One application, two modes</h2>
-        <p class="mt-3 text-muted-foreground">Write handlers, views and Markdown as in any Laravel Rust application. Russet adds what a static website needs.</p>
-      </div>
-      <ul role="list" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {% for feature in [
-          {"icon": "route", "title": "Routes are pages", "text": "Each page goes through the router, the middleware and the views of your application. Handlers can read services, files and databases.", "href": "/docs/routes/"},
-          {"icon": "file-text", "title": "Typed Markdown", "text": "Collections of Markdown files with TOML or YAML front matter, read into your own Rust types. A file that does not match fails the build.", "href": "/docs/collections/"},
-          {"icon": "shield-check", "title": "Safe builds", "text": "A build writes to a staging folder, and replaces the output only when every page succeeds. A failed build changes nothing.", "href": "/docs/deployment/"},
-          {"icon": "link", "title": "Links that work", "text": "Links get the path prefix and the trailing slash of the published site. Builds fail on missing internal pages, files and heading anchors.", "href": "/docs/links/"},
-          {"icon": "refresh", "title": "A fast dev loop", "text": "Run the application as a server. Pages reload when you edit content, views or files, and drafts show while you write.", "href": "/docs/development/"},
-          {"icon": "rocket", "title": "Deploy anywhere", "text": "The output is HTML, feeds, a sitemap and your assets. Any static host can serve it, with no Rust on the server.", "href": "/docs/deployment/"}
+      <h2 id="features-title" class="mb-10 text-3xl font-semibold tracking-tight text-balance">From Laravel routes to static files</h2>
+      <dl class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {% for name, title, text, guide in [
+          ("route", "Route-first publishing", "Choose public routes or generate a page for each record in a database, API or local file.", "routes"),
+          ("file-text", "Typed Markdown", "Check YAML or TOML front matter against your Rust types before publishing a collection.", "collections"),
+          ("link", "React and Inertia", "Serve HTML on the first visit. Load JSON for the next page and keep your React layout on screen.", "inertia"),
+          ("search", "Static search", "Combine articles and application records in a JSON index that visitors can search in the browser.", "search"),
+          ("image", "Image processing", "Resize and crop images at build time. Give browsers a choice of sizes for different screens.", "assets"),
+          ("rss", "SEO and feeds", "Generate canonical links, social previews and a sitemap. Publish new posts through RSS or Atom.", "seo"),
+          ("refresh", "Live development", "Preview drafts in Laravel and see the page reload when you edit a template or Markdown file.", "development"),
+          ("shield-check", "Build validation", "Catch broken links, missing headings and conflicting paths before replacing the previous build.", "validation"),
+          ("rocket", "Deploy anywhere", "Upload the generated files to a static host. The public site needs no Rust or Node process.", "deployment")
         ] %}
-        <li class="{{ card_classes() }} gap-3 px-6">
-          <span class="grid size-9 place-items-center rounded-md border bg-background">{{ icon(feature.icon, "size-4") }}</span>
-          <h3 class="font-semibold leading-none">{{ feature.title }}</h3>
-          <p class="text-sm text-muted-foreground">{{ feature.text }}</p>
-          <a href="{{ feature.href }}" class="mt-auto inline-flex items-center gap-1 text-sm font-medium underline-offset-4 hover:underline">Read more<span class="sr-only"> about {{ feature.title | lower }}</span> {{ icon("chevron-right", "size-3.5") }}</a>
-        </li>
+        <div class="relative rounded-xl border bg-card p-6 hover:border-ring">
+          <dt class="font-semibold">
+            {{ icon(name, "mb-4 size-6") }}
+            <a href="/docs/{{ guide }}/" class="flex items-center justify-between gap-2 after:absolute after:inset-0 after:rounded-xl">{{ title }} {{ icon("chevron-right", "size-4") }}</a>
+          </dt>
+          <dd class="mt-2 text-pretty text-muted-foreground sm:text-sm">{{ text }}</dd>
+        </div>
         {% endfor %}
-      </ul>
+      </dl>
     </div>
   </section>
 
-  <section aria-labelledby="steps-title" class="mx-auto max-w-6xl px-4 py-20 sm:px-6">
-    <h2 id="steps-title" class="mb-10 text-center text-3xl font-semibold tracking-tight">From application to static website</h2>
-    <ol role="list" class="grid gap-8 md:grid-cols-3">
-      {% for step in [
-        {"title": "Write the application", "text": "Add routes, handlers and MiniJinja views. Put Markdown in `content/`. Run it with `laravel serve`."},
-        {"title": "Select what to publish", "text": "Export routes, add Markdown collections, and add route providers for pages with parameters, such as one page for each product."},
-        {"title": "Build and deploy", "text": "Run `laravel russet:build`, and upload `_site/` to any static host. Run `russet:check` in CI to catch broken links."}
-      ] %}
-      <li class="flex flex-col gap-3">
-        <span class="grid size-8 place-items-center rounded-full border font-mono text-sm">{{ loop.index }}</span>
-        <h3 class="font-semibold">{{ step.title }}</h3>
-        <p class="text-sm text-muted-foreground [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.8125rem] [&_code]:text-foreground">{{ step.text | markdown(inline=true) }}</p>
-      </li>
-      {% endfor %}
-    </ol>
-  </section>
-
-  <section class="border-t">
-    <div class="mx-auto flex max-w-6xl flex-col items-center gap-5 px-4 py-20 text-center sm:px-6">
-      <h2 class="text-3xl font-semibold tracking-tight">Start with one page</h2>
-      <p class="max-w-xl text-muted-foreground">Add Russet to a Laravel Rust application, export the home page, and build. Add Markdown when you need it.</p>
-      <div class="flex flex-wrap justify-center gap-3">
-        <a href="/docs/installation/" class="{{ button_classes('default', 'lg') }}">Read the installation guide {{ icon("arrow-right") }}</a>
-        <a href="{{ repository }}" class="{{ button_classes('outline', 'lg') }}">{{ icon("github") }} View on GitHub</a>
+  <section id="start" aria-labelledby="start-title" class="scroll-mt-14 border-t">
+    <div class="mx-auto max-w-6xl px-4 py-20 sm:px-6">
+      <h2 id="start-title" class="mb-10 text-3xl font-semibold tracking-tight">Get started</h2>
+      <div class="grid gap-8 lg:grid-cols-2">
+        {% for title, text, command, anchor, action in [
+          ("Create a new site", "Install the CLI and create a Markdown site with Rust and Cargo.", "cargo install russet --version '=0.1.0-rc.7' --locked --no-default-features\nrusset new notes\ncd notes\ncargo run -- russet:build", "start-a-new-site", "Preview the starter"),
+          ("Add to an existing application", "Run this in your Laravel Rust project, then register the provider.", "cargo add russet@=0.1.0-rc.7", "register-the-service-provider", "Register the provider")
+        ] %}
+        <div class="min-w-0">
+          <h3 class="text-xl font-semibold">{{ title }}</h3>
+          <p class="mt-2 text-pretty text-muted-foreground">{{ text }}</p>
+          <div class="prose prose-site max-w-none [&_pre]:pr-12 [&_code]:whitespace-pre-wrap [&_code]:wrap-anywhere [&_button]:opacity-100">{{ ('```sh\n' ~ command ~ '\n```') | markdown }}</div>
+          <a href="/docs/installation/#{{ anchor }}" class="inline-flex items-center gap-2 font-medium underline-offset-4 hover:underline">{{ action }} {{ icon("arrow-right", "size-4") }}</a>
+        </div>
+        {% endfor %}
       </div>
     </div>
   </section>
