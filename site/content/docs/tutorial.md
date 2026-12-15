@@ -6,23 +6,24 @@ description: Start with a Laravel Rust application, publish three projects and a
 
 ## Start a site
 
-Follow [Installation](/docs/installation/) to create a Laravel Rust 0.3.0
-application and add Russet. For a finished version, clone the repository
-and run the [personal site](https://github.com/chambaz/russet/tree/main/examples/personal-site).
-All paths below are relative to the application folder.
+Install the [standalone CLI](/docs/installation/#start-a-new-site). Start a separate project so you can replace the starter views without losing your work:
+
+```sh
+russet new portfolio
+cd portfolio
+```
+
+Keep `src/main.rs` and `Cargo.toml`. Replace `src/lib.rs` and the views below. The new configuration registers `blog` instead of the starter's `posts`, so the old posts and Atom feed will no longer appear.
 
 ## Add the handlers
 
-The following complete application uses the same routes in development and
-during a build. In a minimal application put this in `src/main.rs`. If you
-already have an application, merge the provider, configuration and routes
-into your existing builder. Keep a single handler for each URL.
+The router answers requests for `/projects/{slug}`. `routes_from` tells the build which three values to use. The collection registers its own routes.
 
-```rust title="src/main.rs"
-use laravel::{Application, prelude::*, view::View};
+```rust title="src/lib.rs"
+use laravel::{Application, foundation::ApplicationBuilder, prelude::*, view::View};
 use russet::{MarkdownCollection, RussetConfig, RussetServiceProvider};
 
-fn main() -> std::process::ExitCode {
+pub fn configure() -> ApplicationBuilder {
     Application::configure()
         .with_providers(|providers| {
             providers.add(RussetServiceProvider);
@@ -43,7 +44,6 @@ fn main() -> std::process::ExitCode {
                 route.get("/projects/{slug}", project);
             });
         })
-        .run()
 }
 
 async fn home() -> View {
@@ -57,7 +57,7 @@ async fn project(Params(slug): Params<String>) -> View {
 
 ## Share a layout
 
-Create these three files. The archive and article pages use the built-in
+Replace `base.html` and `home.html`, then create `project.html` in `resources/views/`. The archive and article pages use the built-in
 views until you [supply your own](/docs/templates/#default-views).
 
 ```html title="resources/views/base.html"
@@ -89,8 +89,7 @@ views until you [supply your own](/docs/templates/#default-views).
 
 ## Write the journal
 
-Create `content/blog/`. Save the following post and make two more with
-different filenames, dates and titles.
+Create `content/blog/` and add these three posts.
 
 ```markdown title="content/blog/first.md"
 ---
@@ -102,6 +101,26 @@ tags: [rust]
 Read about [the project](/projects/rust/).
 ```
 
+```markdown title="content/blog/second.md"
+---
+title: Learning Laravel
+date: 2025-01-02
+tags: [laravel]
+---
+
+See [the Laravel project](/projects/laravel/).
+```
+
+```markdown title="content/blog/third.md"
+---
+title: Publishing the site
+date: 2025-01-03
+tags: [rust]
+---
+
+See [the Russet project](/projects/russet/).
+```
+
 The archive at `/blog/` now links to page two. The tag archive is at
 `/tags/rust/`. To require an author for every post, add an `author` field
 to each file and follow the [typed front matter example](/docs/collections/#front-matter).
@@ -110,9 +129,10 @@ to each file and follow the [typed front matter example](/docs/collections/#fron
 
 Set `APP_URL` in your application's environment to the public address,
 including a path prefix if needed. For local experiments, use
-`APP_URL=http://127.0.0.1:4400`.
+the following commands:
 
 ```sh
+export APP_URL=http://127.0.0.1:4400
 cargo run -- russet:list
 cargo run -- russet:check
 cargo run -- russet:build
@@ -120,11 +140,12 @@ cargo run -- russet:serve --port 4400
 ```
 
 Open the preview address printed by the last command. Follow a project link,
-visit both journal pages and check the feed. Press Ctrl+C to stop the server.
-If you used a local URL, set the public URL and rebuild. Upload the contents
-of `_site/` using the [deployment guide](/docs/deployment/).
+open **Journal** and select **Older** to see the second page. Return home and select **Subscribe** to check the RSS feed. Press Ctrl+C to stop the server.
+Set the public URL and rebuild. Follow the [deployment guide](/docs/deployment/) to upload `_site/` without `.russet-manifest.json`.
 
 ## Try the React edition
+
+To add React from scratch, follow [Build your first Inertia site](/docs/inertia/). The commands below are for the repository example only.
 
 The [portfolio](https://github.com/chambaz/russet/tree/main/examples/personal-site)
 also includes an optional Inertia edition. In that folder, use Node 24 to run:

@@ -6,7 +6,7 @@
 
 Russet publishes a [Laravel Rust](https://laravel.com/rust) application as a static website. It renders your routes and Markdown collections through the application router, and writes HTML that any static host can serve.
 
-**Documentation: [russet.up.railway.app](https://russet.up.railway.app)**
+**Documentation: [www.russet.site](https://www.russet.site)**
 
 > [!NOTE]
 > Russet 0.1.0-rc.7 is a release candidate for Laravel Rust 0.3.0. It is an independent project, not an official Laravel package.
@@ -16,9 +16,9 @@ Russet publishes a [Laravel Rust](https://laravel.com/rust) application as a sta
 | 0.1.0-rc.7 | 0.3.0 | 1.99 |
 
 Try the [personal site](https://github.com/chambaz/russet/tree/main/examples/personal-site) with Cargo, or
-follow the [portfolio tutorial](https://russet.up.railway.app/docs/tutorial/).
+follow the [portfolio tutorial](https://www.russet.site/docs/tutorial/).
 
-The repository also includes an optional [React and Inertia edition](https://github.com/chambaz/russet/tree/main/packages/inertia).
+Follow the [React and Inertia tutorial](https://www.russet.site/docs/inertia/) to add interactive pages.
 It renders public pages during the build and publishes HTML and navigation JSON
 for a static host. Pair the `inertia` feature with `russet-inertia`
 `0.1.0-rc.4` and Inertia `3.8`. The portfolio uses the local browser package.
@@ -34,16 +34,17 @@ cd notes
 cargo run -- russet:build
 ```
 
-Commit `Cargo.lock`. See [the migration guide](https://russet.up.railway.app/docs/guides/zola/).
+Commit `Cargo.lock`.
 
+## Existing Laravel Rust application
 
-Add the package to a Laravel Rust application:
+Skip this section if you used `russet new`. Otherwise, add the package:
 
 ```sh
 cargo add russet@=0.1.0-rc.7
 ```
 
-Register the service provider, and publish every route without parameters:
+Register the service provider and select a public page:
 
 ```rust
 use russet::{RussetConfig, RussetServiceProvider};
@@ -53,7 +54,7 @@ Application::configure()
         providers.add(RussetServiceProvider);
     })
     .with_config(|config, _| {
-        config.section_mut::<RussetConfig>().export_routes(true);
+        config.section_mut::<RussetConfig>().route("/");
     })
 ```
 
@@ -64,16 +65,16 @@ laravel russet:build   # write the site to _site/
 laravel russet:serve   # preview it on http://127.0.0.1:8080
 ```
 
-Upload `_site/` to any static host. Read the [installation guide](https://russet.up.railway.app/docs/installation/) for the next steps.
+Set `APP_URL` to the public URL before the final build. Upload the contents of `_site/` without `.russet-manifest.json`. Read the [deployment guide](https://www.russet.site/docs/deployment/) for the next steps.
 
 ## Features
 
-- [Route export](https://russet.up.railway.app/docs/routes/): routes, redirects and files, with route providers for pages with parameters, and opt-in crawling.
-- [Markdown collections](https://russet.up.railway.app/docs/collections/): typed front matter, page bundles, pagination, taxonomies such as tags, and RSS and Atom feeds.
-- [Markdown](https://russet.up.railway.app/docs/markdown/): syntax highlighting, heading anchors, GitHub alerts and safe defaults.
-- [Links](https://russet.up.railway.app/docs/links/): deployment prefixes, trailing slashes, and validation of internal HTML links and anchors.
-- [Development](https://russet.up.railway.app/docs/development/): content reload, live reload and drafts in the application server.
-- [Deployment](https://russet.up.railway.app/docs/deployment/): staged builds that replace the output only when every page succeeds.
+- [Route export](https://www.russet.site/docs/routes/): routes, redirects and files, with route providers for pages with parameters, and opt-in crawling.
+- [Markdown collections](https://www.russet.site/docs/collections/): typed front matter, page bundles, pagination, taxonomies such as tags, and RSS and Atom feeds.
+- [Markdown](https://www.russet.site/docs/markdown/): syntax highlighting, heading anchors, GitHub alerts and safe defaults.
+- [Links](https://www.russet.site/docs/links/): deployment prefixes, trailing slashes, and validation of internal HTML links and anchors.
+- [Development](https://www.russet.site/docs/development/): content reload, live reload and drafts in the application server.
+- [Deployment](https://www.russet.site/docs/deployment/): staged builds that replace the output only when every page succeeds.
 
 ## Repository
 

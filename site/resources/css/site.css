@@ -112,6 +112,7 @@
   }
   .prose :where(code):not(:where(pre *)) {
     @apply rounded-md bg-muted px-1.5 py-0.5;
+    overflow-wrap: anywhere;
   }
   .prose :where(a) {
     @apply decoration-muted-foreground/40 underline-offset-4 hover:decoration-foreground;

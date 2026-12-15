@@ -6,6 +6,9 @@
 :{$PORT:8080} {
 	@apex host russet.site
 	redir @apex https://www.russet.site{uri} 308
+	# Earlier crate READMEs link to the retired guide.
+	@legacy path /docs/guides/zola /docs/guides/zola/
+	redir @legacy /docs/installation/ 301
 
 	root * /srv
 	encode zstd gzip

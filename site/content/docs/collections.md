@@ -141,14 +141,14 @@ Term pages have pages of the size that `.paginate()` sets: page 2 of `rust` is `
 
 ## React views
 
-In the repository edition, use `.inertia("Post")` for entries and
+With [Inertia enabled](/docs/inertia/), use `.inertia("Post")` for entries and
 `.index_inertia("/blog/", "Blog")` for the listing. The post receives
 `page` and rendered `content`. Choose public front matter fields with
 `.inertia_fields(["by", "minutes"])`. Each selected field includes all its
 nested values in the public HTML and JSON.
 
 To keep most entries in MiniJinja, use `.template("record").inertia_template("Plate")`.
-Only entries with `template: Plate` use that React component.
+Only entries with `template: Plate` use that React component. See [Markdown and mixed pages](/docs/inertia-pages/) for a working example.
 
 ## Feeds
 
