@@ -1,7 +1,7 @@
 # Static Inertia for Laravel Rust
 
-This release candidate targets Russet `0.1.0-rc.7`. Install it with
-`npm install --save-exact russet-inertia@0.1.0-rc.4`. Use Node 24 for builds.
+Use this package with Russet `0.1.0`. Install it with
+`npm install --save-exact russet-inertia@0.1.0`. Use Node 24 for builds.
 
 Follow [Build your first Inertia site](https://www.russet.site/docs/inertia/)
 for a complete Laravel app, Vite configuration, npm scripts and React layout.
@@ -20,7 +20,7 @@ Append the Inertia middleware once to the web group.
 In the middleware, return `russet::inertia::configure(config)` from `configure`.
 Call `russet::inertia::capture(page)?` before rendering the root view.
 Use `russet::inertia::vite` for the asset tags as in
-[the example middleware](https://github.com/chambaz/russet/blob/v0.1.0-rc.7/examples/personal-site/src/lib.rs).
+[the example middleware](https://github.com/chambaz/russet/blob/v0.1.0/examples/personal-site/src/lib.rs).
 Keep `{{ inertia_head }}` and `{{ inertia }}` in the root template.
 Laravel owns page titles with `serverHead: true`.
 

@@ -9,11 +9,11 @@ Russet publishes a [Laravel Rust](https://laravel.com/rust) application as a sta
 **Documentation: [www.russet.site](https://www.russet.site)**
 
 > [!NOTE]
-> Russet 0.1.0-rc.7 is a release candidate for Laravel Rust 0.3.0. It is an independent project, not an official Laravel package.
+> Russet is an independent project, not an official Laravel package.
 
 | Russet | Laravel Rust | Minimum Rust |
 |---|---|---|
-| 0.1.0-rc.7 | 0.3.0 | 1.99 |
+| 0.1.0 | 0.3.0 | 1.99 |
 
 Try the [personal site](https://github.com/chambaz/russet/tree/main/examples/personal-site) with Cargo, or
 follow the [portfolio tutorial](https://www.russet.site/docs/tutorial/).
@@ -21,14 +21,14 @@ follow the [portfolio tutorial](https://www.russet.site/docs/tutorial/).
 Follow the [React and Inertia tutorial](https://www.russet.site/docs/inertia/) to add interactive pages.
 It renders public pages during the build and publishes HTML and navigation JSON
 for a static host. Pair the `inertia` feature with `russet-inertia`
-`0.1.0-rc.4` and Inertia `3.8`. The portfolio uses the local browser package.
+`0.1.0` and Inertia `3.8`. The portfolio uses the local browser package.
 Builds fail on broken internal links by default. Use
 `fail_on_broken_links(false)` to publish with warnings.
 
 ## Quick start
 
 ```sh
-cargo install russet --version '=0.1.0-rc.7' --locked --no-default-features
+cargo install russet --version '=0.1.0' --locked --no-default-features
 russet new notes
 cd notes
 cargo run -- russet:build
@@ -41,7 +41,7 @@ Commit `Cargo.lock`.
 Skip this section if you used `russet new`. Otherwise, add the package:
 
 ```sh
-cargo add russet@=0.1.0-rc.7
+cargo add russet@=0.1.0
 ```
 
 Register the service provider and select a public page:
