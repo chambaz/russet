@@ -128,23 +128,6 @@ sitemap.xml')
     </div>
   </section>
 
-  <section aria-labelledby="steps-title" class="mx-auto max-w-6xl px-4 py-20 sm:px-6">
-    <h2 id="steps-title" class="mb-10 text-3xl font-semibold tracking-tight">How it works</h2>
-    <ol role="list" class="grid gap-8 md:grid-cols-3">
-      {% for step in [
-        {"title": "Write the application", "text": "Use Laravel handlers, MiniJinja views and React components in the same application. Put Markdown in `content/`."},
-        {"title": "Select what to publish", "text": "Export routes, add Markdown collections, and add route providers for pages with parameters, such as one page for each product."},
-        {"title": "Build and deploy", "text": "Run `cargo run -- russet:build` for templates or `npm run export` with the Inertia setup. Publish the contents of `_site/`."}
-      ] %}
-      <li class="flex flex-col gap-3">
-        <span class="grid size-8 place-items-center rounded-full border font-mono text-sm">{{ loop.index }}</span>
-        <h3 class="font-semibold">{{ step.title }}</h3>
-        <p class="text-sm text-muted-foreground [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.8125rem] [&_code]:text-foreground">{{ step.text | markdown(inline=true) }}</p>
-      </li>
-      {% endfor %}
-    </ol>
-  </section>
-
   <section id="start" aria-labelledby="start-title" class="scroll-mt-14 border-t">
     <div class="mx-auto max-w-6xl px-4 py-20 sm:px-6">
       <h2 id="start-title" class="mb-10 text-3xl font-semibold tracking-tight">Get started</h2>
