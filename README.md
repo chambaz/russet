@@ -65,7 +65,7 @@ laravel russet:build   # write the site to _site/
 laravel russet:serve   # preview it on http://127.0.0.1:8080
 ```
 
-Upload `_site/` to any static host. Read the [installation guide](https://www.russet.site/docs/installation/) for the next steps.
+Set `APP_URL` to the public URL before the final build. Upload the contents of `_site/` without `.russet-manifest.json`. Read the [deployment guide](https://www.russet.site/docs/deployment/) for the next steps.
 
 ## Features
 

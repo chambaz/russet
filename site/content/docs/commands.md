@@ -3,7 +3,7 @@ title: Commands
 description: The site commands and their options.
 ---
 
-Russet adds four commands to your application. Run them with the [Laravel CLI](https://laravel.com/rust/docs/installation#installing-the-laravel-cli) from any folder of the application, such as `laravel russet:build`. Without the CLI, run them with Cargo, such as `cargo run -- russet:build`.
+Russet adds four commands to your application. Run them with the [Laravel CLI](https://laravel.com/rust/docs/installation#installing-the-laravel-cli), such as `laravel russet:build`. Without the CLI, run them with Cargo from the application root, such as `cargo run -- russet:build`. In a workspace, change into the application directory first so relative paths resolve there.
 
 ## Choose the command
 

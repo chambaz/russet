@@ -50,7 +50,12 @@ A route that redirects is published as a redirect page, so redirects work on any
 ## Caddy
 
 ```text title="Caddyfile"
-:80 {
+{
+	admin off
+	auto_https off
+}
+
+:{$PORT:8080} {
 	root * /srv
 	encode zstd gzip
 	file_server {

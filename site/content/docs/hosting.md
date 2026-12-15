@@ -77,6 +77,17 @@ The runner discards the workspace after deployment. Keep the manifest in reusabl
 
 ## Cloudflare Pages
 
+Check for `_site/404.html` first. The starter exports it. The [React reader](/docs/inertia/) only exports two articles, so add a standalone file to `public/` before rebuilding that project:
+
+```html title="public/404.html"
+<!doctype html>
+<html lang="en"><title>Page not found</title>
+<h1>Page not found</h1>
+<a href="/">Return home</a></html>
+```
+
+This file assumes a root deployment. Use either the file or a `/404.html` route, never both. Without a top-level `404.html`, Pages can return the home page for missing URLs.
+
 Create a Direct Upload project and note its project name and domain. For a project named `my-notes`, run these commands in a shell with Node and Rust:
 
 ```sh
@@ -89,7 +100,7 @@ npx wrangler login
 npx wrangler pages deploy "$upload" --project-name=my-notes --branch=main
 ```
 
-Use the project's production branch. Keep the top-level `404.html` so a missing file does not fall back to the home page.
+Use the project's production branch.
 
 ## Netlify
 

@@ -2,17 +2,17 @@
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import tempfile
 import tomllib
 
+from verify_tutorials import add_provider, copy_files
+
 root = Path(__file__).resolve().parents[1]
 target = Path(os.environ.get("CARGO_TARGET_DIR", root / "target")).resolve()
 version = tomllib.loads((root / "Cargo.toml").read_text())["package"]["version"]
 package = target / "package" / f"russet-{version}"
-docs = root / "site/content/docs"
 assert (package / "resources/views/post.html").exists()
 assert not (package / "site").exists()
 with tempfile.TemporaryDirectory() as tmp:
@@ -25,20 +25,17 @@ name = "portfolio"
 version = "0.1.0"
 edition = "2024"
 
+[lib]
+name = "app"
+
 [dependencies]
 russet = {{ path = {json.dumps(str(package))} }}
 laravel-rust = {{ version = "=0.3.0", default-features = false, features = ["minijinja"] }}
 async-trait = "0.1"
 ''')
-    tutorial = (docs / "tutorial.md").read_text()
-    for path, body in re.findall(r'^```\w+ title="([^"]+)"\n(.*?)^```', tutorial, re.M | re.S):
-        file = app / path
-        assert file.resolve().is_relative_to(app)
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text(body)
+    copy_files(app, "tutorial")
+    shutil.copy(package / "starter/src/main.rs", app / "src/main.rs")
     posts = app / "content/blog"
-    for i in (2, 3):
-        (posts / f"post-{i}.md").write_text(f"---\ntitle: Post {i}\ndate: 2025-01-0{i}\n---\nBody\n")
 
     def build():
         subprocess.run(["cargo", "run", "--", "russet:build"], cwd=app, env=env, check=True)
@@ -46,10 +43,8 @@ async-trait = "0.1"
             assert (app / "_site" / path / "index.html").exists(), path
 
     build()
-    source = app / "src/main.rs"
-    provider = (docs / "routes.md").read_text().split("```rust\nuse laravel::Application;\n")[1].split("```")[0]
-    source.write_text(re.sub(r'\.routes_from\(.*\)', '.route_provider(Projects)', source.read_text()) + provider)
-    (app / "projects.txt").write_text("rust\nlaravel\nrusset\n")
+    source = app / "src/lib.rs"
+    add_provider(app)
     build()
 
     for action in ("check", "build"):

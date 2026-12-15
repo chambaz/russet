@@ -21,14 +21,28 @@ def snippets(page):
     return dict(re.findall(r'^```\w+ title="([^"]+)"\n(.*?)^```$', text, re.M | re.S))
 
 
+def copy_files(folder, page):
+    for filename, body in snippets(page).items():
+        path = folder / filename
+        assert path.resolve().is_relative_to(folder)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body)
+
+
 def create(parent, name, page):
     run(parent, "russet", "new", name)
     folder = parent / name
-    for filename, body in snippets(page).items():
-        path = folder / filename
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(body)
+    copy_files(folder, page)
     return folder
+
+
+def add_provider(folder):
+    files = snippets("routes")
+    (folder / "projects.txt").write_text(files["projects.txt"])
+    lib = folder / "src/lib.rs"
+    code, count = re.subn(r"\.routes_from\(.*\)", ".route_provider(Projects)", lib.read_text())
+    assert count == 1
+    lib.write_text(code + "\n" + files["src/lib.rs"])
 
 
 def portfolio(parent):
@@ -39,12 +53,7 @@ def portfolio(parent):
         assert (out / path).is_file(), path
 
     run(folder, "cargo", "add", "async-trait")
-    files = snippets("routes")
-    (folder / "projects.txt").write_text(files["projects.txt"])
-    lib = folder / "src/lib.rs"
-    code, count = re.subn(r"\.routes_from\(.*\)", ".route_provider(Projects)", lib.read_text())
-    assert count == 1
-    lib.write_text(code + "\n" + files["src/lib.rs"])
+    add_provider(folder)
     run(folder, "cargo", "run", "--", "russet:check")
 
 

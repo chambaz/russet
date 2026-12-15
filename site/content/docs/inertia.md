@@ -61,7 +61,7 @@ Create `package.json` in the same directory as `Cargo.toml`.
 }
 ```
 
-Run these commands once. The exporter uses `cargo run --locked`, so the first build needs a Cargo lockfile. Commit both lockfiles. On a fresh checkout use `npm ci` instead of `npm install`.
+Run these commands once. The exporter uses `cargo run --locked`, so the first build needs a Cargo lockfile. Commit both lockfiles. Add `public/build/`, `public/hot` and `bootstrap/ssr/` to `.gitignore`. On a fresh checkout use `npm ci` instead of `npm install`.
 
 ```sh
 cargo generate-lockfile
