@@ -2,7 +2,7 @@
 use crate::{
     BuildError, BuildOptions, ContentRepository, Result, RussetConfig,
     paths::{
-        encode_segment, ensure_no_symlink, ensure_relative, file_output_path, output_path,
+        encode_relative, ensure_no_symlink, ensure_relative, file_output_path, output_path,
         validate_url_path,
     },
     publish::MANIFEST,
@@ -120,6 +120,37 @@ pub enum ExportSource {
     },
 }
 
+impl crate::MarkdownCollection {
+    pub(crate) fn index_source(&self) -> ExportSource {
+        ExportSource::CollectionIndex {
+            collection: self.name.clone(),
+        }
+    }
+
+    pub(crate) fn taxonomy_source(&self, taxonomy: &crate::Taxonomy) -> ExportSource {
+        ExportSource::Taxonomy {
+            collection: self.name.clone(),
+            taxonomy: taxonomy.name.clone(),
+        }
+    }
+}
+
+impl crate::ContentEntry {
+    pub(crate) fn source(&self) -> ExportSource {
+        ExportSource::CollectionEntry {
+            collection: self.collection.clone(),
+            slug: self.slug.clone(),
+        }
+    }
+
+    pub(crate) fn bundle_source(&self) -> ExportSource {
+        ExportSource::BundleFile {
+            collection: self.collection.clone(),
+            slug: self.slug.clone(),
+        }
+    }
+}
+
 impl fmt::Display for ExportSource {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -215,37 +246,17 @@ impl Plan {
         for collection in &config.collections {
             let name = &collection.name;
             let entries = content.iter_collection(name);
-            for page in 1..=collection.page_count(entries.len()) {
-                if let Some(path) = collection.page_path(page) {
-                    let source = ExportSource::CollectionIndex {
-                        collection: name.clone(),
-                    };
-                    candidates.push((path, source));
+            if let Some((index, _)) = &collection.index {
+                for path in collection.listing_paths(index, entries.len()) {
+                    candidates.push((path, collection.index_source()));
                 }
             }
-            // `/blog/page/1/` redirects to `/blog/`.
-            if collection.per_page.is_some()
-                && let Some((index, _)) = &collection.index
-            {
-                let source = ExportSource::CollectionIndex {
-                    collection: name.clone(),
-                };
-                candidates.push((format!("{}/page/1/", index.trim_end_matches('/')), source));
-            }
             for taxonomy in &collection.taxonomies {
-                let source = || ExportSource::Taxonomy {
-                    collection: name.clone(),
-                    taxonomy: taxonomy.name.clone(),
-                };
+                let source = || collection.taxonomy_source(taxonomy);
                 candidates.push((taxonomy.path.clone(), source()));
                 for term in content.terms(name, &taxonomy.name) {
-                    for page in 1..=collection.page_count(term.count) {
-                        candidates.push((taxonomy.term_path(&term.slug, page), source()));
-                    }
-                    // `/tags/rust/page/1/` redirects to `/tags/rust/`.
-                    if collection.per_page.is_some() {
-                        let first = taxonomy.term_path(&term.slug, 1);
-                        candidates.push((format!("{first}page/1/"), source()));
+                    for path in collection.listing_paths(&term.permalink, term.count) {
+                        candidates.push((path, source()));
                     }
                 }
             }
@@ -256,26 +267,14 @@ impl Plan {
                 candidates.push((feed.path.clone(), source));
             }
             for entry in entries {
-                let source = ExportSource::CollectionEntry {
-                    collection: name.clone(),
-                    slug: entry.slug.clone(),
-                };
-                candidates.push((entry.permalink.clone(), source));
+                candidates.push((entry.permalink.clone(), entry.source()));
                 for asset in &entry.assets {
                     let file = entry
                         .relative_asset(asset)
-                        .ok_or_else(|| BuildError::content(asset, "outside bundle"))?
-                        .iter()
-                        .map(|part| encode_segment(&part.to_string_lossy()))
-                        .collect::<Vec<_>>()
-                        .join("/");
-                    let path = format!("{}{}", entry.permalink, file);
+                        .ok_or_else(|| BuildError::content(asset, "outside bundle"))?;
+                    let path = format!("{}{}", entry.permalink, encode_relative(file));
                     validate_url_path(&path).map_err(|e| BuildError::content(asset, e))?;
-                    let source = ExportSource::BundleFile {
-                        collection: name.clone(),
-                        slug: entry.slug.clone(),
-                    };
-                    candidates.push((path, source));
+                    candidates.push((path, entry.bundle_source()));
                 }
             }
         }
@@ -476,6 +475,34 @@ mod tests {
             outputs.insert(Path::new(path), *path).unwrap();
         }
         outputs
+    }
+
+    #[test]
+    fn insertion_matches_component_prefix_conflicts_in_either_order() {
+        let names = ["a", "A", "a/b", "a/B", "a/b/c", "ab", "b/a", "b", "a/bc"];
+        for a in names {
+            for b in names {
+                for c in names {
+                    let mut paths = OutputPaths::default();
+                    let mut accepted = Vec::<PathBuf>::new();
+                    for name in [a, b, c] {
+                        let key = PathBuf::from(name.to_ascii_lowercase());
+                        let conflict = accepted
+                            .iter()
+                            .any(|p| p.starts_with(&key) || key.starts_with(p));
+                        assert_eq!(
+                            paths.insert(Path::new(name), name).is_err(),
+                            conflict,
+                            "{a} {b} {c}"
+                        );
+                        if !conflict {
+                            accepted.push(key);
+                        }
+                        assert_eq!(paths.files.len(), accepted.len());
+                    }
+                }
+            }
+        }
     }
 
     #[test]

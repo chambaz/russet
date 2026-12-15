@@ -18,13 +18,20 @@ pub(crate) fn encode_segment(name: &str) -> String {
     percent_encoding::utf8_percent_encode(name, ENCODED).to_string()
 }
 
+pub(crate) fn encode_relative(path: &Path) -> String {
+    path.iter()
+        .map(|part| encode_segment(&part.to_string_lossy()))
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
 /// The characters other than letters and digits that a URL path segment can have without
 /// percent-encoding, as RFC 3986 defines them, and `%` for escapes. `:` and `*` are left out,
 /// because Windows does not allow them in file names.
 const SEGMENT_CHARACTERS: &[u8] = b"-._~!$&'()+,;=@%";
 
 /// Decodes one URL path segment. Returns `None` if the segment is not safe as a file name.
-fn decode_segment(segment: &str) -> Option<String> {
+fn decode_segment(segment: &str) -> Option<std::borrow::Cow<'_, str>> {
     let raw_safe = segment
         .bytes()
         .all(|b| b.is_ascii_alphanumeric() || SEGMENT_CHARACTERS.contains(&b));
@@ -36,14 +43,8 @@ fn decode_segment(segment: &str) -> Option<String> {
     }
     let decoded = percent_encoding::percent_decode_str(segment)
         .decode_utf8()
-        .ok()?
-        .into_owned();
-    let safe = portable(&decoded)
-        && decoded != "."
-        && decoded != ".."
-        && !decoded.contains(['/', '\\'])
-        && !decoded.chars().any(char::is_control);
-    safe.then_some(decoded)
+        .ok()?;
+    portable(&decoded).then_some(decoded)
 }
 
 /// Checks that a URL path is absolute, has no query, and uses only safe segments.
@@ -52,14 +53,17 @@ fn decode_segment(segment: &str) -> Option<String> {
 /// except `:` and `*`, such as `@` in `/@adam`, and percent-escapes, such as `My%20Photo.png`. Decoded, it must be a
 /// safe file name.
 pub(crate) fn validate_url_path(path: &str) -> Result<()> {
-    if !path.starts_with('/')
-        || path.contains("//")
-        || !path
-            .trim_matches('/')
-            .split('/')
-            .all(|segment| segment.is_empty() || decode_segment(segment).is_some())
-    {
-        return Err(BuildError::InvalidPath(path.to_owned()));
+    visit_segments(path, |_| {})
+}
+
+fn visit_segments(path: &str, mut visit: impl FnMut(&str)) -> Result<()> {
+    let invalid = || BuildError::InvalidPath(path.to_owned());
+    let relative = path.strip_prefix('/').ok_or_else(invalid)?;
+    for segment in relative.split_terminator('/') {
+        if segment.is_empty() {
+            return Err(invalid());
+        }
+        visit(&decode_segment(segment).ok_or_else(invalid)?);
     }
     Ok(())
 }
@@ -85,34 +89,26 @@ pub(crate) fn published_path(path: &str) -> String {
 ///
 /// `/about` becomes `/about/` in `about/index.html`, and `/feed.json` stays `feed.json`.
 pub(crate) fn output_path(path: &str) -> Result<(String, PathBuf)> {
-    validate_url_path(path)?;
-    Ok(output_for(published_path(path)))
+    output_for(path, published_path(path))
 }
 
 /// Maps the URL path of a file to its output file. The path does not change, so a file without
 /// an extension, such as `/docs/Makefile`, stays a file.
 pub(crate) fn file_output_path(path: &str) -> Result<(String, PathBuf)> {
-    validate_url_path(path)?;
     if path.ends_with('/') {
         return Err(BuildError::InvalidPath(path.to_owned()));
     }
-    Ok(output_for(path.to_owned()))
+    output_for(path, path.to_owned())
 }
 
 /// The output file of a published URL path.
-fn output_for(published: String) -> (String, PathBuf) {
-    // The output file has the decoded name: `/My%20Photo.png` is `My Photo.png`.
-    let relative: PathBuf = published
-        .split('/')
-        .filter(|segment| !segment.is_empty())
-        .filter_map(decode_segment)
-        .collect();
-    let output = if published.ends_with('/') {
-        relative.join("index.html")
-    } else {
-        relative.to_owned()
-    };
-    (published, output)
+fn output_for(path: &str, published: String) -> Result<(String, PathBuf)> {
+    let mut output = PathBuf::with_capacity(path.len() + "index.html".len());
+    visit_segments(path, |part| output.push(part))?;
+    if published.ends_with('/') {
+        output.push("index.html");
+    }
+    Ok((published, output))
 }
 
 /// Returns true if an output file is an HTML page.

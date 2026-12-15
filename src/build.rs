@@ -74,7 +74,8 @@ pub struct BuildTimings {
     pub planning: Duration,
     /// Router requests, link rewriting and crawl discovery.
     pub rendering: Duration,
-    /// File writes, asset copies, generated metadata and replacement.
+    /// Time waiting on writes, copying assets, generating metadata and replacing output.
+    /// Background writes that overlap rendering are counted only under rendering.
     pub writing: Duration,
     /// The broken link check.
     pub validation: Duration,
@@ -257,6 +258,24 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
     } else {
         std::mem::take(&mut outputs).into_files()
     };
+    // Only overlap writes in a fixed, collision-checked plan with private staging.
+    // Case or Unicode aliases could otherwise race to choose directory spelling.
+    // Keep the default serial build fail-fast, even for handlers with side effects.
+    let parallel = config.concurrency > 1
+        && targets.len() >= 64
+        && config.tasks.is_empty()
+        && !config.crawl
+        && targets.iter().all(|target| {
+            target
+                .output_path
+                .as_os_str()
+                .as_encoded_bytes()
+                .iter()
+                .all(|b| b.is_ascii() && !b.is_ascii_uppercase())
+        });
+    #[cfg(feature = "inertia")]
+    let parallel = parallel && !config.inertia;
+    let mut writer = publish::PageWriter::new(staging, parallel);
     let rendering = render_pages(
         app,
         config,
@@ -264,13 +283,17 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
         &content,
         targets,
         outputs,
-        staging,
+        &mut writer,
         #[cfg(feature = "inertia")]
         &mut pages,
     );
-    let (mut targets, mut links, writing) =
+    let rendered =
         crate::provider::with_snapshot(content.clone(), PLANNED_FILES.scope(files, rendering))
-            .await?;
+            .await;
+    let drain = Instant::now();
+    writer.finish()?;
+    let (mut targets, mut links, writing) = rendered?;
+    let writing = writing + drain.elapsed();
     timings.rendering = start.elapsed().saturating_sub(writing);
     timings.writing = writing;
 
@@ -395,9 +418,10 @@ async fn render_pages(
     content: &ContentRepository,
     planned: Vec<ExportTarget>,
     mut outputs: OutputPaths,
-    staging: &Path,
+    writer: &mut publish::PageWriter<'_>,
     #[cfg(feature = "inertia")] pages: &mut crate::inertia::Pages,
 ) -> Result<(Vec<ExportTarget>, SiteLinks, Duration)> {
+    let staging = writer.root;
     let mut writing = Duration::ZERO;
     let linker = planned_linker(site);
     let mut targets = Vec::with_capacity(planned.len());
@@ -511,7 +535,7 @@ async fn render_pages(
             }
         };
         let start = Instant::now();
-        publish::write_new(staging, &target.output_path, &bytes)?;
+        writer.write(&target.output_path, bytes)?;
         writing += start.elapsed();
         if config.crawl {
             for path in &links.anchors {
@@ -554,6 +578,9 @@ async fn render_pages(
         }
         targets.push(target);
     }
-    targets.sort_by(|a, b| a.canonical_path.cmp(&b.canonical_path));
+    // FuturesOrdered preserves the plan's sort order until the crawl adds new targets.
+    if discovered != 0 {
+        targets.sort_by(|a, b| a.canonical_path.cmp(&b.canonical_path));
+    }
     Ok((targets, site_links, writing))
 }

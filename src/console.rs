@@ -277,13 +277,33 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         std::fs::create_dir(root.path().join("posts")).unwrap();
         std::fs::write(root.path().join("posts/index.html"), "Posts").unwrap();
-        let app = preview(root.path(), "/demo");
+        std::fs::write(root.path().join("404.html"), "Missing").unwrap();
         let get = |uri: &str| Request::get(uri).body(Body::empty()).unwrap();
-        let response = app.clone().oneshot(get("/demo/posts?q=1")).await.unwrap();
-        assert_eq!(response.status(), 307);
-        let location = response.headers()["location"].to_str().unwrap();
-        assert_eq!(location, "/demo/posts/?q=1");
-        assert_eq!(app.oneshot(get(location)).await.unwrap().status(), 200);
+        for prefix in ["", "/demo", "/demo/posts"] {
+            let app = preview(root.path(), prefix);
+            for query in ["", "?q=1", "?q=%23&q=a+b", "?next=/posts/"] {
+                let url = format!("{prefix}/posts{query}");
+                let response = app.clone().oneshot(get(&url)).await.unwrap();
+                assert_eq!(response.status(), 307);
+                let location = response.headers()["location"].to_str().unwrap();
+                assert_eq!(location, format!("{prefix}/posts/{query}"));
+                assert_eq!(
+                    app.clone().oneshot(get(location)).await.unwrap().status(),
+                    200
+                );
+            }
+            let missing = app
+                .oneshot(get(&format!("{prefix}/missing")))
+                .await
+                .unwrap();
+            assert_eq!(missing.status(), 404);
+            assert_eq!(
+                axum::body::to_bytes(missing.into_body(), 100)
+                    .await
+                    .unwrap(),
+                "Missing"
+            );
+        }
     }
 
     #[test]

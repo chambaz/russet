@@ -339,9 +339,25 @@ async fn overlaps_handlers_and_keeps_request_views_isolated() {
 #[tokio::test]
 async fn an_invalid_configuration_stops_the_application_at_boot() {
     let temp = tempfile::tempdir().unwrap();
-    let app = site(temp.path(), "https://example.com", |config| {
-        config.route("no-leading-slash");
-    });
-    let error = app.boot().await.unwrap_err().to_string();
-    assert!(error.contains("no-leading-slash"), "{error}");
+    for path in ["no-leading-slash", "/a//b", "/a%2Fb", "/NUL.txt"] {
+        let app = site(temp.path(), "https://example.com", move |config| {
+            config.route(path);
+        });
+        let error = app.boot().await.unwrap_err().to_string();
+        assert!(error.contains(path), "{error}");
+    }
+    for url in [
+        "example.org",
+        "https://example.org?q=x",
+        "https://example.org/#fragment",
+    ] {
+        let app = site(temp.path(), url, |_| {});
+        assert!(
+            app.boot()
+                .await
+                .unwrap_err()
+                .to_string()
+                .contains("APP_URL")
+        );
+    }
 }

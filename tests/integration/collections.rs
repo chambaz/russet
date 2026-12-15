@@ -748,45 +748,52 @@ async fn search_uses_public_fields_and_excludes_drafts_and_opt_out() {
 #[cfg(feature = "images")]
 #[tokio::test]
 async fn listing_images_use_the_supplied_bundle_and_never_substitute_public_files() {
-    let t = tempfile::tempdir().unwrap();
-    let base = t.path();
-    write_files(
-        base,
-        &[
-            (
-                "resources/views/cards.html",
-                r#"{% for post in posts %}{{ resize_image(entry=post,path="media/a.png",width=8).height }};{% endfor %}{{ resize_image(path="/media/a.png",width=8).height }}"#,
-            ),
-            ("resources/views/article.html", "{{ page.title }}"),
-        ],
-    );
-    for (dir, height) in [("content/blog/a", 2), ("content/blog/b", 4), ("public", 6)] {
-        let dir = base.join(dir);
-        fs::create_dir_all(dir.join("media")).unwrap();
-        image::RgbImage::new(8, height)
-            .save(dir.join("media/a.png"))
-            .unwrap();
-    }
-    write_post(base, "a/index.md", "title: A");
-    write_post(base, "b/index.md", "title: B");
-    let app = site(base, "https://example.com", |c| {
-        c.collection(
-            MarkdownCollection::new("blog")
-                .index("/blog/", "cards")
-                .template("article"),
+    for (a, b, public) in [(2, 4, 6), (6, 2, 4), (4, 6, 2)] {
+        let t = tempfile::tempdir().unwrap();
+        let base = t.path();
+        write_files(
+            base,
+            &[
+                (
+                    "resources/views/cards.html",
+                    r#"{% for post in posts %}{{ resize_image(entry=post,path="media/a.png",width=8).height }};{% endfor %}{{ resize_image(path="/media/a.png",width=8).height }}"#,
+                ),
+                ("resources/views/article.html", "{{ page.title }}"),
+            ],
         );
-    });
-    BuildService
-        .build(&app, &BuildOptions::default())
-        .await
-        .unwrap();
-    assert_eq!(read(base, "_site/blog/index.html"), "2;4;6");
-    fs::remove_file(base.join("content/blog/b/media/a.png")).unwrap();
-    let err = BuildService
-        .build(&app, &BuildOptions::default())
-        .await
-        .unwrap_err();
-    assert!(err.to_string().contains("render /blog:"), "{err}");
+        for (dir, height) in [
+            ("content/blog/a", a),
+            ("content/blog/b", b),
+            ("public", public),
+        ] {
+            let dir = base.join(dir);
+            fs::create_dir_all(dir.join("media")).unwrap();
+            image::RgbImage::new(8, height)
+                .save(dir.join("media/a.png"))
+                .unwrap();
+        }
+        write_post(base, "a/index.md", "title: A");
+        write_post(base, "b/index.md", "title: B");
+        let app = site(base, "https://example.com", |c| {
+            c.collection(
+                MarkdownCollection::new("blog")
+                    .index("/blog/", "cards")
+                    .template("article"),
+            );
+        });
+        build(&app).await.unwrap();
+        assert_eq!(
+            read(base, "_site/blog/index.html"),
+            format!("{a};{b};{public}")
+        );
+        fs::remove_file(base.join("content/blog/b/media/a.png")).unwrap();
+        let err = build(&app).await.unwrap_err();
+        assert!(err.to_string().contains("render /blog:"), "{err}");
+        assert_eq!(
+            read(base, "_site/blog/index.html"),
+            format!("{a};{b};{public}")
+        );
+    }
 }
 
 #[cfg(feature = "images")]
@@ -882,32 +889,27 @@ async fn a_sibling_page_does_not_shadow_files_in_the_parent_bundle() {
 
 #[tokio::test]
 async fn a_template_error_names_the_view_and_the_content_file() {
-    let temp = tempfile::tempdir().unwrap();
-    write_files(
-        temp.path(),
-        &[
-            ("content/blog/one.md", "---\ntitle: One\n---\nBody\n"),
-            ("resources/views/broken.html", "{{ page.title | missing }}"),
-        ],
-    );
-    let app = Application::configure()
-        .for_testing(temp.path())
-        .with_env("APP_URL", "https://example.com")
-        .with_providers(|p| {
-            p.add(RussetServiceProvider);
-        })
-        .with_config(|c, _| {
-            c.section_mut::<RussetConfig>()
-                .collection(MarkdownCollection::new("blog").template("broken"));
-        })
-        .create();
-    let error = BuildService
-        .check(&app, &BuildOptions::default())
-        .await
-        .unwrap_err()
-        .to_string();
-    assert!(
-        error.contains("/blog/one") && error.contains("one.md: template broken"),
-        "{error}"
-    );
+    for slug in ["one", "second-post", "v2"] {
+        let temp = tempfile::tempdir().unwrap();
+        write_post(temp.path(), &format!("{slug}.md"), "title: One");
+        write_files(
+            temp.path(),
+            &[("resources/views/broken.html", "{{ page.title | missing }}")],
+        );
+        let app = site(temp.path(), "https://example.com", |c| {
+            c.collection(MarkdownCollection::new("blog").template("broken"));
+        });
+        for error in [
+            check(&app).await.unwrap_err(),
+            build(&app).await.unwrap_err(),
+        ] {
+            let message = error.to_string();
+            assert!(
+                message.contains(&format!("/blog/{slug}"))
+                    && message.contains(&format!("{slug}.md: template broken")),
+                "{message}"
+            );
+            assert!(!temp.path().join("_site").exists());
+        }
+    }
 }

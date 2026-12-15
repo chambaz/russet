@@ -61,14 +61,8 @@ impl Taxonomy {
         self
     }
 
-    /// The URL path of page `page` of the term with the URL segment `slug`, such as
-    /// `/tags/rust/` or `/tags/rust/page/2/`.
-    pub(crate) fn term_path(&self, slug: &str, page: usize) -> String {
-        let term = format!("{}{}/", self.path, encode_segment(slug));
-        match page {
-            1 => term,
-            page => format!("{term}page/{page}/"),
-        }
+    pub(crate) fn term_path(&self, slug: &str) -> String {
+        format!("{}{}/", self.path, encode_segment(slug))
     }
 
     pub(crate) fn validate(&self, collection: &str) -> Result<()> {
@@ -134,16 +128,21 @@ impl Taxonomy {
     /// The links of the terms `names`, in their order, without repeats of one URL segment.
     pub(crate) fn links(&self, names: &[String]) -> Result<Vec<TermLink>> {
         let mut links: Vec<TermLink> = Vec::with_capacity(names.len());
+        let mut seen = std::collections::HashMap::new();
         for name in names {
             let slug = term_slug(name);
-            if let Some(link) = links.iter().find(|link| link.slug == slug) {
+            if let Some(&index) = seen.get(&slug) {
+                let link: &TermLink = &links[index];
                 if &link.name != name {
                     return Err(spellings(self, &link.name, name, &link.permalink));
                 }
                 continue;
             }
-            let permalink = self.term_path(&slug, 1);
+            let permalink = self.term_path(&slug);
             validate_url_path(&permalink)?;
+            if names.len() > 1 {
+                seen.insert(slug.clone(), links.len());
+            }
             links.push(TermLink {
                 name: name.clone(),
                 slug,
@@ -185,10 +184,13 @@ mod tests {
     #[test]
     fn term_paths_are_below_the_taxonomy() {
         let tags = Taxonomy::new("tags");
-        assert_eq!(tags.term_path("rust", 1), "/tags/rust/");
-        assert_eq!(tags.term_path("rust", 2), "/tags/rust/page/2/");
+        assert_eq!(tags.term_path("rust"), "/tags/rust/");
         assert_eq!(
-            Taxonomy::new("tags").path("/topics/").term_path("café", 1),
+            crate::config::listing_path(&tags.term_path("rust"), 2),
+            "/tags/rust/page/2/"
+        );
+        assert_eq!(
+            Taxonomy::new("tags").path("/topics/").term_path("café"),
             "/topics/caf%C3%A9/"
         );
     }

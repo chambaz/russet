@@ -134,11 +134,12 @@ pub(super) fn parse(source: &str) -> Result<(FrontMatter, &str), String> {
     // Some editors on Windows start a file with a byte order mark.
     let source = source.strip_prefix('\u{feff}').unwrap_or(source);
     let mut lines = source.split_inclusive('\n');
-    let fence = lines.next().unwrap_or("").trim();
+    let opening = lines.next().unwrap_or_default();
+    let fence = opening.trim();
     if fence != "+++" && fence != "---" {
         return Err("expected TOML (+++) or YAML (---) front matter".into());
     }
-    let start = source.len() - lines.clone().map(str::len).sum::<usize>();
+    let start = opening.len();
     let mut end = start;
     for line in lines {
         if line.trim() == fence {
@@ -238,10 +239,23 @@ mod tests {
     }
 
     #[test]
-    fn a_byte_order_mark_is_ignored() {
-        let (matter, body) = parse("\u{feff}---\ntitle: Hello\n---\nBody").unwrap();
-        assert_eq!(matter.title, "Hello");
-        assert_eq!(body, "Body");
+    fn body_and_date_survive_fences_line_endings_and_byte_order_marks() {
+        for bom in ["", "\u{feff}"] {
+            for newline in ["\n", "\r\n"] {
+                for (fence, sep) in [("---", ": "), ("+++", " = ")] {
+                    for time in ["", "T23:45:00-08:00", " 01:30:00+12:00"] {
+                        let body = format!("Hello{newline}{fence}{newline}☕");
+                        let src = format!(
+                            "{bom}{fence}{newline}title{sep}\"Hello\"{newline}date{sep}2024-02-29{time}{newline}{fence}{newline}{body}"
+                        );
+                        let (matter, parsed) = parse(&src).unwrap();
+                        assert_eq!(matter.title, "Hello");
+                        assert_eq!(matter.date, Some(ymd(2024, 2, 29)));
+                        assert_eq!(parsed, body);
+                    }
+                }
+            }
+        }
     }
 
     #[test]

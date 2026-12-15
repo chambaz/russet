@@ -134,33 +134,51 @@ struct CollectionIndex {
 #[derive(Debug, Default)]
 struct TermIndex {
     terms: Vec<Term>,
-    positions: HashMap<String, Vec<usize>>,
-    slugs: HashMap<String, usize>,
+    // Slug -> position in terms and matching entries in snapshot order.
+    members: HashMap<String, (usize, Vec<usize>)>,
+}
+
+impl TermIndex {
+    fn build(
+        taxonomy: &crate::Taxonomy,
+        positions: &[usize],
+        entries: &[ContentEntry],
+    ) -> Result<Self> {
+        let mut groups = HashMap::<&str, (&TermLink, Vec<usize>)>::new();
+        for &i in positions {
+            let entry = &entries[i];
+            for link in &entry.terms[&taxonomy.name] {
+                let (first, members) = groups.entry(&link.slug).or_insert_with(|| (link, vec![]));
+                if first.name != link.name {
+                    let error = spellings(taxonomy, &first.name, &link.name, &first.permalink);
+                    return Err(BuildError::content(&entry.source_path, error));
+                }
+                members.push(i);
+            }
+        }
+        let mut groups: Vec<_> = groups.into_values().collect();
+        groups.sort_by_cached_key(|(link, _)| (link.name.to_lowercase(), &link.name));
+        let mut term_index = TermIndex::default();
+        for (link, members) in groups {
+            let count = members.len();
+            term_index
+                .members
+                .insert(link.slug.clone(), (term_index.terms.len(), members));
+            term_index.terms.push(Term {
+                name: link.name.clone(),
+                slug: link.slug.clone(),
+                permalink: link.permalink.clone(),
+                count,
+            });
+        }
+        Ok(term_index)
+    }
 }
 
 impl RepositoryData {
     fn index(&mut self, config: &RussetConfig) -> Result<()> {
-        for c in &config.collections {
-            self.collections.entry(c.name.clone()).or_default();
-        }
-        for ((collection, name), terms) in collect_terms(config, &self.entries)? {
-            let slugs = terms
-                .iter()
-                .enumerate()
-                .map(|(i, term)| (term.slug.clone(), i))
-                .collect();
-            self.collections
-                .get_mut(&collection)
-                .expect("configured collection")
-                .taxonomies
-                .insert(
-                    name,
-                    TermIndex {
-                        terms,
-                        slugs,
-                        ..Default::default()
-                    },
-                );
+        for collection in &config.collections {
+            self.collections.entry(collection.name.clone()).or_default();
         }
         for (i, entry) in self.entries.iter().enumerate() {
             if entry.draft {
@@ -178,16 +196,6 @@ impl RepositoryData {
                     positions.push(i);
                 }
             }
-            for (name, links) in &entry.terms {
-                let taxonomy = index.taxonomies.get_mut(name).expect("configured taxonomy");
-                for link in links {
-                    taxonomy
-                        .positions
-                        .entry(link.slug.clone())
-                        .or_default()
-                        .push(i);
-                }
-            }
             if !entry.assets.is_empty() {
                 let path = crate::links::decode(entry.permalink.trim_start_matches('/'));
                 for (file_index, asset) in entry.assets.iter().enumerate() {
@@ -200,9 +208,17 @@ impl RepositoryData {
                 }
             }
         }
-        if !self.preview_only.is_empty() {
-            for collection in &config.collections {
-                let positions = &self.collections[&collection.name].positions;
+        for collection in &config.collections {
+            let index = self
+                .collections
+                .get_mut(&collection.name)
+                .expect("configured collection");
+            let positions = &index.positions;
+            for taxonomy in &collection.taxonomies {
+                let term_index = TermIndex::build(taxonomy, positions, &self.entries)?;
+                index.taxonomies.insert(taxonomy.name.clone(), term_index);
+            }
+            if !self.preview_only.is_empty() {
                 let published = positions
                     .iter()
                     .filter(|&&i| !self.entries[i].draft)
@@ -403,26 +419,22 @@ impl ContentRepository {
             .map_or(&[], |t| t.terms.as_slice())
     }
 
-    pub(crate) fn term(&self, collection: &str, taxonomy: &str, slug: &str) -> Option<&Term> {
-        let t = self.taxonomy(collection, taxonomy)?;
-        t.terms.get(*t.slugs.get(slug)?)
-    }
-
-    pub(crate) fn iter_term(
+    pub(crate) fn term(
         &self,
         collection: &str,
         taxonomy: &str,
         slug: &str,
-    ) -> impl ExactSizeIterator<Item = &ContentEntry> {
-        self.select(
-            self.taxonomy(collection, taxonomy)
-                .and_then(|t| t.positions.get(slug)),
-        )
+    ) -> Option<(&Term, impl ExactSizeIterator<Item = &ContentEntry>)> {
+        let index = self.taxonomy(collection, taxonomy)?;
+        let (position, members) = index.members.get(slug)?;
+        Some((&index.terms[*position], self.select(Some(members))))
     }
 
     /// The entries with the given term slug, newest first.
     pub fn term_entries(&self, collection: &str, taxonomy: &str, slug: &str) -> Vec<&ContentEntry> {
-        self.iter_term(collection, taxonomy, slug).collect()
+        self.term(collection, taxonomy, slug)
+            .map(|(_, entries)| entries.collect())
+            .unwrap_or_default()
     }
 
     /// All entries in the snapshot, newest first.
@@ -457,25 +469,25 @@ fn read_entry(
     let bundle = path.file_name().is_some_and(|name| name == "index.md");
     // The path of the page in the collection: `guides/install.md` and `guides/install/index.md`
     // are both `guides/install`.
-    let page = if bundle {
-        path.parent().map(Path::to_path_buf)
-    } else {
-        Some(path.with_extension(""))
-    };
-    let page = page
-        .as_deref()
-        .and_then(|page| page.strip_prefix(root).ok())
-        .map(Path::to_path_buf)
-        .unwrap_or_default();
-    let segments: Vec<String> = page
-        .components()
-        .map(|segment| segment.as_os_str().to_string_lossy().slug())
-        .collect();
-    let slug = match matter.slug {
-        Some(slug) => slug,
-        None if collection.uses_path() => segments.join("/"),
-        None => segments.last().cloned().unwrap_or_default(),
-    };
+    let slug = matter.slug.unwrap_or_else(|| {
+        let stem;
+        let page = if bundle {
+            path.parent().unwrap_or(root)
+        } else {
+            stem = path.with_extension("");
+            &stem
+        };
+        let mut segments = page
+            .strip_prefix(root)
+            .unwrap_or(Path::new(""))
+            .iter()
+            .map(|segment| segment.to_string_lossy().slug());
+        if collection.uses_path() {
+            segments.collect::<Vec<_>>().join("/")
+        } else {
+            segments.next_back().unwrap_or_default()
+        }
+    });
     let valid = match collection.uses_path() {
         // An empty path is the root `index.md` of the collection.
         true => slug.is_empty() || slug.split('/').all(valid_slug),
@@ -576,44 +588,6 @@ fn entry_terms(
             .collect(),
         Some(_) => Err(invalid()),
     }
-}
-
-/// The terms of every taxonomy, from the entries in the build, sorted by name.
-///
-/// Two spellings of a term with the same URL segment in different files, such as `Rust` and
-/// `rust`, fail with the file of the second spelling.
-fn collect_terms(
-    config: &RussetConfig,
-    entries: &[ContentEntry],
-) -> Result<BTreeMap<(String, String), Vec<Term>>> {
-    let mut all = BTreeMap::new();
-    for collection in &config.collections {
-        for taxonomy in &collection.taxonomies {
-            let mut terms: BTreeMap<&str, Term> = BTreeMap::new();
-            let tagged = entries.iter().filter(|e| e.collection == collection.name);
-            for entry in tagged {
-                for link in entry.terms.get(&taxonomy.name).into_iter().flatten() {
-                    let term = terms.entry(&link.slug).or_insert_with(|| Term {
-                        name: link.name.clone(),
-                        slug: link.slug.clone(),
-                        permalink: link.permalink.clone(),
-                        count: 0,
-                    });
-                    if term.name != link.name {
-                        let error = spellings(taxonomy, &term.name, &link.name, &term.permalink);
-                        return Err(BuildError::content(&entry.source_path, error));
-                    }
-                    term.count += 1;
-                }
-            }
-            let mut terms: Vec<Term> = terms.into_values().collect();
-            terms.sort_by(|a, b| {
-                (a.name.to_lowercase(), &a.name).cmp(&(b.name.to_lowercase(), &b.name))
-            });
-            all.insert((collection.name.clone(), taxonomy.name.clone()), terms);
-        }
-    }
-    Ok(all)
 }
 
 /// Returns the files next to the `index.md` of a page bundle, except Markdown and hidden files.

@@ -138,6 +138,8 @@ impl RussetConfig {
         self.search.as_ref()
     }
     /// Maximum simultaneous handler futures. Defaults to one.
+    /// With more than one, large static builds may also write pages in parallel.
+    /// Later handlers may run before a write failure is reported.
     pub fn render_concurrency(&mut self, count: usize) -> &mut Self {
         self.concurrency = count;
         self
@@ -766,16 +768,36 @@ impl MarkdownCollection {
     /// The URL path of listing page `page`. Page 1 is the index.
     pub(crate) fn page_path(&self, page: usize) -> Option<String> {
         let (index, _) = self.index.as_ref()?;
-        Some(match page {
-            1 => index.clone(),
-            page => format!("{}/page/{page}/", index.trim_end_matches('/')),
-        })
+        Some(listing_path(index, page))
+    }
+
+    /// Include the page-one redirect after the canonical pages.
+    pub(crate) fn listing_paths<'a>(
+        &self,
+        first: &'a str,
+        count: usize,
+    ) -> impl Iterator<Item = String> + 'a {
+        (1..=self.page_count(count))
+            .map(move |page| listing_path(first, page))
+            .chain(self.per_page.map(|_| numbered_path(first, 1)))
     }
 
     /// The number of listing pages for `entries` entries. There is always at least one page.
     pub(crate) fn page_count(&self, entries: usize) -> usize {
         self.per_page
             .map_or(1, |per_page| entries.div_ceil(per_page).max(1))
+    }
+}
+
+fn numbered_path(first: &str, page: usize) -> String {
+    format!("{}/page/{page}/", first.trim_end_matches('/'))
+}
+
+pub(crate) fn listing_path(first: &str, page: usize) -> String {
+    if page == 1 {
+        first.to_owned()
+    } else {
+        numbered_path(first, page)
     }
 }
 
@@ -881,6 +903,7 @@ mod tests {
         let root = MarkdownCollection::new("blog").index("/", "blog");
         assert_eq!(root.page_path(2).as_deref(), Some("/page/2/"));
         assert_eq!(root.page_count(500), 1);
+        assert!(root.listing_paths("/", 500).eq(["/"]));
         assert_eq!(MarkdownCollection::new("blog").page_path(1), None);
     }
 
@@ -952,6 +975,13 @@ mod tests {
                 let pages = collection.page_count(count);
                 assert!(pages >= 1 && pages * size >= count);
                 assert!(pages == 1 || (pages - 1) * size < count);
+                let mut paths = collection.listing_paths("/blog/", count);
+                assert_eq!(paths.next().as_deref(), Some("/blog/"));
+                for page in 2..=pages {
+                    assert_eq!(paths.next(), Some(format!("/blog/page/{page}/")));
+                }
+                assert_eq!(paths.next().as_deref(), Some("/blog/page/1/"));
+                assert_eq!(paths.next(), None);
             }
         }
     }

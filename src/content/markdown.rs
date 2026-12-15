@@ -1,9 +1,9 @@
 //! Markdown to HTML conversion.
 use super::Highlighting;
 use crate::Result;
-use pulldown_cmark::{CodeBlockKind, CowStr, Event, Options, Parser, Tag, TagEnd, html};
+use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd, html};
 use serde::Serialize;
-use std::collections::HashSet;
+use std::collections::{HashMap, hash_map::Entry};
 
 /// The reading speed for the reading time, in words per minute.
 const WORDS_PER_MINUTE: usize = 200;
@@ -62,53 +62,40 @@ impl Markdown<'_> {
         options.set(Options::ENABLE_SMART_PUNCTUATION, self.smart_punctuation);
         let mut events = Parser::new_ext(markdown, options).map(|event| self.sanitize(event));
         let mut document = Document::default();
-        let mut ids = HashSet::new();
-        if markdown.contains("{#") {
-            for e in Parser::new_ext(markdown, options) {
-                if let Event::Start(Tag::Heading { id: Some(id), .. }) = e
-                    && !ids.insert(id.to_string())
-                {
-                    return Err(crate::BuildError::other(format!(
-                        "duplicate explicit heading id {id}"
-                    )));
-                }
-            }
-        }
+        let mut ids = HashMap::new();
+        let mut headings = Vec::new();
         let mut output = Vec::new();
         while let Some(event) = events.next() {
             match event {
                 Event::Start(Tag::Heading {
                     level, id, classes, ..
                 }) => {
+                    if let Some(id) = &id
+                        && ids.insert(id.to_string(), 1).is_some()
+                    {
+                        return Err(crate::BuildError::other(format!(
+                            "duplicate explicit heading id {id}"
+                        )));
+                    }
+                    let start = output.len();
+                    // Only IDs and classes can pass through from heading attributes.
+                    output.push(Event::Start(Tag::Heading {
+                        level,
+                        id,
+                        classes,
+                        attrs: Vec::new(),
+                    }));
                     let mut title = String::new();
-                    let mut inner = Vec::new();
                     for event in events.by_ref() {
                         match &event {
                             Event::End(TagEnd::Heading(_)) => break,
                             Event::Text(text) | Event::Code(text) => title.push_str(text),
                             _ => {}
                         }
-                        inner.push(event);
+                        output.push(event);
                     }
                     document.words += count_words(&title);
-                    let id = match id {
-                        Some(id) => id.to_string(),
-                        None => unique_id(&heading_id(&title), &ids),
-                    };
-                    ids.insert(id.clone());
-                    document.headings.push(Heading {
-                        level: level as u8,
-                        id: id.clone(),
-                        title,
-                    });
-                    // Other attributes, such as `{onclick=..}`, would pass HTML around `raw_html`.
-                    output.push(Event::Start(Tag::Heading {
-                        level,
-                        id: Some(id.into()),
-                        classes,
-                        attrs: Vec::new(),
-                    }));
-                    output.extend(inner);
+                    headings.push((start, title));
                     output.push(Event::End(TagEnd::Heading(level)));
                 }
                 Event::Start(Tag::CodeBlock(kind)) => {
@@ -133,6 +120,18 @@ impl Markdown<'_> {
                 }
                 event => output.push(event),
             }
+        }
+        // All explicit IDs are now reserved, even those following a class or attribute.
+        for (start, title) in headings {
+            let Event::Start(Tag::Heading { level, id, .. }) = &mut output[start] else {
+                unreachable!("recorded heading start")
+            };
+            let id = id.get_or_insert_with(|| unique_id(heading_id(&title), &mut ids).into());
+            document.headings.push(Heading {
+                level: *level as u8,
+                id: id.to_string(),
+                title,
+            });
         }
         html::push_html(&mut document.html, output.into_iter());
         Ok(document)
@@ -165,33 +164,20 @@ impl Markdown<'_> {
     }
 
     /// Escapes raw HTML unless it is allowed, and replaces unsafe link and image URLs.
-    fn sanitize<'a>(&self, event: Event<'a>) -> Event<'a> {
+    fn sanitize<'a>(&self, mut event: Event<'a>) -> Event<'a> {
         match event {
-            Event::Html(text) | Event::InlineHtml(text) if !self.raw_html => Event::Text(text),
+            Event::Html(text) | Event::InlineHtml(text) if !self.raw_html => {
+                return Event::Text(text);
+            }
             Event::Start(Tag::Link {
-                link_type,
-                dest_url,
-                title,
-                id,
-            }) => Event::Start(Tag::Link {
-                link_type,
-                dest_url: safe_url(dest_url, false),
-                title,
-                id,
-            }),
+                ref mut dest_url, ..
+            }) if !is_safe_url(dest_url, false) => *dest_url = "#".into(),
             Event::Start(Tag::Image {
-                link_type,
-                dest_url,
-                title,
-                id,
-            }) => Event::Start(Tag::Image {
-                link_type,
-                dest_url: safe_url(dest_url, true),
-                title,
-                id,
-            }),
-            other => other,
+                ref mut dest_url, ..
+            }) if !is_safe_url(dest_url, true) => *dest_url = "#".into(),
+            _ => {}
         }
+        event
     }
 }
 
@@ -237,27 +223,29 @@ fn heading_id(title: &str) -> String {
 }
 
 /// Returns `id`, or `id-1`, `id-2` and so on if it is in use. An empty `id` becomes `section`.
-fn unique_id(id: &str, used: &HashSet<String>) -> String {
-    let base = if id.is_empty() { "section" } else { id };
-    (0..)
-        .map(|n| match n {
-            0 => base.to_owned(),
-            n => format!("{base}-{n}"),
-        })
-        .find(|candidate| !used.contains(candidate))
-        .unwrap_or_default()
+fn unique_id(mut base: String, used: &mut HashMap<String, usize>) -> String {
+    if base.is_empty() {
+        base.push_str("section");
+    }
+    // IDs never become free. Each cursor can skip all suffixes it has tried.
+    let Some(mut suffix) = used.get(&base).copied() else {
+        used.insert(base.clone(), 1);
+        return base;
+    };
+    loop {
+        let candidate = format!("{base}-{suffix}");
+        suffix += 1;
+        if let Entry::Vacant(slot) = used.entry(candidate) {
+            let id = slot.key().clone();
+            slot.insert(1);
+            used.insert(base, suffix);
+            return id;
+        }
+    }
 }
 
 fn count_words(text: &str) -> usize {
     text.split_whitespace().count()
-}
-
-fn safe_url(url: CowStr<'_>, image: bool) -> CowStr<'_> {
-    if is_safe_url(&url, image) {
-        url
-    } else {
-        "#".into()
-    }
 }
 
 /// Returns false for a URL with a scheme that a browser can run, such as `javascript:`.
@@ -283,6 +271,7 @@ fn is_safe_url(url: &str, image: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashSet;
 
     fn render(markdown: &str) -> Document {
         Markdown::default().render(markdown).unwrap()
@@ -353,7 +342,10 @@ mod tests {
             render("## Mine\n\n## Other {#mine}").headings[0].id,
             "mine-1"
         );
-        assert!(Markdown::default().render("## A {#a}\n## B {#a}").is_err());
+        for attrs in ["#a", ".note #a", " #a", "title=test #a .other"] {
+            let source = format!("## A {{{attrs}}}\n## B {{{attrs}}}");
+            assert!(Markdown::default().render(&source).is_err(), "{source}");
+        }
     }
     #[test]
     fn headings_get_unique_ids_and_form_a_table_of_contents() {
@@ -501,6 +493,55 @@ mod tests {
                 headings.iter().map(|h| &h.id).collect::<HashSet<_>>().len(),
                 48
             );
+        }
+    }
+
+    #[test]
+    fn heading_ids_match_first_free_suffix() {
+        // Exhaust every four-heading sequence including collisions with generated
+        // suffixes, fallback IDs and explicit IDs reserved later in the document.
+        let titles = [
+            "Example",
+            "Example-1",
+            "Café",
+            "!!!",
+            "Section",
+            "Hello, world!",
+            "Two words",
+        ];
+        for mut n in 0..titles.len().pow(4) {
+            let mut source = String::new();
+            let mut used = HashSet::from(["example".to_owned(), "section-1".to_owned()]);
+            let mut expected = Vec::new();
+            for _ in 0..4 {
+                let title = titles[n % titles.len()];
+                n /= titles.len();
+                source.push_str(&format!("## {title}\n\n"));
+                let base = if title == "!!!" {
+                    "section".into()
+                } else {
+                    heading_id(title)
+                };
+                let mut id = base.clone();
+                for suffix in 1.. {
+                    if used.insert(id.clone()) {
+                        break;
+                    }
+                    id = format!("{base}-{suffix}");
+                }
+                expected.push(id);
+            }
+            source.push_str("## A {.note #example}\n## B { #section-1}\n");
+            expected.extend(["example".to_owned(), "section-1".to_owned()]);
+            let doc = render(&source);
+            assert_eq!(
+                doc.headings.into_iter().map(|h| h.id).collect::<Vec<_>>(),
+                expected,
+                "{source}"
+            );
+            for id in expected {
+                assert_eq!(doc.html.matches(&format!("id=\"{id}\"")).count(), 1);
+            }
         }
     }
 }

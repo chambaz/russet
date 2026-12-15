@@ -472,6 +472,43 @@ mod tests {
     }
 
     #[test]
+    fn sitemap_parts_preserve_row_order_and_both_limits() {
+        let site = SiteUrl::parse("https://example.org/docs").unwrap();
+        let overhead = split_sitemap(&site, std::iter::empty(), 1, 1024).unwrap()[0]
+            .1
+            .len();
+        for n in 0..=12 {
+            let rows: Vec<_> = (0..n).map(|i| format!("<url>été-{i}</url>")).collect();
+            for limit in 1..=5 {
+                for budget in [1, 17, 18, 34, 51, 1024] {
+                    let cap = overhead + budget;
+                    let parts = split_sitemap(&site, rows.iter().cloned(), limit, cap);
+                    if rows.iter().any(|r| r.len() > budget) {
+                        assert!(parts.is_err());
+                        continue;
+                    }
+                    let mut parts = parts.unwrap();
+                    if parts.len() > 1 {
+                        let (_, index) = parts.pop().unwrap();
+                        for (name, _) in &parts {
+                            assert!(index.contains(&site.absolute(name)));
+                        }
+                    }
+                    let mut remaining = rows.as_slice();
+                    for (_, xml) in parts {
+                        let count = xml.matches("<url>").count();
+                        assert!(xml.len() <= cap && count <= limit && (n == 0 || count > 0));
+                        let (taken, rest) = remaining.split_at(count);
+                        assert!(xml.contains(&taken.concat()));
+                        remaining = rest;
+                    }
+                    assert!(remaining.is_empty());
+                }
+            }
+        }
+    }
+
+    #[test]
     fn rss_lists_dated_published_entries_newest_first_with_content() {
         let (config, content, site) = fixture();
         let feed = Feed::rss("/rss.xml").title("Blog");

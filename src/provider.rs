@@ -47,6 +47,8 @@ impl ServiceProvider for RussetServiceProvider {
             .namespace("russet", laravel::embed!("resources/views"));
         let config = app.config().section::<RussetConfig>();
         let highlighting = config.highlighting.clone();
+        #[cfg(feature = "highlighting")]
+        let classes = highlighting.clone().filter(|h| h.classes);
         let smart_punctuation = config.smart_punctuation;
         let search = config.search.clone();
         let collections = config.collections.clone();
@@ -102,13 +104,6 @@ impl ServiceProvider for RussetServiceProvider {
             }
         });
 
-        #[cfg(feature = "highlighting")]
-        let classes = app
-            .config()
-            .section::<RussetConfig>()
-            .highlighting
-            .clone()
-            .filter(|h| h.classes);
         app.routing().routes(move |route| {
             #[cfg(feature = "images")]
             route.get("/_russet/images/{file}", images::serve);
@@ -116,14 +111,9 @@ impl ServiceProvider for RussetServiceProvider {
                 let path = index.path.clone();
                 route.get(
                     &path,
-                    move |repo: laravel::container::Inject<crate::ContentRepository>| {
-                        let index = index.clone();
-                        async move {
-                            let site = crate::site::SiteUrl::parse(&laravel::config().app.url)?;
-                            Ok::<_, laravel::Error>(axum::Json(
-                                index.documents(&repo, &site).await?,
-                            ))
-                        }
+                    move |repo: laravel::container::Inject<crate::ContentRepository>| async move {
+                        let site = crate::site::SiteUrl::parse(&laravel::config().app.url)?;
+                        Ok::<_, laravel::Error>(axum::Json(index.documents(&repo, &site).await?))
                     },
                 );
             }
@@ -132,9 +122,8 @@ impl ServiceProvider for RussetServiceProvider {
                 && let Ok((light, dark)) = h.styles()
             {
                 for (path, css) in [("/giallo-light.css", light), ("/giallo-dark.css", dark)] {
-                    route.get(path, move || {
-                        let css = css.clone();
-                        async move { ([(axum::http::header::CONTENT_TYPE, "text/css")], css) }
+                    route.get(path, move || async move {
+                        ([(axum::http::header::CONTENT_TYPE, "text/css")], css)
                     });
                 }
             }

@@ -6,7 +6,7 @@ use crate::{
 use std::{
     fs::{self, File},
     io::{self, Write},
-    path::Path,
+    path::{Path, PathBuf},
 };
 use tempfile::TempDir;
 use walkdir::WalkDir;
@@ -95,6 +95,95 @@ pub(crate) fn write_new(root: &Path, path: &Path, bytes: &[u8]) -> Result<()> {
     create_new(root, path)?
         .write_all(bytes)
         .map_err(|e| BuildError::file(path, e))
+}
+
+/// Bound both queued buffers and active writes. Joining on drop prevents cancelled
+/// builds from racing staging cleanup.
+pub(crate) struct PageWriter<'a> {
+    pub root: &'a Path,
+    workers: Vec<Worker>,
+    next: usize,
+}
+
+type Job = (usize, PathBuf, Vec<u8>);
+
+struct Worker {
+    send: std::sync::mpsc::SyncSender<Job>,
+    handle: std::thread::JoinHandle<Option<(usize, BuildError)>>,
+}
+
+impl<'a> PageWriter<'a> {
+    pub fn new(root: &'a Path, parallel: bool) -> Self {
+        let mut writer = Self {
+            root,
+            workers: Vec::new(),
+            next: 0,
+        };
+        if parallel {
+            // Two workers, one waiting page per worker. If the OS refuses a
+            // thread, continue with the workers we have, or write synchronously.
+            for _ in 0..2 {
+                let directory = root.to_owned();
+                let (send, receive) = std::sync::mpsc::sync_channel::<Job>(1);
+                let Ok(handle) = std::thread::Builder::new().spawn(move || {
+                    for (index, path, bytes) in receive {
+                        if let Err(error) = write_new(&directory, &path, &bytes) {
+                            return Some((index, error));
+                        }
+                    }
+                    None
+                }) else {
+                    break;
+                };
+                writer.workers.push(Worker { send, handle });
+            }
+        }
+        writer
+    }
+
+    pub fn write(&mut self, path: &Path, bytes: Vec<u8>) -> Result<()> {
+        // Avoid retaining several large response bodies. Drain earlier writes
+        // first and keep the remainder of this build synchronous.
+        if bytes.capacity() > 1024 * 1024 && !self.workers.is_empty() {
+            self.join()?;
+        }
+        if self.workers.is_empty() {
+            return write_new(self.root, path, &bytes);
+        }
+        let index = self.next;
+        self.next += 1;
+        let worker = &self.workers[index % self.workers.len()];
+        if worker.send.send((index, path.to_owned(), bytes)).is_err() {
+            self.join()?;
+            return Err(BuildError::other("page writer stopped"));
+        }
+        Ok(())
+    }
+
+    pub fn finish(mut self) -> Result<()> {
+        self.join()
+    }
+
+    fn join(&mut self) -> Result<()> {
+        // Drain both workers even on error. Report the earliest failed target.
+        let failure = self
+            .workers
+            .drain(..)
+            .filter_map(|worker| {
+                drop(worker.send);
+                worker.handle.join().unwrap_or_else(|_| {
+                    Some((usize::MAX, BuildError::other("page writer panicked")))
+                })
+            })
+            .min_by_key(|(index, _)| *index);
+        failure.map_or(Ok(()), |(_, error)| Err(error))
+    }
+}
+
+impl Drop for PageWriter<'_> {
+    fn drop(&mut self) {
+        let _ = self.join();
+    }
 }
 
 /// Copies `source` to a new file below `root`. It is an error if the file exists.
@@ -186,6 +275,73 @@ mod tests {
             format!(r#"{{"generator":"{GENERATOR}","schema_version":{SCHEMA_VERSION}}}"#),
         )
         .unwrap();
+    }
+
+    #[test]
+    fn pending_pages_finish_before_release_even_on_early_return() {
+        for parallel in [false, true] {
+            for count in [0, 1, 2, 3, 4, 5, 65] {
+                let root = tempfile::tempdir().unwrap();
+                let mut writer = PageWriter::new(root.path(), parallel);
+                for n in 0..count {
+                    let path = format!("shared/{n}/index.html");
+                    writer.write(Path::new(&path), vec![n]).unwrap();
+                }
+                // An early return or a cancelled build drops the writer without finish().
+                drop(writer);
+                for n in 0..count {
+                    let file = root.path().join(format!("shared/{n}/index.html"));
+                    assert_eq!(fs::read(file).unwrap(), [n]);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_first_write_failure_wins_and_never_overwrites() {
+        for offset in 0..4 {
+            let root = tempfile::tempdir().unwrap();
+            for n in offset..offset + 2 {
+                fs::write(root.path().join(n.to_string()), "keep").unwrap();
+            }
+            let mut writer = PageWriter::new(root.path(), true);
+            let result =
+                (0..offset + 2).try_for_each(|n| writer.write(Path::new(&n.to_string()), vec![42]));
+            let error = result.and_then(|_| writer.finish()).unwrap_err();
+            assert!(
+                matches!(error, BuildError::File {path,..} if path == Path::new(&offset.to_string()))
+            );
+            for n in offset..offset + 2 {
+                assert_eq!(fs::read(root.path().join(n.to_string())).unwrap(), b"keep");
+            }
+        }
+    }
+
+    #[test]
+    fn oversized_capacity_drains_writes_even_for_a_short_body() {
+        let root = tempfile::tempdir().unwrap();
+        let mut writer = PageWriter::new(root.path(), true);
+        let mut bytes = Vec::with_capacity(1024 * 1024 + 1);
+        bytes.push(42);
+        writer.write(Path::new("short"), bytes).unwrap();
+        assert!(writer.workers.is_empty());
+        assert_eq!(fs::read(root.path().join("short")).unwrap(), [42]);
+    }
+
+    #[test]
+    fn large_responses_drain_pending_writes_before_switching_to_inline() {
+        let root = tempfile::tempdir().unwrap();
+        let mut writer = PageWriter::new(root.path(), true);
+        writer.write(Path::new("first"), vec![1]).unwrap();
+        writer
+            .write(Path::new("large"), vec![2; 1024 * 1024 + 1])
+            .unwrap();
+        assert!(writer.workers.is_empty());
+        assert!(root.path().join("first").is_file());
+        assert_eq!(
+            fs::metadata(root.path().join("large")).unwrap().len(),
+            1024 * 1024 + 1
+        );
     }
 
     #[test]
