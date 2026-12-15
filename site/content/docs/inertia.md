@@ -108,16 +108,25 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_routing(|routing, _| {
             routing.web(|web| {
-                web.get("/", || async { article("Night sky", "/moon/", "Moon") });
-                web.get("/moon", || async { article("Moon", "/", "Night sky") });
+                web.get("/", || async {
+                    article("/", "Night sky", "Explore the night sky.", "/moon/", "Moon")
+                });
+                web.get("/moon", || async {
+                    article("/moon/", "Moon", "A guide to the Moon.", "/", "Night sky")
+                });
             });
         })
 }
 
-fn article(title: &str, path: &str, next: &str) -> inertia::Page {
-    laravel::head::merge(laravel::head::Head::new().title(title.to_owned()));
+fn article(current: &str, title: &str, description: &str, path: &str, next: &str) -> inertia::Page {
+    let root = laravel::config().app.url.trim_end_matches('/').to_owned();
+    laravel::head::merge(laravel::head::Head::new()
+        .title(title.to_owned())
+        .description(description.to_owned())
+        .canonical_url(format!("{root}{current}")));
     inertia::render("Article", props! {
         title => title.to_owned(),
+        description => description.to_owned(),
         path => path.to_owned(),
         next => next.to_owned()
     })
@@ -166,13 +175,14 @@ import { createInertiaApp, Link, usePage } from '@inertiajs/react'
 import { useState, type ReactNode } from 'react'
 import { published, staticOptions } from 'russet-inertia'
 
-type ArticleProps = { title: string; path: string; next: string }
+type ArticleProps = { title: string; description: string; path: string; next: string }
 
-function Article({ title, path, next }: ArticleProps) {
+function Article({ title, description, path, next }: ArticleProps) {
   const { russet } = usePage<{ russet?: { base: string } }>().props
   return (
     <article>
       <h1>{title}</h1>
+      <p>{description}</p>
       <Link href={published(russet?.base ?? '/', path)}>{next}</Link>
     </article>
   )
