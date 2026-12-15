@@ -10,7 +10,7 @@ Choose **one** path. For a new site, install the standalone CLI below. If you ha
 You need Rust 1.99 or later, Cargo and Git. Run these commands in a directory where you want to create `notes/`:
 
 ```sh
-cargo install russet --version '=0.1.0-rc.7' --locked --no-default-features
+cargo install russet --version '=0.1.0' --locked --no-default-features
 ```
 
 If you came from a tutorial, return to it now. To try the default starter, run:
@@ -36,10 +36,10 @@ Russet does not need Node.js, a database or Redis. If your application uses Vite
 
 ## Add the package
 
-To try the release candidate in an existing application, pin the exact version:
+Add Russet to your Laravel Rust application:
 
 ```shell
-cargo add russet@=0.1.0-rc.7
+cargo add russet@=0.1.0
 ```
 
 ## Register the service provider
@@ -88,7 +88,7 @@ This serves `_site/` on `http://127.0.0.1:8080`. To work on the site, run the ap
 
 ## Optional React edition
 
-Follow [Build your first Inertia site](/docs/inertia/) for the dependencies, middleware, Vite configuration and npm scripts. The guide uses Russet `0.1.0-rc.7`, `russet-inertia` `0.1.0-rc.4` and Inertia `3.8`.
+Follow [Build your first Inertia site](/docs/inertia/) for the dependencies, middleware, Vite configuration and npm scripts. The guide uses Russet `0.1.0`, `russet-inertia` `0.1.0` and Inertia `3.8`.
 
 ## Next steps
 
