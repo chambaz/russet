@@ -145,17 +145,20 @@ impl ServiceProvider for RussetServiceProvider {
         });
         for collection in collections {
             let has_root = collection.has_root(&base);
+            let collection = Arc::new(collection);
             #[cfg(feature = "inertia")]
-            let web = collection.uses_inertia();
-            let register = move |route: &mut laravel::routing::Router| {
-                register_collection(route, Arc::new(collection), has_root);
-            };
-            #[cfg(feature = "inertia")]
-            if web {
-                app.routing().web(register);
+            if collection.uses_inertia() {
+                let pages = Arc::clone(&collection);
+                app.routing()
+                    .web(move |route| register_collection(route, pages, has_root));
+                app.routing()
+                    .routes(move |route| routes::register_resources(route, collection));
                 continue;
             }
-            app.routing().routes(register);
+            app.routing().routes(move |route| {
+                register_collection(route, Arc::clone(&collection), has_root);
+                routes::register_resources(route, collection);
+            });
         }
     }
 

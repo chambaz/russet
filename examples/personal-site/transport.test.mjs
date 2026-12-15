@@ -33,7 +33,17 @@ test('public visits use static files and preserve browser state', async () => {
     assert.equal(result.headers['x-inertia'], 'true')
     assert.equal(JSON.parse(result.data).url, published(base, canonical) + '?q=rust')
   }
-  for (const invalid of [{ method: 'post' }, { url: '/docs2/' }, { url: 'https://elsewhere.org/docs/' },
+  let fetched = false
+  globalThis.fetch = async () => { fetched = true }
+  for (const url of ['/docs2/?q=rust#intro', 'https://elsewhere.org/docs/', 'http://example.org/docs/']) {
+    const result = await client.request({ ...visit, url })
+    assert.equal(result.status, 409)
+    assert.equal(result.headers['x-inertia-location'], new URL(url, location).href)
+    await assert.rejects(client.request({ ...visit, url, signal: AbortSignal.abort() }), HttpCancelledError)
+  }
+  assert.equal(fetched, false)
+  for (const invalid of [{ method: 'post' }, { url: 'mailto:hello@example.org' }, { url: 'https://[' },
+    { url: '/docs/a%2fb' }, { url: '/docs//file' }, { url: '/docs/%xy' },
     { headers: { ...headers, 'x-inertia-partial-component': 'Page' } }]) {
     await assert.rejects(client.request({ ...visit, ...invalid }))
   }

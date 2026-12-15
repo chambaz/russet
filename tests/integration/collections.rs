@@ -1,5 +1,48 @@
 use super::*;
 
+#[cfg(feature = "inertia")]
+#[laravel::http::middleware]
+async fn reject_web(_: Request, _: laravel::http::Next) -> laravel::Result<Response> {
+    Err(laravel::abort(403))
+}
+
+#[cfg(feature = "inertia")]
+#[tokio::test]
+async fn inertia_feeds_and_dedicated_downloads_skip_web_middleware() {
+    let temp = tempfile::tempdir().unwrap();
+    let folder = temp.path().join("content/blog/post");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(
+        folder.join("index.md"),
+        "---\ntitle: Post\ndate: 2026-01-01\n---\n[Download](PACKING)",
+    )
+    .unwrap();
+    fs::write(folder.join("PACKING"), "List").unwrap();
+    let app = Application::configure()
+        .for_testing(temp.path())
+        .with_providers(|p| {
+            p.add(RussetServiceProvider);
+        })
+        .with_config(|c, _| {
+            c.section_mut::<RussetConfig>().inertia(true).collection(
+                MarkdownCollection::new("blog")
+                    .inertia("Post")
+                    .feed("/rss.xml"),
+            );
+        })
+        .with_middleware(|m, _| {
+            m.web(|web| {
+                web.append(reject_web);
+            });
+        })
+        .create();
+    app.get("/blog/post/").await.assert_status(403);
+    app.get("/blog/post/PACKING").await.assert_ok();
+    let feed = app.get("/rss.xml").await;
+    feed.assert_ok();
+    assert!(feed.text().contains("/blog/post/PACKING&quot;"));
+}
+
 fn blog(base: &Path, files: &[(&str, &str)]) -> Application {
     for (path, content) in files {
         let path = base.join(path);

@@ -3,6 +3,32 @@ use crate::ExportSource;
 use serde_json::json;
 
 #[test]
+fn selective_views_compose_but_fixed_renderers_replace_each_other() {
+    use crate::{MarkdownCollection, RussetConfig};
+    let blog = || MarkdownCollection::new("blog");
+    for collection in [
+        blog().template("record").inertia_template("Plate"),
+        blog().inertia_template("Plate").template("record"),
+    ] {
+        assert_eq!(collection.template, "record");
+        assert_eq!(collection.entry_component.as_deref(), Some("Plate"));
+        assert!(collection.selected_entries_only);
+    }
+    assert!(!blog().inertia("Post").template("record").uses_inertia());
+    let mut config = RussetConfig::default();
+    config
+        .inertia(true)
+        .collection(blog().inertia_template("record").template("record"));
+    assert!(
+        config
+            .validate()
+            .unwrap_err()
+            .to_string()
+            .contains("different names")
+    );
+}
+
+#[test]
 fn browser_navigation_files_match_exported_paths() {
     let vectors: Vec<[String; 3]> = serde_json::from_str(include_str!("urls.json")).unwrap();
     let dir = tempfile::tempdir().unwrap();

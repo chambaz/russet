@@ -3,7 +3,7 @@ use crate::{ContentRepository, MarkdownCollection, Taxonomy};
 use laravel::{container::Inject, prelude::*};
 use std::sync::Arc;
 
-/// Registers the entry, bundle file, listing and feed routes of a collection.
+/// Registers the entry, listing and taxonomy routes of a collection.
 ///
 /// `has_root` is true if a `{path}` collection has an `index.md` at its root. Then the collection
 /// also serves the URL that it starts at, such as `/docs/`. A new root `index.md` needs a restart.
@@ -37,17 +37,6 @@ pub(super) fn register_collection(
             move |Params(slug): Params<String>, repository: Inject<ContentRepository>| {
                 let collection = Arc::clone(&entries);
                 async move { entry(&collection, &repository, &slug) }
-            },
-        );
-    }
-    if !collection.uses_path() && collection.has_entry_directories() {
-        let files = Arc::clone(&collection);
-        route.get(
-            &format!("{}{{*file}}", collection.permalink),
-            move |Params((slug, file)): Params<(String, String)>,
-                  repository: Inject<ContentRepository>| {
-                let collection = Arc::clone(&files);
-                async move { bundle_file(&collection, &repository, &slug, &file).await }
             },
         );
     }
@@ -85,6 +74,25 @@ pub(super) fn register_collection(
     }
     for taxonomy in collection.taxonomies.clone() {
         register_taxonomy(route, Arc::clone(&collection), Arc::new(taxonomy));
+    }
+}
+
+/// Dedicated downloads and feeds do not need web middleware. A `{path}` wildcard
+/// must still dispatch both pages and bundle files through the same route.
+pub(super) fn register_resources(
+    route: &mut laravel::routing::Router,
+    collection: Arc<MarkdownCollection>,
+) {
+    if !collection.uses_path() && collection.has_entry_directories() {
+        let files = Arc::clone(&collection);
+        route.get(
+            &format!("{}{{*file}}", collection.permalink),
+            move |Params((slug, file)): Params<(String, String)>,
+                  repository: Inject<ContentRepository>| {
+                let collection = Arc::clone(&files);
+                async move { bundle_file(&collection, &repository, &slug, &file).await }
+            },
+        );
     }
     for feed in collection.feeds.clone() {
         let feed = Arc::new(feed);

@@ -113,14 +113,7 @@ pub(super) fn entry(
         if page.draft {
             laravel::head::merge(laravel::head::Head::new().robots(laravel::head::Robots::NoIndex));
         }
-        let content = if in_build() {
-            let site = SiteUrl::parse(&laravel::config().app.url)?;
-            crate::build::planned_linker(&site)
-                .rewrite(&page.permalink, &page.body_html)?
-                .0
-        } else {
-            page.body_html.clone()
-        };
+        let content = inertia_content(page, repository)?;
         return Ok(marked(
             component(
                 name,
@@ -404,6 +397,36 @@ pub(super) fn term_page(
     ))
 }
 
+#[cfg(feature = "inertia")]
+fn inertia_content(page: &ContentEntry, repository: &ContentRepository) -> crate::Result<String> {
+    if !in_build() {
+        return Ok(page.body_html.clone());
+    }
+    let config = laravel::config();
+    let site = SiteUrl::parse(&config.app.url)?;
+    let files = file_resolver(&config, repository);
+    let (html, _) =
+        crate::links::Linker::new(&site, &files).rewrite(&page.permalink, &page.body_html)?;
+    Ok(html)
+}
+
+// Live requests, path providers and build tasks can render routes without a file plan.
+fn file_resolver<'a>(
+    config: &'a laravel::config::Config,
+    repository: &'a ContentRepository,
+) -> impl Fn(&str) -> bool + 'a {
+    let base = &config.app.base_path;
+    let assets = &config.section::<RussetConfig>().assets;
+    move |path: &str| {
+        if let Some(found) = crate::build::planned_file(path) {
+            return found;
+        }
+        ensure_relative(Path::new(path)).is_ok()
+            && (assets.iter().any(|dir| base.join(dir).join(path).is_file())
+                || repository.bundle(path).is_some())
+    }
+}
+
 pub(super) fn feed_response(
     feed: &Feed,
     collection: &MarkdownCollection,
@@ -411,17 +434,7 @@ pub(super) fn feed_response(
 ) -> laravel::Result<Response> {
     let config = laravel::config();
     let site = SiteUrl::parse(&config.app.url)?;
-    // Live requests have no build plan. Check the configured asset directories and bundles.
-    let base = &config.app.base_path;
-    let assets = &config.section::<RussetConfig>().assets;
-    let is_file = |path: &str| {
-        if let Some(found) = crate::build::planned_file(path) {
-            return found;
-        }
-        ensure_relative(Path::new(path)).is_ok()
-            && (assets.iter().any(|dir| base.join(dir).join(path).is_file())
-                || repository.bundle(path).is_some())
-    };
+    let is_file = file_resolver(&config, repository);
     let xml = feed.render(&site, &config.app.name, collection, repository, &is_file)?;
     Ok(marked(
         ([(header::CONTENT_TYPE, feed.content_type())], xml),
@@ -429,4 +442,43 @@ pub(super) fn feed_response(
             collection: collection.name.clone(),
         },
     ))
+}
+
+#[cfg(all(test, feature = "inertia"))]
+#[tokio::test]
+async fn inertia_markdown_resolves_files_before_the_render_plan_exists() {
+    use std::fs;
+    let dir = tempfile::tempdir().unwrap();
+    let post = dir.path().join("content/blog/one");
+    fs::create_dir_all(&post).unwrap();
+    fs::create_dir(dir.path().join("public")).unwrap();
+    fs::write(dir.path().join("public/CREDITS"), "Credits").unwrap();
+    fs::write(post.join("LIST"), "List").unwrap();
+    fs::write(
+        post.join("index.md"),
+        "---\ntitle: One\n---\n[List](LIST) [Credits](/CREDITS)",
+    )
+    .unwrap();
+    let app = laravel::Application::configure()
+        .for_testing(dir.path())
+        .with_env("APP_URL", "https://example.org/demo")
+        .with_providers(|p| {
+            p.add(crate::RussetServiceProvider);
+        })
+        .with_config(|c, _| {
+            c.section_mut::<RussetConfig>()
+                .inertia(true)
+                .collection(MarkdownCollection::new("blog").inertia("Post"));
+        })
+        .create();
+    let repo = ContentRepository::discover(dir.path(), app.config().section(), false).unwrap();
+    app.scope(async || {
+        super::with_snapshot(repo.clone(), async {
+            let html = inertia_content(repo.find("blog", "one").unwrap(), &repo).unwrap();
+            assert!(html.contains(r#"href="/demo/blog/one/LIST""#));
+            assert!(html.contains(r#"href="/demo/CREDITS""#));
+        })
+        .await
+    })
+    .await;
 }
