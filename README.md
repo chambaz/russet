@@ -21,7 +21,7 @@ follow the [portfolio tutorial](https://russet.up.railway.app/docs/tutorial/).
 The repository also includes an optional [React and Inertia edition](https://github.com/chambaz/russet/tree/main/packages/inertia).
 It renders public pages during the build and publishes HTML and navigation JSON
 for a static host. Pair the `inertia` feature with `russet-inertia`
-`0.1.0-rc.3` and Inertia `3.8`. The portfolio uses the local browser package.
+`0.1.0-rc.4` and Inertia `3.8`. The portfolio uses the local browser package.
 Builds fail on broken internal links by default. Use
 `fail_on_broken_links(false)` to publish with warnings.
 

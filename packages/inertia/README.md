@@ -1,9 +1,9 @@
 # Static Inertia for Laravel Rust
 
 This release candidate targets Russet `0.1.0-rc.7`. Install it with
-`npm install --save-exact russet-inertia@0.1.0-rc.3`. Use Node 24 for builds.
+`npm install --save-exact russet-inertia@0.1.0-rc.4`. Use Node 24 for builds.
 
-The [portfolio](https://github.com/chambaz/russet/tree/v0.1.0-rc.7/examples/personal-site) runs with Laravel Rust 0.3,
+The [portfolio](https://github.com/chambaz/russet/tree/main/examples/personal-site) runs with Laravel Rust 0.3,
 Inertia 3.8 and React 19. Its Cargo-only edition uses MiniJinja. The `inertia`
 feature selects React for the public pages and keeps the same route list.
 
@@ -43,7 +43,10 @@ are unavailable. Use ordinary links to live routes and a separate client for API
 
 ## Browser and deployment
 
-Use `http: staticClient()` in `createInertiaApp`. The client activates only
+Use `...staticOptions()` in `createInertiaApp` instead of `http: staticClient()`.
+This sets both `page` and `http` so direct visits and refreshes keep the query
+string. If you use a custom root ID, pass it to `staticOptions(id)`.
+The client activates only
 in exported documents. For development run Vite and the Laravel application
 with its `inertia` feature. The normal HTTP client handles live requests.
 Build links with `published(props.russet?.base ?? '/', '/blog/')`.

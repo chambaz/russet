@@ -80,7 +80,7 @@ The [portfolio tutorial](/docs/tutorial/) includes an Inertia edition in the
 repository checkout. Use Node 24 and `npm ci` in `examples/personal-site/`.
 The example enables `inertia` on both Laravel Rust and Russet. The commands
 above install the Cargo-only edition. For React, pair Russet `0.1.0-rc.7`
-with `russet-inertia` `0.1.0-rc.3` and Inertia `3.8`. The portfolio uses
+with `russet-inertia` `0.1.0-rc.4` and Inertia `3.8`. The portfolio uses
 the local copy of the browser package in `packages/inertia/`.
 
 ## Next steps

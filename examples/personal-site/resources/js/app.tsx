@@ -1,5 +1,5 @@
 import { createInertiaApp, Head, Link, usePage } from '@inertiajs/react'
-import { published, staticClient } from 'russet-inertia'
+import { published, staticOptions } from 'russet-inertia'
 import { useState, type ReactNode } from 'react'
 
 type Term = { name: string; permalink: string; count: number }
@@ -151,4 +151,4 @@ function Portfolio({ slug, page, posts, pagination, term, terms, content }: Prop
 }
 
 Portfolio.layout = (page: ReactNode) => <Layout>{page}</Layout>
-void createInertiaApp({ serverHead: true, resolve: () => Portfolio, http: staticClient() })
+void createInertiaApp({ serverHead: true, resolve: () => Portfolio, ...staticOptions() })

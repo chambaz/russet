@@ -2,18 +2,23 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { HttpCancelledError } from '@inertiajs/core'
-import { published, staticClient } from 'russet-inertia'
+import { published, staticClient, staticOptions } from 'russet-inertia'
 
 test('only exported pages activate the transport', () => {
+  assert.deepEqual(staticOptions(), {})
   assert.equal(staticClient(), undefined)
   globalThis.document = { querySelector: () => null }
+  assert.deepEqual(staticOptions(), {})
   assert.equal(staticClient(), undefined)
 })
 
 test('public visits use static files and preserve browser state', async () => {
   const base = '/docs/'
-  const initial = { version: 'v1', component: 'Page', props: { russet: { base, version: 1 } } }
+  const initial = { url: base, version: 'v1', component: 'Page', props: { russet: { base, version: 1 } } }
+  globalThis.window = globalThis
   globalThis.document = { querySelector: () => ({ textContent: JSON.stringify(initial) }) }
+  globalThis.location = new URL('https://example.org/docs/?q=a%20b&q=c#intro')
+  assert.equal(staticOptions().page.url, '/docs/?q=a%20b&q=c')
   globalThis.location = new URL('https://example.org/docs/')
   const client = staticClient()
   const headers = { 'X-Inertia': 'true', Authorization: 'unused' }

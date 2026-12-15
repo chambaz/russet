@@ -1,6 +1,6 @@
 {
   "name": "russet-inertia",
-  "version": "0.1.0-rc.3",
+  "version": "0.1.0-rc.4",
   "description": "Static Inertia navigation and build tools for Russet and Laravel Rust",
   "license": "MIT",
   "repository": {
