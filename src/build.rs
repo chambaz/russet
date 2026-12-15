@@ -31,7 +31,7 @@ pub(crate) fn planned_file(path: &str) -> Option<bool> {
         .ok()
 }
 
-pub(crate) fn planned_linker(site: &SiteUrl) -> Linker<'_> {
+fn planned_linker(site: &SiteUrl) -> Linker<'_> {
     Linker::new(site, &|path| {
         planned_file(path).expect("rendering requires a plan")
     })
@@ -473,7 +473,7 @@ async fn render_pages(
                     return Err(BuildError::content(
                         &target.output_path,
                         format!(
-                            "Inertia link {path} is outside {}. Use the published base or ignore_link for a live route",
+                            "Inertia link {path} is outside {}. Use the published base or an ordinary <a> with ignore_link for a live route",
                             site.prefix()
                         ),
                     ));

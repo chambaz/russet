@@ -6,20 +6,21 @@ export function published(base, path) {
 }
 
 function target(url, base) {
-  const path = url.pathname.slice(base.length)
-  if (
-    url.origin !== location.origin ||
-    !url.pathname.startsWith(base) ||
-    /%2f|%5c|\\|\/\//i.test(path) ||
-    path.startsWith('/')
-  ) {
-    throw new Error('Use a document link outside the static mount')
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password ||
+      /%2f|%5c|%(?![\da-f]{2})|\/\//i.test(url.pathname)) {
+    throw new Error('Invalid static visit URL')
   }
+  if (url.origin !== location.origin || !url.pathname.startsWith(base)) return null
+  const path = url.pathname.slice(base.length)
   const file = path.endsWith('.html') ? path : `${path}${path && !path.endsWith('/') ? '/' : ''}index.html`
   return {
     json: `${base}_russet/inertia/${file.slice(0, -5)}.json`,
     canonical: base + file.replace(/(^|\/)index\.html$/, '$1'),
   }
+}
+
+function documentVisit(visit) {
+  return { status: 409, data: '', headers: { 'x-inertia-location': visit.href } }
 }
 
 export function staticClient() {
@@ -34,7 +35,10 @@ export function staticClient() {
         throw new Error('Static Inertia supports full GET visits only. Use a separate client for live APIs.')
       }
       const visit = new URL(url, location.href)
-      const { json, canonical } = target(visit, base)
+      if (signal?.aborted) throw new HttpCancelledError()
+      const destination = target(visit, base)
+      if (!destination) return documentVisit(visit)
+      const { json, canonical } = destination
       try {
         const response = await fetch(json, { signal, credentials: 'omit', redirect: 'error' })
         if (response.status !== 200 || !/^application\/json\b/i.test(response.headers.get('content-type'))) {
@@ -64,7 +68,7 @@ export function staticClient() {
         if (signal?.aborted) throw new HttpCancelledError()
         // Inertia stores a prefetched response until a visit consumes it. Reporting
         // cancellation instead would leave the prefetch unresolved.
-        return { status: 409, data: '', headers: { 'x-inertia-location': visit.href } }
+        return documentVisit(visit)
       }
     },
   }

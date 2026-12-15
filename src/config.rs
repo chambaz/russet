@@ -614,9 +614,10 @@ impl MarkdownCollection {
     }
 
     /// Sets the view of an entry. The `template` field of the front matter replaces it.
+    /// Replaces a fixed Inertia renderer but keeps a selective `inertia_template`.
     pub fn template(mut self, name: impl Into<String>) -> Self {
         #[cfg(feature = "inertia")]
-        {
+        if !self.selected_entries_only {
             self.entry_component = None;
         }
         self.template = name.into();
@@ -695,6 +696,12 @@ impl MarkdownCollection {
 
     fn validate(&self) -> Result<()> {
         let name = &self.name;
+        #[cfg(feature = "inertia")]
+        if self.selected_entries_only && self.entry_component.as_ref() == Some(&self.template) {
+            return Err(BuildError::config(format!(
+                "collection {name}: template and inertia_template must have different names"
+            )));
+        }
         if !valid_slug(name) {
             return Err(BuildError::config(format!(
                 "invalid collection name {name:?}"

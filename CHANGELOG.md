@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.1.0-rc.7
+
+- Pair with `russet-inertia` `0.1.0-rc.3`. Full GET visits outside the static mount open as documents.
+- Set `template` and `inertia_template` in either order. Use different names for the view and component.
+- Resolve Markdown files during build tasks and route discovery even before a file plan exists.
+- Keep feeds and dedicated bundle downloads outside the web middleware group.
+- Document how the exporter sets `ASSET_URL`. Retire the RC4 compatibility probe.
+
 ## 0.1.0-rc.6
 
 - Pair this release with `russet-inertia` `0.1.0-rc.2`. A failed prefetch now falls back to a document visit when you follow the link, including while the request is still in flight.

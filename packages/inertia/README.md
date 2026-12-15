@@ -1,9 +1,9 @@
 # Static Inertia for Laravel Rust
 
-This release candidate targets Russet `0.1.0-rc.6`. Install it with
-`npm install --save-exact russet-inertia@0.1.0-rc.2`. Use Node 24 for builds.
+This release candidate targets Russet `0.1.0-rc.7`. Install it with
+`npm install --save-exact russet-inertia@0.1.0-rc.3`. Use Node 24 for builds.
 
-The [portfolio](https://github.com/chambaz/russet/tree/v0.1.0-rc.6/examples/personal-site) runs with Laravel Rust 0.3,
+The [portfolio](https://github.com/chambaz/russet/tree/v0.1.0-rc.7/examples/personal-site) runs with Laravel Rust 0.3,
 Inertia 3.8 and React 19. Its Cargo-only edition uses MiniJinja. The `inertia`
 feature selects React for the public pages and keeps the same route list.
 
@@ -17,7 +17,7 @@ Append the Inertia middleware once to the web group.
 In the middleware, return `russet::inertia::configure(config)` from `configure`.
 Call `russet::inertia::capture(page)?` before rendering the root view.
 Use `russet::inertia::vite` for the asset tags as in
-[the example middleware](https://github.com/chambaz/russet/blob/v0.1.0-rc.6/examples/personal-site/src/lib.rs).
+[the example middleware](https://github.com/chambaz/russet/blob/v0.1.0-rc.7/examples/personal-site/src/lib.rs).
 Keep `{{ inertia_head }}` and `{{ inertia }}` in the root template.
 Laravel owns page titles with `serverHead: true`.
 
@@ -29,7 +29,10 @@ Use `.inertia_fields(["photo", "minutes"])` to expose selected fields from
 typed or untyped front matter under `page.data` and each listing summary's `data`.
 Use `.template("record").inertia_template("Plate")` to opt in only entries
 with `template: Plate`. Omit `template` or set `template: record` for the
-MiniJinja view. Other names fail the build.
+MiniJinja view. The two methods work in either order and require distinct names.
+For a fixed renderer, the last call to `.template()` or `.inertia()` wins.
+Feeds and dedicated bundle routes skip web middleware. A `{path}` wildcard
+serves entries and downloads through the same middleware.
 The field selection includes all nested
 values of each selected field. Keep raw Markdown HTML disabled for untrusted input.
 
@@ -46,10 +49,14 @@ with its `inertia` feature. The normal HTTP client handles live requests.
 Build links with `published(props.russet?.base ?? '/', '/blog/')`.
 Always supply an application path, even when its first segment matches the mount.
 Use `Link` only for full GET visits between exported Inertia pages.
+HTTP and HTTPS visits outside the mount open as full documents, without a JSON request.
 Queries change the visible URL, not the selected snapshot.
 
 Define `build:ssr` as `vite build && vite build --ssr` in your npm scripts.
 Set `APP_URL` before running `node node_modules/russet-inertia/export.mjs --release`.
+The exporter replaces `ASSET_URL` with the path from `APP_URL` so Vite chunks
+and server-rendered tags use the same base. For `https://example.org/demo/`,
+that path is `/demo`. The exporter does not support a separate CDN origin.
 Pass `--features inertia` if your app gates the integration behind that feature. A missing
 renderer, a client-only response or a changed bootstrap stops publication.
 If the build reports a link outside the mount, check the Vite asset base and
