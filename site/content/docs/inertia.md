@@ -10,6 +10,22 @@ For a site with ordinary links and templates, follow the [Cargo-only tutorial](/
 
 ## Create the project
 
+If `russet new --help` lists `--inertia`, you can skip the manual setup.
+With Node 24 and npm 11.10 or later, run:
+
+```sh
+russet new reader --inertia
+cd reader
+cargo generate-lockfile
+npm install
+```
+
+Continue to [Export and preview](#export-and-preview). This starter also
+includes a **First light** link to a Markdown post, an Atom feed and a 404 page.
+The 0.1.0 CLI uses the manual steps below.
+
+## Manual setup
+
 Install the [Russet CLI](/docs/installation/#start-a-new-site), Node 24 and npm 11.10 or later. From the parent directory run:
 
 ```sh

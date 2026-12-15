@@ -36,6 +36,13 @@ cargo run -- russet:build
 
 Commit `Cargo.lock`.
 
+The development CLI also supports `russet new reader --inertia`. This starter
+includes two React pages with a shared layout and a Markdown post rendered
+with MiniJinja. In `reader/`, run `cargo generate-lockfile`, `npm install`
+and `npm run export` with Node 24. See the generated README for preview and
+deployment commands. The [manual setup](https://www.russet.site/docs/inertia/)
+works with the published 0.1.0 CLI.
+
 ## Existing Laravel Rust application
 
 Skip this section if you used `russet new`. Otherwise, add the package:

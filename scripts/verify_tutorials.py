@@ -3,6 +3,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
+import json
 import os
 import re
 import subprocess
@@ -57,8 +58,7 @@ def portfolio(parent):
     run(folder, "cargo", "run", "--", "russet:check")
 
 
-def reader(parent):
-    folder = create(parent, "reader", "inertia")
+def reader(parent, folder, *checks):
     run(folder, "cargo", "generate-lockfile")
     run(folder, "npm", "install")
     run(folder, "npm", "run", "export")
@@ -70,7 +70,7 @@ def reader(parent):
         Thread(target=server.serve_forever, daemon=True).start()
         try:
             run(parent, "node", ROOT / "scripts/verify_reader.mjs",
-                f"http://127.0.0.1:{server.server_port}/reader/")
+                f"http://127.0.0.1:{server.server_port}/reader/", *checks)
         finally:
             server.shutdown()
 
@@ -85,4 +85,14 @@ if __name__ == "__main__":
         run(atlas, "cargo", "run", "--", "russet:build")
         assert "Rigel" in (atlas / "_site/stars/24436/index.html").read_text()
         os.environ["APP_URL"] += "/reader"
-        reader(Path(tmp))
+        reader(Path(tmp), create(Path(tmp), "reader", "inertia"))
+
+        # The CLI under review may pin a version not yet on crates.io.
+        starter = Path(tmp) / "starter"
+        starter.mkdir()
+        app = starter / "reader"
+        run(ROOT, "cargo", "run", "--locked", "--no-default-features",
+            "--bin", "russet", "--", "new", app, "--inertia")
+        with (app / "Cargo.toml").open("a") as manifest:
+            manifest.write(f'\n[patch.crates-io]\nrusset = {{ path = {json.dumps(str(ROOT))} }}\n')
+        reader(starter, app, "--markdown")
