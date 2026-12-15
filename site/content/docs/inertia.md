@@ -30,7 +30,7 @@ name = "app"
 
 [dependencies]
 laravel-rust = { version = "=0.3.0", default-features = false, features = ["minijinja", "inertia"] }
-russet = { version = "=0.1.0-rc.7", default-features = false, features = ["inertia"] }
+russet = { version = "=0.1.0", default-features = false, features = ["inertia"] }
 ```
 
 ## Install the browser and build tools
@@ -55,7 +55,7 @@ Create `package.json` in the same directory as `Cargo.toml`.
     "laravel-vite-plugin": "3.2.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "russet-inertia": "0.1.0-rc.4",
+    "russet-inertia": "0.1.0",
     "vite": "8.3.8"
   }
 }

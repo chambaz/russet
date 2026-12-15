@@ -51,7 +51,7 @@ page for a missing file. Disable that rewrite for navigation files.
 | `EADDRINUSE` on 13714 | Finish the other export first. The local renderer uses this port. |
 | Assets return 404 under a prefix | Set `APP_URL` before building both bundles. Mount the output once and use `published` in React. |
 | React reports a hydration mismatch | Compare the HTML with the first React render. Move reads of `window`, local storage and the current time out of the initial render. |
-| A refresh drops the query | Use `russet-inertia` RC4 and `...staticOptions()` in `createInertiaApp`. Rebuild and deploy the browser assets with the HTML. |
+| A refresh drops the query | Use `russet-inertia` `0.1.0` and `...staticOptions()` in `createInertiaApp`. Rebuild and deploy the browser assets with the HTML. |
 | A Docker build cannot find dependencies | Check the Docker context, lockfiles and `.dockerignore`. A dependency such as `file:../../packages/inertia` needs the repository; standalone apps should install the [published package](/docs/inertia/). |
 
 ## The output cannot be replaced
