@@ -43,6 +43,17 @@ If each link reloads the document, inspect the request under
 (`application/json`) and the asset version. Some hosts return the home
 page for a missing file. Disable that rewrite for navigation files.
 
+| Symptom | What to check |
+|---|---|
+| `Missing script: "export"` or `build:ssr` | Copy both [npm scripts](/docs/inertia/#install-the-browser-and-build-tools) and run `npm install` in the directory containing `package.json`. |
+| Cargo refuses `--locked` | Run `cargo generate-lockfile` for a new project. After an intentional dependency change, run `cargo check` and commit the updated lockfile. |
+| `public/hot` blocks the build | Stop Vite. Remove the stale `public/hot` file only after the server stops. |
+| `EADDRINUSE` on 13714 | Finish the other export first. The local renderer uses this port. |
+| Assets return 404 under a prefix | Set `APP_URL` before building both bundles. Mount the output once and use `published` in React. |
+| React reports a hydration mismatch | Compare the HTML with the first React render. Move reads of `window`, local storage and the current time out of the initial render. |
+| A refresh drops the query | Use `russet-inertia` RC4 and `...staticOptions()` in `createInertiaApp`. Rebuild and deploy the browser assets with the HTML. |
+| A Docker build cannot find dependencies | Check the Docker context, lockfiles and `.dockerignore`. A dependency such as `file:../../packages/inertia` needs the repository; standalone apps should install the [published package](/docs/inertia/). |
+
 ## The output cannot be replaced
 
 Check that another build is not using the same directory. Russet will not

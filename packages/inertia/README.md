@@ -3,6 +3,9 @@
 This release candidate targets Russet `0.1.0-rc.7`. Install it with
 `npm install --save-exact russet-inertia@0.1.0-rc.4`. Use Node 24 for builds.
 
+Follow [Build your first Inertia site](https://www.russet.site/docs/inertia/)
+for a complete Laravel app, Vite configuration, npm scripts and React layout.
+
 The [portfolio](https://github.com/chambaz/russet/tree/main/examples/personal-site) runs with Laravel Rust 0.3,
 Inertia 3.8 and React 19. Its Cargo-only edition uses MiniJinja. The `inertia`
 feature selects React for the public pages and keeps the same route list.

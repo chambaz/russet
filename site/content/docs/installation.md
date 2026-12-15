@@ -3,22 +3,34 @@ title: Installation
 description: Add Russet to a Laravel Rust application, and publish your first page.
 ---
 
+Choose **one** path. For a new site, install the standalone CLI below. If you have a Laravel Rust app, [add the package](#add-the-package) instead. To build a [React site](/docs/inertia/), install the CLI and follow that tutorial.
+
 ## Start a new site
+
+You need Rust 1.99 or later, Cargo and Git. Run these commands in a directory where you want to create `notes/`:
 
 ```sh
 cargo install russet --version '=0.1.0-rc.7' --locked --no-default-features
+```
+
+If you came from a tutorial, return to it now. To try the default starter, run:
+
+```sh
 russet new notes
 cd notes
 cargo run -- russet:build
+cargo run --locked -- russet:serve --port 4400
 ```
 
-The starter pins the same version as the CLI. Commit `Cargo.lock` to keep the same dependencies on each build. Preview with `cargo run --locked -- russet:serve --port 4400`. Set `APP_URL` before deployment. See the [Zola migration guide](/docs/guides/zola/).
+Open [the first post](http://127.0.0.1:4400/posts/hello/). You should see **First light**. Stop the preview with Ctrl+C. The starter pins the same version as the CLI. Commit `Cargo.lock` to keep the same dependencies on each build.
+
+Change the title in `content/posts/hello.md`, run `cargo run --locked -- russet:build` and preview again. Check both the home page and the post. Continue to [Project structure](/docs/structure/). The rest of this page covers existing applications.
 
 ## Requirements
 
 - A Laravel Rust 0.3.0 application. To make one, follow the [Laravel Rust installation guide](https://laravel.com/rust/docs/installation).
 - Rust 1.99 or later.
-- The [Laravel CLI](https://laravel.com/rust/docs/installation#installing-the-laravel-cli), which runs the commands of your application. Without it, run each command with Cargo: `cargo run -- russet:build` instead of `laravel russet:build`.
+- Optional: the [Laravel CLI](https://laravel.com/rust/docs/installation#installing-the-laravel-cli). `laravel russet:build` runs the application command, just like `cargo run -- russet:build`. The standalone `russet` CLI only creates projects.
 
 Russet does not need Node.js, a database or Redis. If your application uses Vite, Node.js builds the assets, as it does without Russet.
 
@@ -32,7 +44,7 @@ cargo add russet@=0.1.0-rc.7
 
 ## Register the service provider
 
-Add `RussetServiceProvider` to your application in `src/app.rs`. Then turn on `export_routes`, which publishes every route without parameters:
+Find `Application::configure()` (usually in `src/app.rs` or `src/lib.rs`). Merge these calls into the builder. This example publishes only your existing public home route. If it needs a login, choose a public route instead.
 
 ```rust title="src/app.rs"
 use russet::{RussetConfig, RussetServiceProvider};
@@ -42,7 +54,7 @@ Application::configure()
         providers.add(RussetServiceProvider);
     })
     .with_config(|config, _| {
-        config.section_mut::<RussetConfig>().export_routes(true);
+        config.section_mut::<RussetConfig>().route("/");
     })
 ```
 
@@ -76,12 +88,7 @@ This serves `_site/` on `http://127.0.0.1:8080`. To work on the site, run the ap
 
 ## Optional React edition
 
-The [portfolio tutorial](/docs/tutorial/) includes an Inertia edition in the
-repository checkout. Use Node 24 and `npm ci` in `examples/personal-site/`.
-The example enables `inertia` on both Laravel Rust and Russet. The commands
-above install the Cargo-only edition. For React, pair Russet `0.1.0-rc.7`
-with `russet-inertia` `0.1.0-rc.4` and Inertia `3.8`. The portfolio uses
-the local copy of the browser package in `packages/inertia/`.
+Follow [Build your first Inertia site](/docs/inertia/) for the dependencies, middleware, Vite configuration and npm scripts. The guide uses Russet `0.1.0-rc.7`, `russet-inertia` `0.1.0-rc.4` and Inertia `3.8`.
 
 ## Next steps
 

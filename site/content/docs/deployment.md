@@ -5,10 +5,15 @@ description: Build the site and serve it from any static host.
 
 ## Build
 
-1. If your application uses Vite, build the assets first: `npm run build`.
-2. Set `APP_URL` to the public URL of the site.
-3. Run `laravel russet:build`.
-4. Upload the contents of `_site/` to the host.
+Set `APP_URL` **before** building any assets. For example, run `export APP_URL=https://example.org` in your build shell. Include the path if the host mounts the site below the root. Commit the lockfiles. Choose one row:
+
+| Project | Build from a clean checkout |
+|---|---|
+| Cargo-only starter | `cargo run --release --locked -- russet:build` |
+| Templates with Vite | `npm ci`, then your asset build (for example `npm run build`), then the Cargo command above |
+| [Inertia reader](/docs/inertia/) | `npm ci`, then `npm run export`. This runs Vite and Cargo. |
+
+Preview the result, then upload the **contents** of `_site/` without `.russet-manifest.json`. Exclude the manifest from the upload, not the local working directory. At `https://example.org/notes`, mount those files under `/notes/`. Do not create a second `notes/` inside `_site/`.
 
 The host needs no Rust, no database and no application process. It must serve `about/index.html` for `/about/`, which every common static host does.
 
@@ -19,6 +24,8 @@ The host needs no Rust, no database and no application process. It must serve `a
 | `index.html`, `about/index.html`, ... | The pages. |
 | `404.html` | The page for a missing URL, if you export `/404.html`. |
 | `sitemap.xml` | Every page, without drafts, redirect pages, pages marked `noindex` and `/404.html`. |
+| `_russet/inertia/` | Navigation JSON for exported Inertia pages. |
+| `_russet/images/` | Generated image variants, when requested. |
 | Feeds, such as `blog/atom.xml` | The feeds of your collections. |
 | The files of `public/` | Copied as they are. |
 | `.russet-manifest.json` | The list of pages. It marks the folder as output of Russet. |
@@ -81,7 +88,7 @@ Build it with `docker build --build-arg APP_URL=https://example.org -t notes .`.
 
 ## In CI
 
-Run `laravel russet:check` on each pull request. It fails on a page that does not render, and on a broken link.
+Run the [validation commands](/docs/validation/) on each pull request. They fail on render errors and broken internal links.
 
 ## Interrupted builds
 
@@ -93,14 +100,4 @@ your host's release mechanism. See [recovery after an interruption](/docs/guides
 
 ## Hosting recipes
 
-Set APP_URL to the public URL, including any deployment prefix. Build with `cargo run --locked -- russet:build`. Upload the contents of `_site/` without the internal manifest. Serve `404.html` with HTTP status 404.
-
-| Host | Configuration |
-|---|---|
-| Railway | Use the starter Dockerfile. Set APP_URL as a build argument. Caddy listens on PORT. |
-| GitHub Pages | Set APP_URL to the repository URL including /repository. Use actions/upload-pages-artifact with path _site, then actions/deploy-pages in a Pages-enabled workflow. |
-| Cloudflare Pages | Build in CI with Rust 1.99 or later, then use Pages direct upload for _site. |
-| Netlify | Set the build command above and publish directory _site. Install the Rust toolchain in the build environment. |
-| Static server | Copy the completed directory to a versioned release, configure index.html directory indexes and switch releases atomically. |
-
-The [starter](/docs/installation/) includes Dockerfile and Dockerfile.node. The latter runs npm ci and npm run assets before copying public into the Rust build. Both use BuildKit cache mounts and ship only Caddy and the generated files. Run `docker build --build-arg APP_URL=https://example.org -t notes .` after creating Cargo.lock.
+Follow the [hosting recipes](/docs/hosting/) for Caddy, Docker, Railway, GitHub Pages, Cloudflare Pages and Netlify.

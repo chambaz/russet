@@ -21,7 +21,7 @@ to see the custom 404. Stop the preview with Ctrl+C.
 
 Set `APP_URL` to your public address before building for deployment.
 Upload the contents of `_site/` and hide the manifest as described in the
-[deployment guide](https://russet.up.railway.app/docs/deployment/).
+[deployment guide](https://www.russet.site/docs/deployment/).
 
 ## React edition
 

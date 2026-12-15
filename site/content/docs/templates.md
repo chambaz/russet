@@ -3,7 +3,7 @@ title: Templates
 description: The views of collection pages, their variables, and how handlers query content.
 ---
 
-Russet renders collection pages with the MiniJinja views of your application. Pages from your own routes use your own handlers and views, as usual.
+By default, Russet renders collection pages with the MiniJinja views of your application. You can use [React for selected pages](/docs/inertia-pages/). Pages from your own routes use your own handlers and views.
 
 ## Entry pages
 
@@ -145,7 +145,7 @@ Use `tagged("blog", "Rust")` to select tagged entries. Set `title` and `descript
 
 Use `{{ asset_url("css/site.css", fingerprint=true) }}` in an attribute for a content-based query string. Pass a filename relative to an asset directory. The build caches each SHA-256 digest and applies the deployment prefix. Omit the flag for a plain path.
 
-Configure `config.section_mut::<RussetConfig>().seo(russet::Seo::new().title("Notes").description("Field notes").image("/cover.jpg").image_alt("Mountains"))`. Use `{{ seo() }}` once in the head for canonical, Open Graph, Twitter, date, indexing and feed tags. Override individual values with `{{ seo(title="Home", description="Welcome") }}`. For custom markup read `seo.title`, `seo.description`, `seo.canonical` and `seo.image`. Draft and 404 pages receive noindex when using the helper.
+Use `{{ seo() }}` once in the head for canonical, Open Graph, Twitter, date, indexing and feed tags. Override individual values with `{{ seo(title="Home", description="Welcome") }}`. For custom markup read `seo.title`, `seo.description`, `seo.canonical` and `seo.image`. Draft and 404 pages receive noindex when using the helper. See [SEO and sitemaps](/docs/seo/) for configuration and validation.
 
 After the first page, default listing titles include the page number, such as `Journal - Page 2 - Notes`. An explicit `title` replaces the whole title. Use `{{ seo(noindex=true) }}` in a custom fallback view or another page that search engines should skip. This omits the canonical and Open Graph URL and excludes the page from the sitemap. Russet recognizes `/404.html` automatically. For other paths the template renders before the HTTP status is known.
 
@@ -155,24 +155,4 @@ Set `Highlighting::classes("github-light", "github-dark")` to emit class-based c
 
 ## Image variants
 
-Enable the optional `images` Cargo feature on the Russet dependency. It adds PNG, JPEG and WebP decoding and encoding.
-
-```jinja
-{% set cover = resize_image(path="cover.png", width=640, height=360, mode="crop", format="webp") %}
-<img src="{{ cover.url }}" width="{{ cover.width }}" height="{{ cover.height }}" alt="The valley at dawn">
-```
-
-Relative paths use the current page bundle. In a listing, pass the entry that owns the file:
-
-```html
-{% for post in posts %}
-  {% set thumb = resize_image(entry=post, path=post.data.cover, width=540, format="jpeg", quality=82) %}
-  <img src="{{ thumb.url }}" width="{{ thumb.width }}" height="{{ thumb.height }}" alt="{{ post.title }}">
-{% endfor %}
-```
-
-Use a leading slash for shared assets, such as `/photos/sky.jpg`. Unlike RC1, a missing relative image fails the render even if a public file has the same name.
-
-Supply a width from 1 to 8192. Without a height the aspect ratio determines it. With both dimensions, fit preserves the entire image inside the box and crop fills it from the center. PNG and the default WebP are lossless. A small WebP can be larger than the original JPEG. For photographs, try JPEG and compare file sizes. Only JPEG accepts `quality=1` through `quality=100` and defaults to 85.
-
-The cache lives in `target/russet-images`. Source bytes and options determine each variant's name. Only variants requested during the build appear under `/_russet/images/`. Originals remain public like other assets. In development, render the page before requesting a generated image.
+See [Assets and images](/docs/assets/#image-variants) for bundle paths, formats, caching and a responsive `srcset` example.

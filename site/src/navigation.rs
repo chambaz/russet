@@ -18,25 +18,44 @@ pub struct Section {
 pub const SECTIONS: &[Section] = &[
     Section {
         label: "Get started",
-        pages: &["", "installation", "tutorial", "how-it-works"],
+        pages: &["", "installation", "structure", "tutorial", "how-it-works"],
     },
     Section {
-        label: "Guides",
+        label: "Building websites",
         pages: &[
             "routes",
+            "catalog",
             "collections",
             "markdown",
             "templates",
+            "assets",
+            "search",
+            "seo",
             "links",
+        ],
+    },
+    Section {
+        label: "Inertia and React",
+        pages: &["inertia", "inertia-navigation", "inertia-pages"],
+    },
+    Section {
+        label: "Development and deployment",
+        pages: &[
             "development",
+            "validation",
             "deployment",
-            "guides/zola",
+            "hosting",
+            "hybrid",
             "guides/troubleshooting",
         ],
     },
     Section {
         label: "Reference",
         pages: &["configuration", "commands", "extending"],
+    },
+    Section {
+        label: "Examples",
+        pages: &["examples"],
     },
 ];
 

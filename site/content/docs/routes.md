@@ -3,7 +3,7 @@ title: Export routes
 description: Select the routes of your application that the build publishes.
 ---
 
-Each published page is a route of your application. Russet publishes only the routes that you select, so the site never contains a page by accident.
+By default, Russet publishes only the routes and collections you select. Automatic route export and crawling are separate options.
 
 ## Export every route
 
@@ -16,12 +16,12 @@ Each published page is a route of your application. Russet publishes only the ro
 config.section_mut::<RussetConfig>().export_routes(true);
 ```
 
-Routes below `/_` are internal to Laravel, and are left out. So are routes for a domain.
+Routes whose paths start with `/_` are left out. So are routes for a domain.
 
 A path can have letters, digits, `-`, `_`, `.`, `~` and the other characters that a URL path allows without encoding, such as `@` in `/@adam`. A route with another character, such as a space, a quote, `:` or `*`, fails the build, and the error names the route. `:` and `*` are left out because Windows does not allow them in file names.
 
 > [!WARNING]
-> Turn on `export_routes` only if every route without parameters is public. A build sends anonymous requests, so a route that needs a signed-in user fails the build. A route that changes data, such as a `GET` route that counts visits, runs once for each build.
+> Turn on `export_routes` only if every eligible route is public. A protected route can fail the build or publish a redirect to the sign-in page. A `GET` handler that counts visits also runs during builds, checks and route listings.
 
 ## Export one path
 
@@ -44,19 +44,20 @@ A route such as `/projects/{slug}` needs concrete values. For a short, fixed lis
 ```rust
 config
     .section_mut::<RussetConfig>()
-    .routes_from("/projects/{slug}", ["rust", "laravel", "static-sites"]);
+    .routes_from("/projects/{slug}", ["rust", "laravel", "russet"]);
 ```
 
-When the values come from your application, such as products in a database, write a route provider. Russet calls it at the start of each build:
+For a longer list, continue from the [portfolio tutorial](/docs/tutorial/). Run `cargo add async-trait`. Create `projects.txt` next to `Cargo.toml` with all three slugs. The home page and journal link to these projects.
 
-Here is a provider backed by a local text file. Add `async-trait` with
-`cargo add async-trait`. Create `projects.txt` at the application root with
-one slug per line, such as `rust` and `laravel`. Keep the project handler
-from the [tutorial](/docs/tutorial/) and replace `routes_from` with
-`.route_provider(Projects)`. The provider runs once at the start of each build.
+```text title="projects.txt"
+rust
+laravel
+russet
+```
 
-```rust
-use laravel::Application;
+In `src/lib.rs`, replace the entire `.routes_from(...)` call with `.route_provider(Projects)`. Append this code to the same file. The tutorial already imports `Application`.
+
+```rust title="src/lib.rs"
 use russet::{Result, RouteProvider};
 
 struct Projects;
@@ -75,6 +76,8 @@ impl RouteProvider for Projects {
 }
 ```
 
+Run `cargo run -- russet:check`. Remove `russet` from the file and repeat the check to see a broken link. Restore it before publishing. For a list that also drives your templates, see [Data-driven pages](/docs/catalog/).
+
 ## Conflicting routes
 
 If a native handler takes the URL of a Markdown entry or another managed
@@ -88,8 +91,7 @@ preserve its response extensions so Russet can verify its source.
 
 A link that the application cannot render fails the build, and the error names the page with the link. Turn on `crawl` only if every page that a link can reach is public.
 
-The crawler follows at most 10,000 new pages and 32 links from a planned
-page. Repeated URLs and planned targets do not use the page allowance.
+By default, the crawler discovers up to 10,000 additional pages. It follows chains of up to 32 links from any initially selected page. Repeated URLs and planned targets do not use the page allowance.
 Change these bounds with `max_crawl_pages` and `max_crawl_depth`. A limit
 stops the build and reports the referring URL.
 
@@ -108,4 +110,4 @@ A redirect page has a meta refresh, a canonical link and a script that keeps the
 
 ## Requests
 
-Each request is a `GET` request to `APP_URL`, from `127.0.0.1`, with `Accept: text/html` for a page. It has no cookies and no session from earlier requests. Handlers, middleware and services run as they do for a browser.
+Russet sends each `GET` directly to the application router. It uses the scheme, host and port from `APP_URL`, without the deployment prefix. The request comes from `127.0.0.1`, with `Accept: text/html` for a page. It has no cookies or session from earlier requests.

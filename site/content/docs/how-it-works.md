@@ -4,11 +4,13 @@ label: How it works
 description: The steps of russet:build, from the export plan to the published output.
 ---
 
-`laravel russet:build` runs in five steps. If any step fails, the build stops and the previous output does not change.
+Follow a page through `russet:build`. The [build service](https://github.com/chambaz/russet/blob/main/src/build.rs) coordinates these stages. A render or validation failure stops publication.
 
 ## 1. Plan
 
 Russet boots the application and reads the configuration. It then makes the export plan: the list of pages and files to publish, and the output file of each one.
+
+The build reads Markdown and site data into a snapshot. It validates front matter, filters drafts and indexes entries. Handlers, providers and tasks see the same content during this build. That snapshot does not freeze external databases or APIs.
 
 The plan has:
 
@@ -20,7 +22,9 @@ Russet checks the plan before it renders a page. Two sources that write the same
 
 ## 2. Render
 
-For each page, Russet sends an anonymous `GET` request to the application router, in the same process. No network listener is used. The request goes through your middleware, handlers and views, as a request from a browser does.
+After [BeforeRender tasks](/docs/extending/#build-tasks), Russet sends each anonymous `GET` directly through the application router, middleware, handlers and views. No Laravel HTTP server is required. The default is one request at a time. [Concurrent rendering](/docs/configuration/#concurrent-rendering) overlaps independent waits while keeping results in plan order.
+
+For [Inertia](/docs/inertia-navigation/), a separate local renderer produces the React HTML. The middleware captures the page object during that same Laravel request. Russet validates the captured object against the document and writes the corresponding JSON. These files do not count as extra routes.
 
 A page must return status `200` with the content type `text/html`. A path with a file extension, such as `/feed.json`, can return any content type. A route that redirects is published as a redirect page. The custom error page at `/404.html` may return 404. Any other status fails the build. See [Export routes](/docs/routes/#what-a-route-can-return).
 
@@ -28,9 +32,11 @@ A page must return status `200` with the content type `text/html`. A path with a
 
 Russet rewrites the links of each HTML page for the published site. `/about` becomes `/about/`, and a site below `/docs` gets the prefix: `/docs/about/`. It also records each link, and each `id` of the page. See [Links and URLs](/docs/links/).
 
+With [crawling](/docs/routes/#follow-links) enabled, links can add more requests to the queue. A provider enumerates paths before rendering. Crawling can discover a path only if a rendered page links to it.
+
 ## 4. Add files
 
-Russet copies the files of `public/`, and writes `sitemap.xml`. Build tasks can add more files. See [Extending](/docs/extending/#build-tasks).
+`AfterRender` tasks can change the rendered pages. Russet copies assets and writes the sitemap, then runs `BeforePublish` tasks. Tasks that can change HTML trigger another scan so validation sees the final links and IDs.
 
 ## 5. Publish
 
@@ -38,7 +44,7 @@ Russet checks every recorded link against the output. It reports each link to a 
 
 Unless you select warning-only builds, a broken internal link stops publication. The build writes all files to a staging folder next to the output. When every step succeeds, the staging folder replaces `_site/`. Pages that you removed from the site disappear from the output.
 
-Two builds of the same output cannot run at the same time: the second fails. A lock file in the temporary folder of the system prevents it.
+Two builds of the same output cannot run at the same time: the second fails. A lock file in the temporary folder of the system prevents it. If the new directory cannot be installed, Russet tries to restore the previous one. See [interrupted builds](/docs/deployment/#interrupted-builds).
 
 ## A check
 

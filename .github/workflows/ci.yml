@@ -23,6 +23,10 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
           npm test
+      - name: Follow the tutorials with published packages
+        run: |
+          cargo install russet --version '=0.1.0-rc.7' --locked --no-default-features
+          python3 scripts/verify_tutorials.py
   test:
     strategy:
       matrix:

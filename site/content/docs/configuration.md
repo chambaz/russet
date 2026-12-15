@@ -1,6 +1,6 @@
 ---
 title: Configuration
-description: Every setting of Russet, with its default.
+description: Configure routes, collections, rendering, search and site metadata.
 ---
 
 Change the settings in `with_config`, after you register `RussetServiceProvider`. All paths are relative to the base folder of the application.
@@ -8,7 +8,7 @@ Change the settings in `with_config`, after you register `RussetServiceProvider`
 ```rust
 config
     .section_mut::<RussetConfig>()
-    .export_routes(true)
+    .route("/")
     .output_dir("_site");
 ```
 
@@ -17,6 +17,7 @@ config
 | Method | Default | What it does |
 |---|---|---|
 | `export_routes(bool)` | `false` | Publishes every `GET` route and redirect route without parameters. |
+| `inertia(bool)` | `false` | Capture SSR pages and publish navigation JSON. Requires the `inertia` feature and [middleware](/docs/inertia/#register-the-routes). |
 | `route(path)` | | Publishes one path, such as `/about`. |
 | `routes_from(pattern, values)` | | Publishes one path for each value, such as `/projects/{slug}`. |
 | `route_provider(provider)` | | Publishes the paths that a provider returns. |
@@ -40,22 +41,7 @@ config
 | `max_crawl_depth(usize)` | 32 | Limits hops from planned pages. |
 | `build_task(task)` | | Adds a build task. |
 
-## Migrating existing applications
-Use builders to configure `RussetConfig`. For example, use `.asset_dir("static")` to add assets and `.get_assets()` to inspect the list. Use `link_exemptions()` to read the exact paths and prefixes. These exemptions do not remove routes from `export_routes(true)`.
-
-Replace direct assignments to `sitemap`, `timeout` and `max_body` with the methods above.
-Replace the preview getters as follows:
-
-| Previous | Current |
-|---|---|
-| `sitemap_enabled()` | `get_sitemap()` |
-| `request_timeout()` | `get_timeout()` |
-| `body_limit()` | `get_max_body()` |
-| `crawl_page_limit()` | `get_max_crawl_pages()` |
-| `crawl_depth_limit()` | `get_max_crawl_depth()` |
-
-All limits must be positive. For the previous warning-only behaviour on builds,
-set `fail_on_broken_links(false)`. The check command always fails on broken links.
+All limits must be positive. `ignore_link` and `ignore_link_prefix` skip validation and crawling. They do not exclude a route from automatic export.
 
 ## MarkdownCollection
 
@@ -71,6 +57,12 @@ set `fail_on_broken_links(false)`. The check command always fails on broken link
 | `taxonomy(taxonomy)` | None | Adds a taxonomy, such as `tags`. |
 | `front_matter::<T>()` | A map | The type of the extra front matter fields. |
 | `raw_html(bool)` | `false` | Keeps raw HTML in Markdown. |
+| `inertia(component)` | None | Use a fixed React component for entries. |
+| `index_inertia(path, component)` | None | Render the listing and its pagination in React. |
+| `inertia_template(component)` | None | Use React only when an entry selects this component by name. |
+| `inertia_fields(fields)` | Empty | Include selected extra fields in public entry and listing data. |
+
+The last four methods require the `inertia` feature. For fixed renderers the last `.template()` or `.inertia()` call wins. For [mixed rendering](/docs/inertia-pages/), combine `.template()` with `.inertia_template()` in either order.
 
 ## Feed, Taxonomy and Highlighting
 
@@ -79,6 +71,7 @@ set `fail_on_broken_links(false)`. The check command always fails on broken link
 | `Taxonomy::new(field)` | A taxonomy of a front matter field, at `/<field>/`. A plain name, such as `"tags"`, is the same. |
 | `Taxonomy::path(path)` | The path of the list of terms, such as `/topics/`. It must end in `/`. |
 | `Taxonomy::views(list, term)` | The views of the list of terms and of a term page. The defaults are `russet::taxonomy` and `russet::term`. |
+| `Taxonomy::inertia_views(list, term)` | Use React components for the taxonomy index and each term. Requires `inertia`. |
 | `Feed::rss(path)`, `Feed::atom(path)` | A feed at a path that ends in `.xml`. A plain path is an RSS feed. |
 | `Feed::title(text)` | The title. The default is `APP_NAME`. |
 | `Feed::description(text)` | The description. The default is the title. |
@@ -89,13 +82,34 @@ set `fail_on_broken_links(false)`. The check command always fails on broken link
 | `Highlighting::theme(name)` | One theme for all code. |
 | `Highlighting::light_dark(light, dark)` | One theme for each color scheme. |
 
+## Search and SEO
+
+| Builder | Effect |
+|---|---|
+| `Search::new(path)` | Register a [JSON index](/docs/search/) at an application path. |
+| `.collection(name)` | Add one Markdown collection. Without a filter, include all collections. |
+| `.provider(provider)` | Append a source of public records. Repeat for more sources. |
+| `.unique_urls(bool)` | Reject duplicate published destinations when true. Default: false. |
+| `Seo::new()` | Start with [site metadata](/docs/seo/) from the application and site data. |
+| `.title(text)`, `.description(text)` | Set site defaults for page metadata. |
+| `.title_separator(text)` | Separate parts of the generated title, for example `" · "`. |
+| `.image(path)`, `.image_alt(text)` | Set a shared social image and its description. |
+
 ## Environment
 
 | Variable | What it does |
 |---|---|
 | `APP_URL` | The public URL of the site. See [Links and URLs](/docs/links/#the-site-url). |
+| `APP_NAME` | Default site and feed name. |
+| `APP_ENV` | Use `local` for development. The Inertia exporter sets `production`. |
+| `APP_KEY` | Local web session key. The exporter creates a temporary key if missing. |
 | `APP_DEBUG` | In the server, turns on content reload and live reload. |
 | `RUSSET_DRAFTS` | In the server, shows drafts. |
+| `ASSET_URL` | The Inertia exporter replaces it with the path from `APP_URL`. A separate CDN origin is not supported by this script. |
+| `INERTIA_SSR` | The exporter sets `true` and starts a renderer. |
+| `SESSION_DRIVER`, `CACHE_STORE`, `QUEUE_CONNECTION` | During an Inertia export these are `memory`, `memory` and `sync`. |
+
+The export script reads `.env` in the project directory and overrides the build settings above, including `APP_DEBUG=false`. Set `APP_URL` explicitly before publishing. See [development](/docs/development/) for local values.
 
 ## Concurrent rendering
 
@@ -103,7 +117,7 @@ Use `render_concurrency(4)` for handlers that wait on independent services. The 
 
 ## Search documents
 
-Call `config.section_mut::<RussetConfig>().search(russet::Search::new("/search.json").collection("writing"))`. Repeat collection to select multiple collections, or omit it to include them all. Use a distinct JSON path. The index is generated through a route and subject to the response body limit.
+Use a distinct JSON path. The index is generated through a route and subject to the response body limit. Follow [Search a static site](/docs/search/) to build a working search box.
 
 Each document has a title, description, URL including the deployment prefix, collection, plain text content, headings and tags. Documents follow repository order. Add `search: false` to front matter to omit an entry. Drafts and future entries are excluded even in preview indexes. Use the JSON in your preferred client search library.
 

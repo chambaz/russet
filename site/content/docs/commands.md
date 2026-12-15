@@ -5,6 +5,19 @@ description: The site commands and their options.
 
 Russet adds four commands to your application. Run them with the [Laravel CLI](https://laravel.com/rust/docs/installation#installing-the-laravel-cli) from any folder of the application, such as `laravel russet:build`. Without the CLI, run them with Cargo, such as `cargo run -- russet:build`.
 
+## Choose the command
+
+| Task | From the project root |
+|---|---|
+| Create a project (from its parent directory) | `russet new notes` after [installing the CLI](/docs/installation/) |
+| Develop against Laravel | `cargo run -- serve --port 8000` |
+| Inspect routes and crawl results | `cargo run -- russet:list` |
+| Check links and metadata | `cargo run -- russet:check --seo` |
+| Build with timings | `cargo run --release --locked -- russet:build --timings` |
+| Preview the files | `cargo run -- russet:serve --port 4400` |
+
+The table assumes a template site with a lockfile. For an Inertia site, `list`, `check` and `build` need the renderer. `serve` only reads files.
+
 ## russet:build
 
 Builds the site and replaces the output folder.
@@ -35,7 +48,9 @@ It fails if a page fails to render, or if a page has a broken link. Run it in CI
 
 ## Check an Inertia export
 
-Both `russet:build` and `russet:check` render pages. In the React portfolio,
+With the [reader scripts](/docs/inertia/#what-the-scripts-run), run `npm run export` to build. To inspect pages, run `npm run render -- cargo run --release --locked -- russet:list`. Substitute `russet:check --seo` to audit the output.
+
+In the repository's React portfolio,
 use `npm run export` for a build. For a check, run this from `examples/personal-site/`:
 
 ```shell

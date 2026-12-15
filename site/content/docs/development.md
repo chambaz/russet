@@ -25,12 +25,15 @@ Each page is rendered on request, through the same routes, handlers and views th
 
 ## Develop with Inertia
 
-In the React portfolio, set `APP_URL` as shown above. If `.env` has no
-`APP_KEY`, run `cargo run --locked --features inertia -- key:generate` once
-for the web session. Run `npm run dev -- --host 127.0.0.1` in one terminal and
-`cargo run --locked --features inertia -- serve --port 8000` in another. Live pages use
-Laravel for visits. Only exported pages read navigation JSON. Stop Vite
-before you run `npm run export`, then preview the result with `russet:serve`.
+In the [reader](/docs/inertia/), create `.env` with the values above and an empty `APP_KEY=` line. If you exported in this shell, run `unset APP_URL` first so the shell does not override `.env`. Generate the key once with `cargo run --locked -- key:generate`. Keep `.env` out of version control.
+
+1. In one terminal run `npm run dev -- --host 127.0.0.1`.
+2. In another run `cargo run --locked -- serve --port 8000`.
+3. Open `http://127.0.0.1:8000/`, not the Vite address. Follow **Moon**. Laravel answers the visit. Only exported pages read navigation JSON.
+
+The repository portfolio defines an optional application feature. In that project, add `--features inertia` before `--` in both Cargo commands.
+
+Stop Vite before you run `npm run export`. Restore the intended `APP_URL`, then preview with `russet:serve`.
 
 ## Debug mode
 
@@ -61,8 +64,4 @@ These commands use `_site-drafts/`, so a draft build never replaces the real out
 
 ## Check before you deploy
 
-```shell
-laravel russet:check
-```
-
-This renders every page and checks internal links, without a change to the output. Run it in CI. See [Commands](/docs/commands/).
+Run `laravel russet:check` for a template site. For Inertia, run the [renderer wrapper](/docs/inertia/#what-the-scripts-run) for checks and draft builds too. See [Validation and testing](/docs/validation/).
