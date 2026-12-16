@@ -1,0 +1,34 @@
+name: Lean proofs
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ runner.temp }}/lean.tar.zst
+          key: lean-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('proofs/lean-toolchain') }}
+      - name: Install Lean
+        working-directory: proofs
+        run: |
+          version=$(sed 's|^leanprover/lean4:v||' lean-toolchain)
+          cd "$RUNNER_TEMP"
+          if [ ! -f lean.tar.zst ]; then
+            curl -fsSL --retry 3 -o lean.tar.zst \
+              "https://github.com/leanprover/lean4/releases/download/v$version/lean-$version-linux.tar.zst"
+          fi
+          echo '2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb  lean.tar.zst' | sha256sum -c
+          tar -xf lean.tar.zst
+          echo "$RUNNER_TEMP/lean-$version-linux/bin" >> "$GITHUB_PATH"
+      - name: Verify proofs and compare examples with Rust
+        run: bash proofs/check.sh
