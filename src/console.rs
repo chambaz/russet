@@ -324,7 +324,11 @@ pub async fn serve(
     let listener = tokio::net::TcpListener::bind(address)
         .await
         .map_err(|e| laravel::Error::msg(format!("{address}: {e}")))?;
-    console.info(format!("Preview: http://{address}{}/", site.prefix()));
+    console.info(format!(
+        "Preview: http://{}{}/",
+        listener.local_addr()?,
+        site.prefix()
+    ));
     axum::serve(listener, router)
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;
