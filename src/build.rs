@@ -83,10 +83,66 @@ pub struct BuildTimings {
     pub tasks: Duration,
 }
 
+/// Why page writes ran on the build task instead of background threads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum InlineReason {
+    /// Rendering uses a single worker.
+    Serial,
+    /// Starting threads would cost more than it saves for small plans.
+    SmallPlan,
+    /// A custom task can observe or change staging.
+    CustomTasks,
+    /// Crawling can extend the plan.
+    Crawl,
+    /// Inertia also publishes navigation documents.
+    Inertia,
+    /// Output paths may have case or Unicode aliases.
+    IncompatiblePath,
+    /// The operating system did not start any background writers.
+    WorkerStartFailed,
+    /// A response buffer exceeded the queue's capacity limit.
+    LargeBuffer,
+}
+
+/// Actual page writing strategy, independent of render concurrency.
+#[derive(Debug, Clone, Copy, Serialize)]
+#[non_exhaustive]
+pub struct PageWriterReport {
+    /// `inline`, `parallel`, or `parallel_then_inline`.
+    pub mode: &'static str,
+    /// Background threads successfully started, before any fallback.
+    pub workers: usize,
+    /// Initial reason or the reason the writer switched to inline writes.
+    pub reason: Option<InlineReason>,
+}
+
+impl PageWriterReport {
+    fn new(reason: Option<InlineReason>, workers: usize, remaining: usize) -> Self {
+        let (mode, reason) = if workers == 0 {
+            ("inline", reason.or(Some(InlineReason::WorkerStartFailed)))
+        } else if remaining == 0 {
+            ("parallel_then_inline", Some(InlineReason::LargeBuffer))
+        } else {
+            ("parallel", None)
+        };
+        Self {
+            mode,
+            workers,
+            reason,
+        }
+    }
+}
+
 /// The result of a successful build or check.
 #[derive(Debug, Clone, Serialize)]
 #[non_exhaustive]
 pub struct BuildReport {
+    /// Configured limit on concurrent handler requests.
+    pub render_concurrency: usize,
+    /// Page writer selected for this run.
+    pub page_writer: PageWriterReport,
     /// Every exported page and file, sorted by URL path.
     pub targets: Vec<ExportTarget>,
     /// The number of copied asset files.
@@ -258,8 +314,9 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
     } else {
         std::mem::take(&mut outputs).into_files()
     };
-    let parallel = parallel_writes(config, &targets);
-    let mut writer = publish::PageWriter::new(staging, parallel);
+    let reason = inline_reason(config, &targets);
+    let mut writer = publish::PageWriter::new(staging, reason.is_none());
+    let workers = writer.worker_count();
     let rendering = render_pages(
         app,
         config,
@@ -275,6 +332,8 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
         crate::provider::with_snapshot(content.clone(), PLANNED_FILES.scope(files, rendering))
             .await;
     let drain = Instant::now();
+    // Only the large-buffer fallback drains workers before normal shutdown.
+    let page_writer = PageWriterReport::new(reason, workers, writer.worker_count());
     writer.finish()?;
     let (mut targets, mut links, writing) = rendered?;
     let writing = writing + drain.elapsed();
@@ -354,6 +413,8 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
     #[cfg(not(feature = "images"))]
     let generated_assets = 0;
     Ok(BuildReport {
+        render_concurrency: config.concurrency,
+        page_writer,
         timings,
         targets,
         assets: assets.len() + generated_assets,
@@ -391,26 +452,36 @@ fn write_manifest(staging: &Path, site: &SiteUrl, targets: &[ExportTarget]) -> R
     publish::write_new(staging, Path::new(MANIFEST), &bytes)
 }
 
-fn parallel_writes(config: &RussetConfig, targets: &[ExportTarget]) -> bool {
+fn inline_reason(config: &RussetConfig, targets: &[ExportTarget]) -> Option<InlineReason> {
+    if config.concurrency <= 1 {
+        return Some(InlineReason::Serial);
+    }
+    if targets.len() < 64 {
+        return Some(InlineReason::SmallPlan);
+    }
+    // Overlap writes only in a fixed plan with private staging.
+    if !config.tasks.is_empty() {
+        return Some(InlineReason::CustomTasks);
+    }
+    if config.crawl {
+        return Some(InlineReason::Crawl);
+    }
     #[cfg(feature = "inertia")]
     if config.inertia {
-        return false;
+        return Some(InlineReason::Inertia);
     }
-    // Only overlap writes in a fixed, collision-checked plan with private staging.
     // Case or Unicode aliases could otherwise race to choose directory spelling.
-    // Keep the default serial build fail-fast, even for handlers with side effects.
-    config.concurrency > 1
-        && targets.len() >= 64
-        && config.tasks.is_empty()
-        && !config.crawl
-        && targets.iter().all(|target| {
+    targets
+        .iter()
+        .any(|target| {
             target
                 .output_path
                 .as_os_str()
                 .as_encoded_bytes()
                 .iter()
-                .all(|b| b.is_ascii() && !b.is_ascii_uppercase())
+                .any(|b| !b.is_ascii() || b.is_ascii_uppercase())
         })
+        .then_some(InlineReason::IncompatiblePath)
 }
 
 /// Renders every target of the plan, and every page that a crawl finds, into `staging`.
@@ -602,26 +673,60 @@ mod tests {
             .collect();
         let mut config = RussetConfig::default();
         config.render_concurrency(1);
-        assert!(!parallel_writes(&config, &targets));
+        assert_eq!(inline_reason(&config, &targets), Some(InlineReason::Serial));
         config.render_concurrency(4);
-        assert!(!parallel_writes(&config, &targets[..63]));
-        assert!(parallel_writes(&config, &targets[..64]));
-        assert!(parallel_writes(&config, &targets));
+        assert_eq!(
+            inline_reason(&config, &targets[..63]),
+            Some(InlineReason::SmallPlan)
+        );
+        assert_eq!(inline_reason(&config, &targets[..64]), None);
+        assert_eq!(inline_reason(&config, &targets), None);
 
         for path in ["Blog/post/index.html", "blog/café/index.html"] {
             targets[64].output_path = path.into();
-            assert!(!parallel_writes(&config, &targets), "{path}");
+            assert_eq!(
+                inline_reason(&config, &targets),
+                Some(InlineReason::IncompatiblePath),
+                "{path}"
+            );
         }
         let valid = &targets[..64];
-        assert!(!parallel_writes(config.crawl(true), valid));
+        assert_eq!(
+            inline_reason(config.crawl(true), valid),
+            Some(InlineReason::Crawl)
+        );
         config.crawl(false);
         #[cfg(feature = "inertia")]
         {
-            assert!(!parallel_writes(config.inertia(true), valid));
+            assert_eq!(
+                inline_reason(config.inertia(true), valid),
+                Some(InlineReason::Inertia)
+            );
             config.inertia(false);
         }
-        assert!(parallel_writes(&config, valid));
-        assert!(!parallel_writes(config.build_task(CustomTask), valid));
+        assert_eq!(inline_reason(&config, valid), None);
+        assert_eq!(
+            inline_reason(config.build_task(CustomTask), valid),
+            Some(InlineReason::CustomTasks)
+        );
+    }
+
+    #[test]
+    fn writer_report_uses_actual_startup_and_fallback() {
+        assert_eq!(
+            PageWriterReport::new(None, 0, 0).reason,
+            Some(InlineReason::WorkerStartFailed)
+        );
+        let single = PageWriterReport::new(None, 1, 1);
+        assert_eq!(
+            (single.mode, single.workers, single.reason),
+            ("parallel", 1, None)
+        );
+        let fallback = PageWriterReport::new(None, 2, 0);
+        assert_eq!(
+            (fallback.mode, fallback.workers, fallback.reason),
+            ("parallel_then_inline", 2, Some(InlineReason::LargeBuffer))
+        );
     }
 
     struct CustomTask;

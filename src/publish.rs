@@ -141,6 +141,10 @@ impl<'a> PageWriter<'a> {
         writer
     }
 
+    pub fn worker_count(&self) -> usize {
+        self.workers.len()
+    }
+
     pub fn write(&mut self, path: &Path, bytes: Vec<u8>) -> Result<()> {
         // Avoid retaining several large response bodies. Drain earlier writes
         // first and keep the remainder of this build synchronous.
