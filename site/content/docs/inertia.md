@@ -10,7 +10,7 @@ For a site with ordinary links and templates, follow the [Cargo-only tutorial](/
 
 ## Create the project
 
-If `russet new --help` lists `--inertia`, you can skip the manual setup.
+If `russet --help` lists `--inertia`, you can skip the manual setup.
 With Node 24 and npm 11.10 or later, run:
 
 ```sh
