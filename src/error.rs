@@ -11,6 +11,9 @@ pub enum BuildError {
     /// The static site configuration or `APP_URL` is not valid.
     #[error("invalid configuration: {0}")]
     Config(String),
+    /// A command received an invalid argument.
+    #[error("{0}")]
+    InvalidArgument(String),
     /// A URL path or an output path is not safe to export.
     #[error("invalid export path: {0}")]
     InvalidPath(String),

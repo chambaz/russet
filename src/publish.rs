@@ -28,7 +28,14 @@ pub(crate) fn lock(output: &Path) -> Result<File> {
     let parent = parent
         .canonicalize()
         .map_err(|e| BuildError::file(parent, e))?;
-    let key = parent.join(name);
+    let file = lock_file(&parent.join(name))?;
+    file.try_lock()
+        .map_err(|_| BuildError::Locked(output.to_owned()))?;
+    Ok(file)
+}
+
+/// Open a shared lock file without creating directories in the project.
+pub(crate) fn lock_file(key: &Path) -> Result<File> {
     let path = std::env::temp_dir().join(format!(
         "russet-{:016x}.lock",
         fnv1a(key.to_string_lossy().as_bytes())
@@ -36,15 +43,12 @@ pub(crate) fn lock(output: &Path) -> Result<File> {
     if fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink()) {
         return Err(BuildError::Symlink(path));
     }
-    let file = fs::OpenOptions::new()
+    fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
         .open(&path)
-        .map_err(|e| BuildError::file(&path, e))?;
-    file.try_lock()
-        .map_err(|_| BuildError::Locked(output.to_owned()))?;
-    Ok(file)
+        .map_err(|e| BuildError::file(&path, e))
 }
 
 /// A hash that is the same in every process and every version of Rust.

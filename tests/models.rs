@@ -97,7 +97,7 @@ async fn lean_pages_and_files_match_serial_and_concurrent_builds() {
         let serial = snapshot(&build(&app(1)).await.unwrap().output);
         let report = build(&app(4)).await.unwrap();
         if report.page_writer.workers > 0 {
-            assert_eq!(report.page_writer.mode, "parallel");
+            assert_eq!(report.page_writer.mode, russet::PageWriterMode::Parallel);
             used_parallel_writer = true;
         }
         let out = &report.output;

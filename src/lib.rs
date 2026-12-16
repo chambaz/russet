@@ -27,7 +27,7 @@ mod taxonomy;
 
 pub use build::{
     BrokenLink, BuildContext, BuildOptions, BuildReport, BuildService, BuildStage, BuildTask,
-    BuildTimings, InlineReason, PageWriterReport,
+    BuildTimings, InlineReason, PageWriterMode, PageWriterReport,
 };
 pub use config::{MarkdownCollection, RussetConfig};
 pub use content::{ContentEntry, ContentRepository, Heading, Highlighting, Metadata};

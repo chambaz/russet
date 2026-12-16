@@ -52,7 +52,7 @@ impl Make {
         console.success(format!("Created {}{status}", path.display()));
         console.line(format!("Preview: {}{url}", site.prefix()));
         if !self.publish {
-            console.line("Set draft: false when the post is ready.");
+            console.line("Set the draft field to false when the entry is ready.");
         }
         Ok(())
     }
@@ -81,11 +81,16 @@ impl Make {
                 } else {
                     format!("Available collections: {}", names.join(", "))
                 };
-                BuildError::config(format!("unknown collection {:?}. {help}", self.collection))
+                BuildError::InvalidArgument(format!(
+                    "unknown collection {:?}. {help}",
+                    self.collection
+                ))
             })?;
         let title = self.title.trim();
         if title.is_empty() || self.title.chars().any(char::is_control) {
-            return Err(BuildError::config("expected a nonempty, single-line title"));
+            return Err(BuildError::InvalidArgument(
+                "expected a nonempty, single-line title".into(),
+            ));
         }
         let path = self.destination(collection, title)?;
         ensure_relative(&path)?;
@@ -94,14 +99,26 @@ impl Make {
         let (url, output) = output_path(&collection.entry_path(&slug))?;
         let dest = base.join(&path);
         let parent = dest.parent().expect("entry has a file name");
+        let source = self.source(base, collection, &path, title, &slug)?;
+        // Different folders and flat/bundle pairs can share a URL. Keep the
+        // collection locked from the conflict scan through installation.
+        let root = base.canonicalize()?.join(&collection.directory);
+        let lock = crate::publish::lock_file(&root)?;
+        lock.lock().map_err(|e| BuildError::file(&root, e))?;
         if self.bundle && parent.try_exists()? && fs::read_dir(parent)?.next().is_some() {
             return Err(BuildError::content(&path, "bundle directory is not empty"));
         }
         check_conflicts(base, collection, &path, &output)?;
-        let source = self.source(base, collection, &path, title, &slug)?;
         fs::create_dir_all(parent).map_err(|e| BuildError::file(&path, e))?;
         // Never expose a partial entry to discovery or replace a competing writer.
-        let mut file = tempfile::NamedTempFile::new_in(parent)?;
+        let builder = &mut tempfile::Builder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            // Match ordinary source files while respecting the user's umask.
+            builder.permissions(fs::Permissions::from_mode(0o666));
+        }
+        let mut file = builder.tempfile_in(parent)?;
         file.write_all(source.as_bytes())?;
         file.persist_noclobber(&dest)
             .map_err(|e| BuildError::file(&path, e.error))?;
@@ -136,8 +153,8 @@ impl Make {
         };
         let source = fill(&template, self.format.as_deref(), title, date, draft)
             .map_err(|e| BuildError::content(origin, e))?;
-        let (matter, _) =
-            front_matter::parse(&source).map_err(|e| BuildError::content(origin, e))?;
+        let matter =
+            front_matter::parse_generated(&source).map_err(|e| BuildError::content(origin, e))?;
         if matter.title != title
             || matter.date != Some(date)
             || matter.draft != draft
@@ -174,8 +191,18 @@ impl Make {
                 path.push(segment);
             }
         }
-        let slug = self.slug.clone().unwrap_or_else(|| title.slug());
-        validate_segment(&slug, "--slug")?;
+        let slug = if let Some(slug) = &self.slug {
+            validate_segment(slug, "--slug")?;
+            slug.clone()
+        } else {
+            let derived = title.slug();
+            if !valid_slug(&derived) {
+                return Err(BuildError::InvalidArgument(
+                    "Cannot derive a portable slug from this title. Use --slug with lowercase ASCII letters, numbers or hyphens.".into()
+                ));
+            }
+            derived
+        };
         path.push(slug);
         if self.bundle {
             if !collection.has_entry_directories() {
@@ -187,8 +214,8 @@ impl Make {
         } else {
             path.set_extension("md");
             if path.ends_with("index.md") {
-                return Err(BuildError::config(
-                    "index.md is reserved. Use --bundle or another --slug",
+                return Err(BuildError::InvalidArgument(
+                    "index.md is reserved. Use --bundle or another --slug".into(),
                 ));
             }
         }
@@ -262,7 +289,7 @@ fn validate_segment(value: &str, flag: &str) -> Result<()> {
         } else {
             format!("Use {flag} with lowercase ASCII letters, numbers or hyphens")
         };
-        return Err(BuildError::config(format!(
+        return Err(BuildError::InvalidArgument(format!(
             "invalid {flag} segment {value:?}. {help}"
         )));
     }
@@ -370,14 +397,64 @@ mod tests {
     }
 
     #[test]
-    fn two_writers_cannot_replace_each_others_entry() {
+    fn toml_stubs_require_a_top_level_draft_in_both_modes() {
         let temp = tempfile::tempdir().unwrap();
         let c = MarkdownCollection::new("posts");
-        let create = || make(temp.path(), &c, &["Same destination"]);
-        std::thread::scope(|scope| {
-            let other = scope.spawn(create);
-            assert_ne!(create().is_ok(), other.join().unwrap().is_ok());
-        });
+        let stub = temp.path().join("resources/stubs/russet/posts.md");
+        fs::create_dir_all(stub.parent().unwrap()).unwrap();
+        let nested =
+            "+++\ntitle = {{ title }}\ndate = {{ date }}\n[metadata]\ndraft = {{ draft }}\n+++\n";
+        fs::write(&stub, nested).unwrap();
+        for args in [&["Draft"][..], &["Live", "--publish"]] {
+            let error = make(temp.path(), &c, args).unwrap_err();
+            assert!(error.to_string().contains("top-level boolean draft"));
+        }
+        assert!(!temp.path().join("content").exists());
+        fs::write(stub, nested.replace("[metadata]\n", "")).unwrap();
+        make(temp.path(), &c, &["Live", "--publish"]).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn permissions_match_a_regular_source_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let temp = tempfile::tempdir().unwrap();
+        let (path, _) = make(temp.path(), &MarkdownCollection::new("posts"), &["New"]).unwrap();
+        let path = temp.path().join(path);
+        let other = path.with_file_name("manual.md");
+        fs::write(&other, "").unwrap();
+        let mode = |p| fs::metadata(p).unwrap().permissions().mode();
+        assert_eq!(mode(path), mode(other));
+    }
+
+    #[test]
+    fn concurrent_creators_cannot_claim_the_same_url() {
+        for (left, right) in [
+            (&["Race"][..], &["Race"][..]),
+            (&["Race", "--path", "a"], &["Race", "--path", "b"]),
+            (&["Race"], &["Race", "--bundle"]),
+        ] {
+            let temp = tempfile::tempdir().unwrap();
+            let c = MarkdownCollection::new("posts");
+            let start = std::sync::Barrier::new(2);
+            let create = |args: &[&str]| {
+                start.wait();
+                make(temp.path(), &c, args)
+            };
+            std::thread::scope(|scope| {
+                let other = scope.spawn(|| create(left));
+                let result = create(right);
+                let other = other.join().unwrap();
+                assert_ne!(result.is_ok(), other.is_ok(), "{result:?} {other:?}");
+            });
+            let repo = ContentRepository::discover(
+                temp.path(),
+                RussetConfig::default().collection(c),
+                true,
+            )
+            .unwrap();
+            assert_eq!(repo.entries("posts").len(), 1);
+        }
     }
 
     fn make(base: &Path, c: &MarkdownCollection, args: &[&str]) -> Result<(PathBuf, String)> {

@@ -143,3 +143,14 @@ pub fn configure() -> ApplicationBuilder {
     draft.write_text(draft.read_text().replace("draft: true", "draft: false"))
     notes("russet:build")
     assert "Second light" in (output / entry).read_text()
+    made = notes("russet:make", "posts", "Über Café", "--slug", "cafe", "--format", "toml")
+    assert "Set the draft field to false" in made.stdout
+    for args, message in [
+        (["Über Café"], "Cannot derive a portable slug"),
+        (["Example", "--slug", "Not_Canonical"], 'Try "not-canonical"'),
+        (["Example", "--path", "../outside"], "invalid --path"),
+    ]:
+        result = subprocess.run(["cargo", "run", "--locked", "--", "russet:make", "posts", *args],
+                                cwd=starter, env=env, capture_output=True, text=True)
+        assert result.returncode and message in result.stderr, result.stderr
+        assert "invalid configuration" not in result.stderr

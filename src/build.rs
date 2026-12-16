@@ -106,12 +106,25 @@ pub enum InlineReason {
     LargeBuffer,
 }
 
+/// How the build wrote pages to staging.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum PageWriterMode {
+    /// The build task wrote each page itself.
+    Inline,
+    /// Background workers handled page writes.
+    Parallel,
+    /// The build task took over after draining background writes.
+    ParallelThenInline,
+}
+
 /// Actual page writing strategy, independent of render concurrency.
 #[derive(Debug, Clone, Copy, Serialize)]
 #[non_exhaustive]
 pub struct PageWriterReport {
-    /// `inline`, `parallel`, or `parallel_then_inline`.
-    pub mode: &'static str,
+    /// Strategy used during this run.
+    pub mode: PageWriterMode,
     /// Background threads successfully started, before any fallback.
     pub workers: usize,
     /// Initial reason or the reason the writer switched to inline writes.
@@ -121,11 +134,17 @@ pub struct PageWriterReport {
 impl PageWriterReport {
     fn new(reason: Option<InlineReason>, workers: usize, remaining: usize) -> Self {
         let (mode, reason) = if workers == 0 {
-            ("inline", reason.or(Some(InlineReason::WorkerStartFailed)))
+            (
+                PageWriterMode::Inline,
+                reason.or(Some(InlineReason::WorkerStartFailed)),
+            )
         } else if remaining == 0 {
-            ("parallel_then_inline", Some(InlineReason::LargeBuffer))
+            (
+                PageWriterMode::ParallelThenInline,
+                Some(InlineReason::LargeBuffer),
+            )
         } else {
-            ("parallel", None)
+            (PageWriterMode::Parallel, None)
         };
         Self {
             mode,
@@ -723,13 +742,18 @@ mod tests {
         let single = PageWriterReport::new(None, 1, 1);
         assert_eq!(
             (single.mode, single.workers, single.reason),
-            ("parallel", 1, None)
+            (PageWriterMode::Parallel, 1, None)
         );
         let fallback = PageWriterReport::new(None, 2, 0);
         assert_eq!(
             (fallback.mode, fallback.workers, fallback.reason),
-            ("parallel_then_inline", 2, Some(InlineReason::LargeBuffer))
+            (
+                PageWriterMode::ParallelThenInline,
+                2,
+                Some(InlineReason::LargeBuffer)
+            )
         );
+        assert_eq!(serde_json::json!(fallback)["mode"], "parallel_then_inline");
     }
 
     struct CustomTask;
