@@ -92,8 +92,22 @@ Set `RUSSET_DATA=1000` to include a JSON array of that size. Set `RUSSET_IMAGES=
 
 ## Verified comparisons
 
-The [samples](measurements/samples.csv) compare Rust 1.99 release builds against
-`4b1972e`. Copy this branch’s `benches/publishing.rs` into a checkout of that
+The [raw measurements in PR #36](https://github.com/chambaz/russet/pull/36)
+compare Rust 1.99 release builds on Apple Silicon against `4b1972e`.
+Times are medians. Speedups use paired runs.
+
+| Workload | Baseline | Revised | Speedup |
+|---|---:|---:|---:|
+| 100 entries, 4 workers | 70.59 ms | 49.38 ms | 1.45× |
+| 1,000 entries, 4 workers | 376.04 ms | 263.08 ms | 1.43× |
+| 4,096 entries, 4 workers (repeat) | 1,597.11 ms | 1,060.45 ms | 1.51× |
+| 1,000 entries, production, 4 workers | 321.04 ms | 227.98 ms | 1.39× |
+| 15,000 repeated headings | 4,752.69 ms | 24.75 ms | 194.67× |
+
+Serial builds changed little. The last row isolates repeated ID collisions
+in one document, not a typical site build.
+
+Copy `benches/publishing.rs` from `78b0f1b` into a checkout of the baseline
 revision, save its executable as described above and set `BASELINE` to its path.
 Run from this branch with the same environment for both binaries.
 
@@ -101,6 +115,7 @@ Run from this branch with the same environment for both binaries.
 export RUSSET_VERIFY=1
 python3 benches/run.py --baseline "$BASELINE" --runs 9 --raw fresh.jsonl 16 100 1000
 RUSSET_WORKERS=4 python3 benches/run.py --baseline "$BASELINE" --runs 9 16 100 1000
+RUSSET_WORKERS=4 python3 benches/run.py --baseline "$BASELINE" --runs 6 4096
 RUSSET_PRODUCTION=1 python3 benches/run.py --baseline "$BASELINE" --runs 7 100 1000
 RUSSET_PRODUCTION=1 RUSSET_WORKERS=4 python3 benches/run.py --baseline "$BASELINE" --runs 7 100 1000
 RUSSET_HEADINGS=15000 python3 benches/run.py --baseline "$BASELINE" --runs 3 2
@@ -114,7 +129,7 @@ a second publish with unchanged inputs or one edit. Set `RUSSET_DATA` and `RUSSE
 to vary JSON records and asset counts. `RUSSET_REPLAY=1` times separate reads and
 writes after publishing. The `repeat` rows rerun the 4,096-entry parallel case.
 
-[Application measurements](measurements/apps.csv) record the bundled examples’ release
+The application measurements record the bundled examples’ release
 `russet:build --json` timings in milliseconds with debug off at both prefixes.
-[Allocation counts](measurements/counters.csv) come from a separate instrumented
+Allocation counts come from a separate instrumented
 1,000-entry run using a counting system allocator. Requests include reallocations.
