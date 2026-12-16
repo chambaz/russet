@@ -125,6 +125,7 @@ jobs:
           cd "$RUNNER_TEMP/notes"
           # Keep the generated version constraint, but resolve it directly from the archive.
           sed -i 's/^russet = {/russet = { path = "russet",/' Cargo.toml
+          grep -q '^russet = { path = "russet",' Cargo.toml
           cargo run -- russet:check
           cargo run --locked -- russet:build
           test -f _site/posts/hello/index.html

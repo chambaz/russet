@@ -3,9 +3,9 @@
 ## 0.2.0
 
 - Create a Markdown draft with `cargo run -- russet:make posts "Second light"`. Use `--bundle` for a page with assets or `--publish` to include it in the next build. Collection stubs in `resources/stubs/russet/` can supply required typed fields.
-- Eligible concurrent builds overlap rendering with bounded background writes. In [Jake Burden's benchmarks](https://github.com/chambaz/russet/pull/36), four-worker builds of 100, 1,000 and 4,096 entries on Apple Silicon took about 30–34% less time than `4b1972e` with the changes in `78b0f1b`. Small, serial, Inertia and custom-task builds may see little change. The 15,000 repeated headings benchmark measures a suffix search stress case.
+- Eligible concurrent builds overlap rendering with bounded background writes. Compared with `4b1972e`, four-worker builds took [30–34% less time on Apple Silicon](https://github.com/chambaz/russet/pull/36) (`78b0f1b`, 100, 1,000 and 4,096 entries) and [28–29% less time on Linux](https://github.com/chambaz/russet/pull/45) (`1f95fa7`, 1,000 and 4,096 entries). Results vary by workload and filesystem. Small, serial, Inertia and custom-task builds may see little change. The 15,000 repeated headings benchmark measures a suffix search stress case.
 - Inspect writer counts and fallback reasons with `--timings`, list targets with `russet:list --json` and read structured failures in CI. Broken links can suggest one nearby page or heading without editing the source.
-
+- `russet:build` no longer prints “Building static site...” and splits its success summary across two lines. `russet:check` now includes elapsed time. Use `--json` instead of parsing terminal messages in scripts.
 - Markdown now reserves explicit heading IDs even when a class or space comes first, as in `{.note #intro}` or `{ #intro}`. Generated IDs skip reserved names. Duplicate explicit IDs in one document now fail the build in these cases.
 - Relative links now use the first HTML `<base href>` outside template content. Later base elements no longer override it.
 - `russet new reader --inertia` creates a React and Inertia site with a shared layout, a Markdown post and a static export script. `russet new notes` still needs only Cargo.
