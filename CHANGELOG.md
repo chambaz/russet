@@ -1,10 +1,21 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
+
+- Create a Markdown draft with `cargo run -- russet:make posts "Second light"`. Use `--bundle` for a page with assets or `--publish` to include it in the next build. Collection stubs in `resources/stubs/russet/` can supply required typed fields.
+- Eligible concurrent builds overlap rendering with bounded background writes. In [Jake Burden's benchmarks](https://github.com/chambaz/russet/pull/36), four-worker builds of 100, 1,000 and 4,096 entries on Apple Silicon took about 30–34% less time than `4b1972e` with the changes in `78b0f1b`. Small, serial, Inertia and custom-task builds may see little change. The 15,000 repeated headings benchmark measures a suffix search stress case.
+- Inspect writer counts and fallback reasons with `--timings`, list targets with `russet:list --json` and read structured failures in CI. Broken links can suggest one nearby page or heading without editing the source.
 
 - Markdown now reserves explicit heading IDs even when a class or space comes first, as in `{.note #intro}` or `{ #intro}`. Generated IDs skip reserved names. Duplicate explicit IDs in one document now fail the build in these cases.
 - Relative links now use the first HTML `<base href>` outside template content. Later base elements no longer override it.
 - `russet new reader --inertia` creates a React and Inertia site with a shared layout, a Markdown post and a static export script. `russet new notes` still needs only Cargo.
+- Lean checks 19 authored theorems across seven mathematical models. Rust tests compare real builds with selected examples. Thanks to Jake Burden for the original models and publishing optimizations.
+
+### Upgrade from 0.1
+
+Keep your project. Change the Cargo dependency to `=0.2.0` and preserve your features. Cargo does not select 0.2 for a 0.1 constraint. Run `cargo check` to update `Cargo.lock`. For React, run `npm install --save-exact russet-inertia@0.2.0`. Commit both updated lockfiles where applicable. Use Rust 1.99 or later, Laravel Rust 0.3.0 and, for React, Node 24 and Inertia 3.8.
+
+Run `cargo run --locked -- russet:check --seo` (with the SSR wrapper for Inertia). Fix duplicate IDs, review links to generated anchors and check relative links in documents with multiple base elements. Rebuild HTML and browser assets together.
 
 ## 0.1.0
 
