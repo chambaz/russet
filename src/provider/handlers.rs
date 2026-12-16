@@ -21,6 +21,14 @@ fn summary(page: &ContentEntry, collection: &MarkdownCollection) -> serde_json::
 }
 
 #[cfg(feature = "inertia")]
+fn summaries(posts: Vec<&ContentEntry>, collection: &MarkdownCollection) -> Vec<serde_json::Value> {
+    posts
+        .into_iter()
+        .map(|post| summary(post, collection))
+        .collect()
+}
+
+#[cfg(feature = "inertia")]
 fn component(name: &str, title: &str, path: &str, mut props: inertia::Props) -> inertia::Page {
     let root = laravel::config().app.url.trim_end_matches('/').to_owned();
     laravel::head::merge(
@@ -51,41 +59,17 @@ fn render_view(template: laravel::view::View) -> laravel::Result<Response> {
 
 /// Only the build consumes this marker. Middleware can modify the response body
 /// without losing the identity of the handler that produced it.
-fn marked(response: impl laravel::http::IntoResponse, source: ExportSource) -> Response {
-    let mut response = response.into_response();
-    if in_build() {
-        response.extensions_mut().insert(source);
+impl ExportSource {
+    fn mark(self, response: impl laravel::http::IntoResponse) -> Response {
+        let mut response = response.into_response();
+        if in_build() {
+            response.extensions_mut().insert(self);
+        }
+        response
     }
-    response
 }
 
-pub(super) fn listing_response(
-    collection: &MarkdownCollection,
-    response: impl laravel::http::IntoResponse,
-) -> Response {
-    marked(
-        response,
-        ExportSource::CollectionIndex {
-            collection: collection.name.clone(),
-        },
-    )
-}
-
-pub(super) fn taxonomy_response(
-    collection: &MarkdownCollection,
-    taxonomy: &Taxonomy,
-    response: impl laravel::http::IntoResponse,
-) -> Response {
-    marked(
-        response,
-        ExportSource::Taxonomy {
-            collection: collection.name.clone(),
-            taxonomy: taxonomy.name.clone(),
-        },
-    )
-}
-
-fn find<'a>(
+pub(super) fn find<'a>(
     collection: &MarkdownCollection,
     repository: &'a ContentRepository,
     slug: &str,
@@ -98,9 +82,8 @@ fn find<'a>(
 pub(super) fn entry(
     collection: &MarkdownCollection,
     repository: &ContentRepository,
-    slug: &str,
+    page: &ContentEntry,
 ) -> laravel::Result<Response> {
-    let page = find(collection, repository, slug)?;
     #[cfg(feature = "inertia")]
     if let Some(name) = &collection.entry_component
         && (!collection.selected_entries_only || &page.template == name)
@@ -114,20 +97,14 @@ pub(super) fn entry(
             laravel::head::merge(laravel::head::Head::new().robots(laravel::head::Robots::NoIndex));
         }
         let content = inertia_content(page, repository)?;
-        return Ok(marked(
-            component(
-                name,
-                &page.title,
-                &page.permalink,
-                props! {
-                    page => public, content => content, collection => collection.name.clone()
-                },
-            ),
-            ExportSource::CollectionEntry {
-                collection: collection.name.clone(),
-                slug: page.slug.clone(),
+        return Ok(page.source().mark(component(
+            name,
+            &page.title,
+            &page.permalink,
+            props! {
+                page => public, content => content, collection => collection.name.clone()
             },
-        ));
+        )));
     }
     super::context::current(
         PageKind::Entry,
@@ -139,15 +116,9 @@ pub(super) fn entry(
     );
     let data =
         data! { page => page, collection => &collection.name, site => site_data(repository) };
-    Ok(marked(
-        render_view(
-            view(&page.template, data).with_html("content", Html::raw(page.body_html.clone())),
-        )?,
-        ExportSource::CollectionEntry {
-            collection: collection.name.clone(),
-            slug: page.slug.clone(),
-        },
-    ))
+    Ok(page.source().mark(render_view(
+        view(&page.template, data).with_html("content", Html::raw(page.body_html.clone())),
+    )?))
 }
 
 /// Serves the entry at `path`, or the bundle file at `path`, such as `guides/install/map.png`.
@@ -157,15 +128,15 @@ pub(super) async fn path_entry(
     path: &str,
 ) -> laravel::Result<Response> {
     let path = path.trim_end_matches('/');
-    if repository.find(&collection.name, path).is_some() {
-        return entry(collection, repository, path);
+    if let Some(page) = repository.find(&collection.name, path) {
+        return entry(collection, repository, page);
     }
     let prefix = crate::links::decode(collection.path_prefix().trim_start_matches('/'));
     let (owner, file) = repository
         .bundle(&format!("{prefix}{path}"))
         .filter(|(owner, _)| owner.collection == collection.name)
         .ok_or_else(|| laravel::abort(404))?;
-    serve_bundle(collection, &owner.slug, file).await
+    serve_bundle(owner, file).await
 }
 
 pub(super) async fn bundle_file(
@@ -174,28 +145,19 @@ pub(super) async fn bundle_file(
     slug: &str,
     file: &str,
 ) -> laravel::Result<Response> {
-    let path = find(collection, repository, slug)?
-        .asset(file)
-        .ok_or_else(|| laravel::abort(404))?;
-    serve_bundle(collection, slug, path).await
+    let owner = find(collection, repository, slug)?;
+    let path = owner.asset(file).ok_or_else(|| laravel::abort(404))?;
+    serve_bundle(owner, path).await
 }
 
-async fn serve_bundle(
-    collection: &MarkdownCollection,
-    slug: &str,
-    path: &Path,
-) -> laravel::Result<Response> {
+async fn serve_bundle(owner: &ContentEntry, path: &Path) -> laravel::Result<Response> {
     let bytes = tokio::fs::read(path)
         .await
         .map_err(|e| crate::BuildError::file(path, e))?;
     let content_type = mime_guess::from_path(path).first_or_octet_stream();
-    Ok(marked(
-        ([(header::CONTENT_TYPE, content_type.to_string())], bytes),
-        ExportSource::BundleFile {
-            collection: collection.name.clone(),
-            slug: slug.to_owned(),
-        },
-    ))
+    Ok(owner
+        .bundle_source()
+        .mark(([(header::CONTENT_TYPE, content_type.to_string())], bytes)))
 }
 
 /// The position of a listing page, for links to the other pages.
@@ -211,90 +173,87 @@ struct Pagination {
     next: Option<String>,
 }
 
-/// Page `page` of `entries`, in pages of `per_page`, and its position. `page_path` returns the
-/// URL path of a page. A page after the last is not found.
+/// Slice a listing using the same page count and URLs as the export plan.
 fn listing<'a>(
+    collection: &MarkdownCollection,
     entries: impl ExactSizeIterator<Item = &'a ContentEntry>,
-    per_page: Option<usize>,
+    first: &str,
     page: usize,
-    page_path: impl Fn(usize) -> String,
 ) -> laravel::Result<(Vec<&'a ContentEntry>, Pagination)> {
-    let pages = per_page.map_or(1, |per_page| entries.len().div_ceil(per_page).max(1));
+    let pages = collection.page_count(entries.len());
     if page == 0 || page > pages {
         return Err(laravel::abort(404));
     }
     let pagination = Pagination {
         page,
         pages,
-        per_page,
+        per_page: collection.per_page,
         total: entries.len(),
-        previous: (page > 1).then(|| page_path(page - 1)),
-        next: (page < pages).then(|| page_path(page + 1)),
+        previous: (page > 1).then(|| crate::config::listing_path(first, page - 1)),
+        next: (page < pages).then(|| crate::config::listing_path(first, page + 1)),
     };
-    let posts = match per_page {
-        Some(per_page) => entries.skip((page - 1) * per_page).take(per_page).collect(),
-        None => entries.collect(),
-    };
+    let size = collection.per_page.unwrap_or(entries.len());
+    let posts = entries.skip((page - 1) * size).take(size).collect();
     Ok((posts, pagination))
 }
 
 pub(super) fn index(
     collection: &MarkdownCollection,
     repository: &ContentRepository,
-    template: &str,
-    page: usize,
+    numbered: Option<usize>,
 ) -> laravel::Result<Response> {
-    let page_path = |page| collection.page_path(page).unwrap_or_default();
+    let (first, template) = collection
+        .index
+        .as_ref()
+        .ok_or_else(|| laravel::abort(404))?;
+    let source = collection.index_source();
+    if numbered == Some(1) {
+        return Ok(source.mark(Redirect::to(first.clone()).permanent()));
+    }
+    let page = numbered.unwrap_or(1);
     let entries = repository.iter_collection(&collection.name);
-    let (posts, pagination) = listing(entries, collection.per_page, page, page_path)?;
+    let (posts, pagination) = listing(collection, entries, first, page)?;
+    let path = crate::config::listing_path(first, page);
     let section = repository.section(&collection.name);
+    let title = section.and_then(|s| s["title"].as_str());
+    let description = section.and_then(|s| s["description"].as_str());
     #[cfg(feature = "inertia")]
     if let Some(name) = &collection.index_component {
         let default_title = collection.name.headline();
-        let title = section
-            .and_then(|s| s["title"].as_str())
-            .unwrap_or(&default_title);
-        let intro =
-            serde_json::json!({"title":title,"description":section.map(|s| &s["description"])});
+        let title = title.unwrap_or(&default_title);
+        let intro = serde_json::json!({"title":title,"description":description});
         let heading = if page == 1 {
             title.to_owned()
         } else {
             format!("{title} · Page {page}")
         };
-        if let Some(description) = intro["description"].as_str() {
+        if let Some(description) = description {
             laravel::head::merge(laravel::head::Head::new().description(description));
         }
-        return Ok(listing_response(
-            collection,
-            component(
-                name,
-                &heading,
-                &page_path(page),
-                props! {
-                    posts => posts.into_iter().map(|p| summary(p, collection)).collect::<Vec<_>>(), pagination => pagination,
-                    section => intro, collection => collection.name.clone()
-                },
-            ),
-        ));
+        let page = component(
+            name,
+            &heading,
+            &path,
+            props! {
+                posts => summaries(posts, collection), pagination => pagination,
+                section => intro, collection => collection.name.clone()
+            },
+        );
+        return Ok(source.mark(page));
     }
     super::context::current(
         PageKind::Collection,
-        &page_path(page),
-        section
-            .and_then(|s| s["title"].as_str())
-            .unwrap_or(&collection.name),
-        section.and_then(|s| s["description"].as_str()),
+        &path,
+        title.unwrap_or(&collection.name),
+        description,
         Some(&collection.name),
         Some(page),
     );
     laravel::view::share("section", section);
-    Ok(listing_response(
-        collection,
-        render_view(view(
-            template,
-            data! { posts, pagination, collection => &collection.name, site => site_data(repository) },
-        ))?,
-    ))
+    Ok(source.mark(render_view(view(
+        template,
+        data! { posts, pagination, collection => &collection.name, site => site_data(repository) },
+    ))?))
 }
 
 /// The list of the terms of a taxonomy.
@@ -311,35 +270,30 @@ pub(super) fn taxonomy_list(
         Some(&collection.name),
         None,
     );
+    let source = collection.taxonomy_source(taxonomy);
     let terms = repository.terms(&collection.name, &taxonomy.name);
     #[cfg(feature = "inertia")]
     if taxonomy.inertia {
-        return Ok(taxonomy_response(
-            collection,
-            taxonomy,
-            component(
-                &taxonomy.list_view,
-                &taxonomy.name.headline(),
-                &taxonomy.path,
-                props! {
-                    terms => serde_json::json!(terms), taxonomy => taxonomy.name.clone(), collection => collection.name.clone()
-                },
-            ),
-        ));
-    }
-    Ok(taxonomy_response(
-        collection,
-        taxonomy,
-        render_view(view(
+        let page = component(
             &taxonomy.list_view,
-            data! {
-                terms,
-                taxonomy => &taxonomy.name,
-                collection => &collection.name,
-                site => site_data(repository),
+            &taxonomy.name.headline(),
+            &taxonomy.path,
+            props! {
+                terms => serde_json::json!(terms), taxonomy => taxonomy.name.clone(),
+                collection => collection.name.clone()
             },
-        ))?,
-    ))
+        );
+        return Ok(source.mark(page));
+    }
+    Ok(source.mark(render_view(view(
+        &taxonomy.list_view,
+        data! {
+            terms,
+            taxonomy => &taxonomy.name,
+            collection => &collection.name,
+            site => site_data(repository),
+        },
+    ))?))
 }
 
 /// Page `page` of the entries with the term whose URL segment is `slug`.
@@ -348,17 +302,21 @@ pub(super) fn term_page(
     taxonomy: &Taxonomy,
     repository: &ContentRepository,
     slug: &str,
-    page: usize,
+    numbered: Option<usize>,
 ) -> laravel::Result<Response> {
-    let term = repository
+    let source = collection.taxonomy_source(taxonomy);
+    if numbered == Some(1) {
+        return Ok(source.mark(Redirect::to(taxonomy.term_path(slug)).permanent()));
+    }
+    let page = numbered.unwrap_or(1);
+    let (term, entries) = repository
         .term(&collection.name, &taxonomy.name, slug)
         .ok_or_else(|| laravel::abort(404))?;
-    let entries = repository.iter_term(&collection.name, &taxonomy.name, slug);
-    let page_path = |page| taxonomy.term_path(slug, page);
-    let (posts, pagination) = listing(entries, collection.per_page, page, page_path)?;
+    let (posts, pagination) = listing(collection, entries, &term.permalink, page)?;
+    let path = crate::config::listing_path(&term.permalink, page);
     super::context::current(
         PageKind::Term,
-        &page_path(page),
+        &path,
         &term.name,
         None,
         Some(&collection.name),
@@ -366,35 +324,29 @@ pub(super) fn term_page(
     );
     #[cfg(feature = "inertia")]
     if taxonomy.inertia {
-        return Ok(taxonomy_response(
-            collection,
-            taxonomy,
-            component(
-                &taxonomy.term_view,
-                &term.name,
-                &page_path(page),
-                props! {
-                    term => serde_json::json!(term), posts => posts.into_iter().map(|p| summary(p, collection)).collect::<Vec<_>>(),
-                    pagination => pagination, taxonomy => taxonomy.name.clone(), collection => collection.name.clone()
-                },
-            ),
-        ));
-    }
-    Ok(taxonomy_response(
-        collection,
-        taxonomy,
-        render_view(view(
+        let page = component(
             &taxonomy.term_view,
-            data! {
-                term,
-                posts,
-                pagination,
-                taxonomy => &taxonomy.name,
-                collection => &collection.name,
-                site => site_data(repository),
+            &term.name,
+            &path,
+            props! {
+                term => serde_json::json!(term), posts => summaries(posts, collection),
+                pagination => pagination, taxonomy => taxonomy.name.clone(),
+                collection => collection.name.clone()
             },
-        ))?,
-    ))
+        );
+        return Ok(source.mark(page));
+    }
+    Ok(source.mark(render_view(view(
+        &taxonomy.term_view,
+        data! {
+            term,
+            posts,
+            pagination,
+            taxonomy => &taxonomy.name,
+            collection => &collection.name,
+            site => site_data(repository),
+        },
+    ))?))
 }
 
 #[cfg(feature = "inertia")]
@@ -436,12 +388,10 @@ pub(super) fn feed_response(
     let site = SiteUrl::parse(&config.app.url)?;
     let is_file = file_resolver(&config, repository);
     let xml = feed.render(&site, &config.app.name, collection, repository, &is_file)?;
-    Ok(marked(
-        ([(header::CONTENT_TYPE, feed.content_type())], xml),
-        ExportSource::Feed {
-            collection: collection.name.clone(),
-        },
-    ))
+    Ok(ExportSource::Feed {
+        collection: collection.name.clone(),
+    }
+    .mark(([(header::CONTENT_TYPE, feed.content_type())], xml)))
 }
 
 #[cfg(all(test, feature = "inertia"))]

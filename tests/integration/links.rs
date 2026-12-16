@@ -401,20 +401,16 @@ async fn check_aliases_feeds_and_responsive_images() {
 
 #[tokio::test]
 async fn crawl_limits_only_count_new_urls() {
-    for (pages, depth, expected) in [
-        (1, 10, Some("max_crawl_pages")),
-        (10, 1, Some("max_crawl_depth")),
-        (2, 2, None),
-    ] {
-        let t = tempfile::tempdir().unwrap();
-        let app = Application::configure()
-            .for_testing(t.path())
-            .with_providers(|p| {
-                p.add(RussetServiceProvider);
-            })
-            .with_config(move |c, _| {
-                c.section_mut::<RussetConfig>()
-                    .route("/")
+    for pages in [1, 2, 10] {
+        for depth in [1, 2, 10] {
+            let expected = match (pages, depth) {
+                (_, 1) => Some("max_crawl_depth"),
+                (1, _) => Some("max_crawl_pages"),
+                _ => None,
+            };
+            let t = tempfile::tempdir().unwrap();
+            let app = app_builder(t.path(), move |c| {
+                c.route("/")
                     .crawl(true)
                     .max_crawl_pages(pages)
                     .max_crawl_depth(depth);
@@ -431,16 +427,17 @@ async fn crawl_limits_only_count_new_urls() {
                 });
             })
             .create();
-        let result = BuildService.build(&app, &BuildOptions::default()).await;
-        if let Some(name) = expected {
-            let e = result.unwrap_err().to_string();
-            assert!(
-                e.contains(name) && e.contains("/a/") && e.contains("/b/"),
-                "{e}"
-            );
-            assert!(!t.path().join("_site").exists());
-        } else {
-            assert_eq!(result.unwrap().targets.len(), 3);
+            let result = build(&app).await;
+            if let Some(name) = expected {
+                let e = result.unwrap_err().to_string();
+                assert!(
+                    e.contains(name) && e.contains("/a/") && e.contains("/b/"),
+                    "{e}"
+                );
+                assert!(!t.path().join("_site").exists());
+            } else {
+                assert_eq!(result.unwrap().targets.len(), 3);
+            }
         }
     }
 }

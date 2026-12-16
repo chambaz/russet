@@ -1,156 +1,95 @@
 use super::handlers::*;
-use crate::{ContentRepository, MarkdownCollection, Taxonomy};
-use laravel::{container::Inject, prelude::*};
+use crate::{ContentRepository, MarkdownCollection};
+use laravel::{container::Inject, prelude::*, routing::Router};
 use std::sync::Arc;
 
-/// Registers the entry, listing and taxonomy routes of a collection.
-///
-/// `has_root` is true if a `{path}` collection has an `index.md` at its root. Then the collection
-/// also serves the URL that it starts at, such as `/docs/`. A new root `index.md` needs a restart.
+type Repository = Inject<ContentRepository>;
+
+/// A root `index.md` adds a route for the prefix itself at boot.
 pub(super) fn register_collection(
-    route: &mut laravel::routing::Router,
+    route: &mut Router,
     collection: Arc<MarkdownCollection>,
     has_root: bool,
 ) {
+    let entries = collection.clone();
     if collection.uses_path() {
-        // `{path}` has slashes, so one wildcard route serves the entries and their bundle files.
+        // One wildcard dispatches both entries and bundle files.
         let prefix = collection.path_prefix();
         if has_root {
-            let entries = Arc::clone(&collection);
-            route.get(prefix, move |repository: Inject<ContentRepository>| {
-                let collection = Arc::clone(&entries);
-                async move { path_entry(&collection, &repository, "").await }
+            let root = collection.clone();
+            route.get(prefix, move |repo: Repository| async move {
+                path_entry(&root, &repo, "").await
             });
         }
-        let entries = Arc::clone(&collection);
         route.get(
             &format!("{prefix}{{*path}}"),
-            move |Params(path): Params<String>, repository: Inject<ContentRepository>| {
-                let collection = Arc::clone(&entries);
-                async move { path_entry(&collection, &repository, &path).await }
+            move |Params(path): Params<String>, repo: Repository| async move {
+                path_entry(&entries, &repo, &path).await
             },
         );
     } else {
-        let entries = Arc::clone(&collection);
         route.get(
             &collection.permalink,
-            move |Params(slug): Params<String>, repository: Inject<ContentRepository>| {
-                let collection = Arc::clone(&entries);
-                async move { entry(&collection, &repository, &slug) }
+            move |Params(slug): Params<String>, repo: Repository| async move {
+                entry(&entries, &repo, find(&entries, &repo, &slug)?)
             },
         );
     }
-    if let Some((path, template)) = collection.index.clone() {
-        let listing = Arc::clone(&collection);
-        let first = template.clone();
-        route.get(&path, move |repository: Inject<ContentRepository>| {
-            let collection = Arc::clone(&listing);
-            let template = first.clone();
-            async move { index(&collection, &repository, &template, 1) }
+    if let Some((path, _)) = &collection.index {
+        let first = collection.clone();
+        route.get(path, move |repo: Repository| async move {
+            index(&first, &repo, None)
         });
         if collection.per_page.is_some() {
-            let listing = Arc::clone(&collection);
+            let pages = collection.clone();
             route.get(
                 &format!("{}/page/{{page}}", path.trim_end_matches('/')),
-                move |Params(page): Params<usize>, repository: Inject<ContentRepository>| {
-                    let collection = Arc::clone(&listing);
-                    let template = template.clone();
-                    async move {
-                        // Page 1 is the index itself.
-                        match page {
-                            1 => {
-                                let path = collection.page_path(1).unwrap_or_default();
-                                Ok(listing_response(
-                                    &collection,
-                                    Redirect::to(path).permanent(),
-                                ))
-                            }
-                            page => index(&collection, &repository, &template, page),
-                        }
-                    }
+                move |Params(page): Params<usize>, repo: Repository| async move {
+                    index(&pages, &repo, Some(page))
                 },
             );
         }
     }
-    for taxonomy in collection.taxonomies.clone() {
-        register_taxonomy(route, Arc::clone(&collection), Arc::new(taxonomy));
+    for (i, taxonomy) in collection.taxonomies.iter().enumerate() {
+        let list = collection.clone();
+        route.get(&taxonomy.path, move |repo: Repository| async move {
+            taxonomy_list(&list, &list.taxonomies[i], &repo)
+        });
+        let first = collection.clone();
+        let term = format!("{}{{term}}", taxonomy.path);
+        route.get(
+            &term,
+            move |Params(slug): Params<String>, repo: Repository| async move {
+                term_page(&first, &first.taxonomies[i], &repo, &slug, None)
+            },
+        );
+        if collection.per_page.is_some() {
+            let pages = collection.clone();
+            route.get(
+                &format!("{term}/page/{{page}}"),
+                move |Params((slug, page)): Params<(String, usize)>, repo: Repository| async move {
+                    term_page(&pages, &pages.taxonomies[i], &repo, &slug, Some(page))
+                },
+            );
+        }
     }
 }
 
-/// Dedicated downloads and feeds do not need web middleware. A `{path}` wildcard
-/// must still dispatch both pages and bundle files through the same route.
-pub(super) fn register_resources(
-    route: &mut laravel::routing::Router,
-    collection: Arc<MarkdownCollection>,
-) {
+/// Dedicated downloads and feeds bypass web middleware.
+pub(super) fn register_resources(route: &mut Router, collection: Arc<MarkdownCollection>) {
     if !collection.uses_path() && collection.has_entry_directories() {
-        let files = Arc::clone(&collection);
+        let files = collection.clone();
         route.get(
             &format!("{}{{*file}}", collection.permalink),
-            move |Params((slug, file)): Params<(String, String)>,
-                  repository: Inject<ContentRepository>| {
-                let collection = Arc::clone(&files);
-                async move { bundle_file(&collection, &repository, &slug, &file).await }
+            move |Params((slug, file)): Params<(String, String)>, repo: Repository| async move {
+                bundle_file(&files, &repo, &slug, &file).await
             },
         );
     }
-    for feed in collection.feeds.clone() {
-        let feed = Arc::new(feed);
-        let collection = Arc::clone(&collection);
-        route.get(
-            &feed.path.clone(),
-            move |repository: Inject<ContentRepository>| {
-                let collection = Arc::clone(&collection);
-                let feed = Arc::clone(&feed);
-                async move { feed_response(&feed, &collection, &repository) }
-            },
-        );
-    }
-}
-
-/// Registers the list of terms of a taxonomy, and the pages of each term.
-fn register_taxonomy(
-    route: &mut laravel::routing::Router,
-    collection: Arc<MarkdownCollection>,
-    taxonomy: Arc<Taxonomy>,
-) {
-    let (list, list_taxonomy) = (Arc::clone(&collection), Arc::clone(&taxonomy));
-    route.get(
-        &taxonomy.path,
-        move |repository: Inject<ContentRepository>| {
-            let (collection, taxonomy) = (Arc::clone(&list), Arc::clone(&list_taxonomy));
-            async move { taxonomy_list(&collection, &taxonomy, &repository) }
-        },
-    );
-    let (term, term_taxonomy) = (Arc::clone(&collection), Arc::clone(&taxonomy));
-    route.get(
-        &format!("{}{{term}}", taxonomy.path),
-        move |Params(slug): Params<String>, repository: Inject<ContentRepository>| {
-            let (collection, taxonomy) = (Arc::clone(&term), Arc::clone(&term_taxonomy));
-            async move { term_page(&collection, &taxonomy, &repository, &slug, 1) }
-        },
-    );
-    if collection.per_page.is_some() {
-        route.get(
-            &format!("{}{{term}}/page/{{page}}", taxonomy.path),
-            move |Params((slug, page)): Params<(String, usize)>,
-                  repository: Inject<ContentRepository>| {
-                let (collection, taxonomy) = (Arc::clone(&collection), Arc::clone(&taxonomy));
-                async move {
-                    // Page 1 is the term page itself.
-                    match page {
-                        1 => {
-                            let path = taxonomy.term_path(&slug, 1);
-                            Ok(taxonomy_response(
-                                &collection,
-                                &taxonomy,
-                                Redirect::to(path).permanent(),
-                            ))
-                        }
-                        page => term_page(&collection, &taxonomy, &repository, &slug, page),
-                    }
-                }
-            },
-        );
+    for (i, feed) in collection.feeds.iter().enumerate() {
+        let owner = collection.clone();
+        route.get(&feed.path, move |repo: Repository| async move {
+            feed_response(&owner.feeds[i], &owner, &repo)
+        });
     }
 }

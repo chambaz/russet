@@ -72,3 +72,32 @@ test('public visits use static files and preserve browser state', async () => {
     await assert.rejects(client.request({ ...prefetch, signal: AbortSignal.abort() }), HttpCancelledError)
   }
 })
+
+test('initialization, visits and failed prefetches preserve the requested query across mounts', async () => {
+  const headers = { 'X-Inertia': 'true' }
+  for (const base of ['/', '/docs/', '/docs/v2/']) {
+    const initial = { url: base, version: 'v1', component: 'Article', props: { russet: { base, version: 1 } } }
+    globalThis.window = globalThis
+    globalThis.document = { querySelector: () => ({ textContent: JSON.stringify(initial) }) }
+    for (const query of ['', '?q=', '?q=a%20b&q=c', '?sort=+&q=%23%3F', '?x=é']) {
+      globalThis.location = new URL('https://example.org' + base + query + '#start')
+      const { page, http } = staticOptions()
+      assert.equal(page.url, base + location.search)
+      for (const route of ['page', 'nested/child/', 'été', 'manual.html']) {
+        const url = new URL(base + route + query + '#target', location)
+        const visit = { method: 'get', url: url.href, headers }
+        const canonical = url.pathname + (route.endsWith('/') || route.endsWith('.html') ? '' : '/')
+        globalThis.fetch = async () => Response.json({ ...initial, url: canonical })
+        const result = await http.request(visit)
+        assert.equal(JSON.parse(result.data).url, canonical + url.search)
+        for (const path of [url.href, 'https://other.org' + url.pathname + url.search + url.hash]) {
+          globalThis.fetch = async () => new Response('', { status: 404 })
+          const fallback = await http.request({ ...visit, url: path })
+          assert.equal(fallback.status, 409)
+          assert.equal(fallback.headers['x-inertia-location'], path)
+          assert.deepEqual(await http.request({ ...visit, url: path, headers: { ...headers, Purpose: 'prefetch' } }), fallback)
+        }
+      }
+    }
+  }
+})

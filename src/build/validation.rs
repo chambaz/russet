@@ -105,14 +105,7 @@ impl SiteLinks {
             let relative = file
                 .strip_prefix(root)
                 .map_err(|e| BuildError::Publish(e.to_string()))?;
-            let mut page = String::from("/");
-            page.push_str(
-                &relative
-                    .iter()
-                    .map(|part| crate::paths::encode_segment(&part.to_string_lossy()))
-                    .collect::<Vec<_>>()
-                    .join("/"),
-            );
+            let mut page = format!("/{}", crate::paths::encode_relative(relative));
             if page.ends_with("/index.html") {
                 page.truncate(page.len() - "index.html".len());
             }
@@ -216,4 +209,48 @@ fn redirect_destinations(
         }
     }
     Ok(resolved)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{ExportSource, RussetConfig};
+
+    #[test]
+    fn redirect_chains_follow_aliases_and_stop_at_fragment_overrides() {
+        for mount in ["", "/a", "/a/b"] {
+            let site = SiteUrl::parse(&format!("https://example.org{mount}")).unwrap();
+            for n in 1..=8 {
+                for stop in 0..=n {
+                    let mut chain = Vec::new();
+                    for i in 0..n {
+                        let mut page =
+                            ExportTarget::new(&format!("/{i}"), ExportSource::Route).unwrap();
+                        let alias = if i % 2 == 0 { "index.html" } else { "" };
+                        let hash = if i == stop { "#own" } else { "" };
+                        page.redirect = Some(format!("{mount}/{}/{alias}?q=1{hash}", i + 1));
+                        chain.push(page);
+                    }
+                    let config = RussetConfig::default();
+                    let destination = document_path(&format!("/{n}/"));
+                    for _ in 0..2 {
+                        let resolved = redirect_destinations(&site, &chain, &config).unwrap();
+                        for i in 0..n {
+                            let inherits = stop == n || i > stop;
+                            assert_eq!(
+                                resolved[&document_path(&format!("/{i}/"))].as_ref(),
+                                inherits.then_some(&destination)
+                            );
+                        }
+                        chain.reverse();
+                    }
+                    chain.last_mut().unwrap().redirect = Some(format!("{mount}/0/index.html"));
+                    assert!(matches!(
+                        redirect_destinations(&site, &chain, &config),
+                        Err(BuildError::RedirectCycle(_))
+                    ));
+                }
+            }
+        }
+    }
 }

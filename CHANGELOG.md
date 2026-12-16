@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Markdown now reserves explicit heading IDs even when a class or space comes first, as in `{.note #intro}` or `{ #intro}`. Generated IDs skip reserved names. Duplicate explicit IDs in one document now fail the build in these cases.
+- Relative links now use the first HTML `<base href>` outside template content. Later base elements no longer override it.
+
 ## 0.1.0
 
 - Publish `russet` and `russet-inertia` under the same version. Use Laravel Rust 0.3.0 and Rust 1.99 or later. React sites use Inertia 3.8 and Node 24 at build time.

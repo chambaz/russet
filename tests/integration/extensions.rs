@@ -188,15 +188,20 @@ async fn unique_search_urls_compare_published_paths() {
 async fn invalid_search_paths_stop_publication() {
     let t = tempfile::tempdir().unwrap();
     write_files(t.path(), &[("data/sky.toml", "name = 'Sirius'")]);
-    let app = site(t.path(), "https://example.com", |c| {
-        c.search(russet::Search::new("/index.json").provider(SearchRoutes("//external")));
-    });
-    let error = BuildService
-        .build(&app, &BuildOptions::default())
-        .await
-        .unwrap_err();
-    assert!(error.to_string().contains("/index.json"), "{error}");
-    assert!(!t.path().join("_site").exists());
+    for path in [
+        "//external",
+        "/../team",
+        "/%2e%2e/team",
+        "/team#name",
+        "/team?name",
+    ] {
+        let app = site(t.path(), "https://example.com", move |c| {
+            c.search(russet::Search::new("/index.json").provider(SearchRoutes(path)));
+        });
+        let error = build(&app).await.unwrap_err();
+        assert!(error.to_string().contains("/index.json"), "{error}");
+        assert!(!t.path().join("_site").exists());
+    }
 }
 
 #[laravel::http::middleware]

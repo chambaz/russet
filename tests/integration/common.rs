@@ -36,7 +36,11 @@ pub(super) fn application(base: &Path, routes: &[&str], blog: bool) -> Applicati
         .create()
 }
 
-pub(super) fn site(base: &Path, url: &str, configure: fn(&mut RussetConfig)) -> Application {
+pub(super) fn site(
+    base: &Path,
+    url: &str,
+    configure: impl FnOnce(&mut RussetConfig) + 'static,
+) -> Application {
     Application::configure()
         .for_testing(base)
         .with_env("APP_URL", url)
@@ -97,4 +101,24 @@ pub(super) fn docs(base: &Path, export_routes: bool) -> Application {
                 .collection(MarkdownCollection::new("docs").permalink("/docs/{path}/"));
         })
         .create()
+}
+
+pub(super) fn app_builder(
+    base: &Path,
+    configure: impl FnOnce(&mut RussetConfig) + 'static,
+) -> laravel::foundation::ApplicationBuilder {
+    Application::configure()
+        .for_testing(base)
+        .with_providers(|p| {
+            p.add(RussetServiceProvider);
+        })
+        .with_config(move |c, _| configure(c.section_mut()))
+}
+
+pub(super) async fn build(app: &Application) -> russet::Result<russet::BuildReport> {
+    BuildService.build(app, &BuildOptions::default()).await
+}
+
+pub(super) async fn check(app: &Application) -> russet::Result<russet::BuildReport> {
+    BuildService.check(app, &BuildOptions::default()).await
 }

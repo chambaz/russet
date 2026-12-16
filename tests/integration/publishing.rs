@@ -194,24 +194,226 @@ async fn symlinked_assets_are_rejected() {
 #[tokio::test]
 async fn a_build_can_fail_on_broken_links_without_changing_the_output() {
     let t = tempfile::tempdir().unwrap();
-    let app = site(t.path(), "https://example.com", |c| {
+    let options = BuildOptions::default();
+    let good = site(t.path(), "https://example.com", |c| {
         c.route("/team");
     });
-    BuildService
-        .build(&app, &BuildOptions::default())
-        .await
-        .unwrap();
-    let app = site(t.path(), "https://example.com", |c| {
-        c.route("/about");
-    });
-    let error = BuildService
-        .build(&app, &BuildOptions::default())
-        .await
-        .unwrap_err();
-    assert!(
-        matches!(&error, BuildError::BrokenLinks(links) if links.iter().any(|l| l.path == "/about/#missing")),
-        "{error}"
-    );
-    assert!(t.path().join("_site/team/index.html").exists());
-    assert!(!t.path().join("_site/about").exists());
+    let output = BuildService.build(&good, &options).await.unwrap().output;
+    let snapshot =
+        || ["team/index.html", "sitemap.xml", ".russet-manifest.json"].map(|p| read(&output, p));
+    let original = snapshot();
+    for mount in ["", "/about", "/sub/site"] {
+        for (route, missing) in [
+            ("/about", "/about/#missing"),
+            ("/lonely", "/nowhere/"),
+            ("/", "/files/guide.pdf"),
+        ] {
+            let url = format!("https://example.com{mount}");
+            let app = site(t.path(), &url, move |c| {
+                c.route(route);
+            });
+            let checked = BuildService.check(&app, &options).await.unwrap();
+            assert!(
+                checked.broken_links.iter().any(|l| l.path == missing),
+                "{route}"
+            );
+            assert_eq!(snapshot(), original);
+            let error = BuildService.build(&app, &options).await.unwrap_err();
+            assert!(
+                matches!(error, BuildError::BrokenLinks(ref links) if links == &checked.broken_links),
+                "{error}"
+            );
+            assert_eq!(snapshot(), original);
+            assert!(
+                !output
+                    .join(route.trim_start_matches('/'))
+                    .join("index.html")
+                    .exists()
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn public_indexes_are_independent_of_preview_and_parallelism() {
+    for (prefix, tags) in [
+        ("", "Rust"),
+        ("/docs", "[Rust]"),
+        ("/v2/docs", "[Rust, Rust]"),
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let home = format!(
+            "\u{feff}---\ntitle: Home\ntags: {tags}\ndate: 2020-01-01T00:30:00+02:00\n---\n## Here\n[Read](Makefile) [Terms](/LICENSE) [Local](?q=1#here)"
+        );
+        write_files(
+            root,
+            &[
+                ("content/docs/index.md", &home),
+                ("content/docs/Makefile", "build"),
+                ("content/docs/.hidden/broken.md", "invalid"),
+                (
+                    "content/docs/child/index.md",
+                    "---\ntitle: Child\ndraft: true\ntags: Secret\ndate: 2020-01-02\n---\nDraft",
+                ),
+                ("content/docs/child/Makefile", "private"),
+                (
+                    "content/docs/later.md",
+                    "---\ntitle: Future\ndate: 2999-01-01\ntags: Secret\n---\n",
+                ),
+                ("public/LICENSE", "terms"),
+            ],
+        );
+        let origin = format!("https://example.org{prefix}");
+        let mut snapshots = Vec::new();
+        for (drafts, workers) in [(false, 1), (true, 4), (false, 4)] {
+            let app = app_builder(root, move |c| {
+                c.export_routes(true)
+                    .render_concurrency(workers)
+                    .search(russet::Search::new("/search.json").unique_urls(true))
+                    .collection(
+                        MarkdownCollection::new("docs")
+                            .permalink("/docs/{path}/")
+                            .index("/archive/", "russet::collection")
+                            .paginate(1)
+                            .taxonomy("tags")
+                            .feed("/rss.xml")
+                            .feed(Feed::atom("/atom.xml").title("Updates")),
+                    );
+            })
+            .with_env("APP_URL", &origin)
+            .with_env("APP_NAME", "Archive")
+            .create();
+            let report = BuildService
+                .build(&app, &BuildOptions::default().with_drafts(drafts))
+                .await
+                .unwrap();
+            let out = &report.output;
+            assert!(report.broken_links.is_empty());
+            assert_eq!(read(out, "docs/Makefile"), "build");
+            for path in [
+                "docs/child/Makefile",
+                "docs/child/index.html",
+                "docs/later/index.html",
+                "archive/page/3/index.html",
+            ] {
+                assert_eq!(out.join(path).exists(), drafts, "{path}");
+            }
+            assert!(!out.join("tags/secret").exists());
+            let html = read(out, "docs/index.html");
+            assert!(html.contains(&format!("href=\"{prefix}/docs/Makefile\"")));
+            let atom = read(out, "atom.xml");
+            assert!(atom.contains(&format!("<id>{origin}/atom.xml</id>")));
+            assert!(atom.contains("<author><name>Archive</name></author>"));
+            assert!(atom.contains("2020-01-01T00:00:00Z"));
+            for path in ["docs/Makefile", "LICENSE"] {
+                assert!(atom.contains(&format!("{origin}/{path}&quot;")), "{atom}");
+            }
+            let search = read(out, "search.json");
+            let docs: Vec<serde_json::Value> = serde_json::from_str(&search).unwrap();
+            assert_eq!(docs.len(), 1);
+            assert_eq!(docs[0]["url"], format!("{prefix}/docs/"));
+            let sitemap = read(out, "sitemap.xml");
+            assert!(!sitemap.contains("/page/") && !sitemap.contains("/child/"));
+            snapshots.push((
+                sitemap,
+                search,
+                atom,
+                read(out, "rss.xml"),
+                read(out, "tags/rust/index.html"),
+            ));
+        }
+        assert!(
+            snapshots.windows(2).all(|pair| pair[0] == pair[1]),
+            "{prefix}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_late_render_error_keeps_the_previous_site_and_releases_the_lock() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path();
+    for n in 0..70 {
+        write_post(base, &format!("post-{n}.md"), &format!("title: Post {n}"));
+    }
+    let good = application(base, &[], true);
+    let published = build(&good).await.unwrap();
+    let manifest = read(&published.output, ".russet-manifest.json");
+    write_post(base, "post-1.md", "title: Replacement");
+    // The failing route sorts after all blog entries, while writes may still be in flight.
+    let bad = app_builder(base, |c| {
+        c.render_concurrency(4)
+            .route("/json")
+            .collection(MarkdownCollection::new("blog"));
+    })
+    .with_env("APP_URL", "https://example.com")
+    .with_routing(|r, _| {
+        r.routes(|r| {
+            r.get("/json", || async { Json("no") });
+        });
+    })
+    .create();
+    assert!(matches!(build(&bad).await,
+        Err(BuildError::Render {path, ..}) if path == "/json"));
+    assert_eq!(read(&published.output, ".russet-manifest.json"), manifest);
+    assert!(read(&published.output, "blog/post-1/index.html").contains("Post 1"));
+    assert!(!fs::read_dir(base).unwrap().any(|e| {
+        e.unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with(".russet-staging-")
+    }));
+    build(&good).await.unwrap();
+    assert!(read(&published.output, "blog/post-1/index.html").contains("Replacement"));
+}
+
+#[tokio::test]
+async fn write_failures_precede_later_render_errors_and_stop_serial_handlers() {
+    for (workers, targets) in [(1, 64), (4, 63), (4, 64)] {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().to_owned();
+        let app = app_builder(temp.path(), move |c| {
+            c.render_concurrency(workers)
+                .route("/")
+                .route("/a")
+                .routes_from("/posts/{slug}", (0..targets - 2).map(|i| i.to_string()));
+        })
+        .with_routing(move |r, _| {
+            let later = root.join("later");
+            r.routes(move |r| {
+                r.get("/", move || async move {
+                    // Force a create_new failure after planning, without a build task
+                    // (tasks always select synchronous writes).
+                    let stage = fs::read_dir(root)
+                        .unwrap()
+                        .flatten()
+                        .find(|e| {
+                            e.file_name()
+                                .to_string_lossy()
+                                .starts_with(".russet-staging-")
+                        })
+                        .unwrap()
+                        .path();
+                    fs::write(stage.join("index.html"), "occupied").unwrap();
+                    Html::raw("home")
+                });
+                r.get("/a", move || async move {
+                    fs::write(later, "ran").unwrap();
+                    Json("invalid HTML response")
+                });
+                r.get("/posts/{slug}", || async { Html::raw("unused") });
+            });
+        })
+        .create();
+        let error = build(&app).await.unwrap_err();
+        assert!(
+            matches!(&error, BuildError::File { path, .. } if path == Path::new("index.html")),
+            "{error}"
+        );
+        if workers == 1 {
+            assert!(!temp.path().join("later").exists());
+        }
+        assert!(!temp.path().join("_site").exists());
+    }
 }

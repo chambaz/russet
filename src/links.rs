@@ -5,7 +5,7 @@
 //! deployment prefix. Each link to the site is rewritten to the published URL.
 use crate::{BuildError, Result, paths::published_path, site::SiteUrl};
 use htmlize::{escape_attribute, unescape_attribute};
-use lol_html::{RewriteStrSettings, element, rewrite_str};
+use lol_html::{RewriteStrSettings, element, html_content::UserData, rewrite_str};
 use std::{cell::RefCell, collections::HashSet};
 use url::Url;
 
@@ -227,8 +227,27 @@ impl<'a> Linker<'a> {
                 Some(resolved.published)
             }
         };
+        let mut seen_base = false;
         let mut css = String::new();
+        // Template contents belong to a separate document fragment.
+        struct InTemplate;
+        let template_bases = element!("template base", |element| {
+            element.set_user_data(InTemplate);
+            Ok(())
+        });
         let handler = element!("*", |element| {
+            // A bare element has no links. Headings commonly have only an id.
+            match element.attributes() {
+                [] => return Ok(()),
+                [attr] if attr.name() == "id" => {
+                    links
+                        .borrow_mut()
+                        .ids
+                        .insert(unescape_attribute(attr.value()).into_owned());
+                    return Ok(());
+                }
+                _ => {}
+            }
             let tag = element.tag_name();
             if let Some(style) = element.get_attribute("style").map(unescape_attribute) {
                 let css = rewrite_css(&style, &publish);
@@ -253,6 +272,14 @@ impl<'a> Linker<'a> {
             if tag == "base"
                 && let Some(href) = element.get_attribute("href").map(unescape_attribute)
             {
+                // Browsers only use the first base with an href, even if the href is empty.
+                if seen_base
+                    || element.namespace_uri() != "http://www.w3.org/1999/xhtml"
+                    || element.user_data().is::<InTemplate>()
+                {
+                    return Ok(());
+                }
+                seen_base = true;
                 // The base resolves from the page URL, so publish it before it changes the base.
                 if let Some(published) = publish(&href, Kind::Action) {
                     element.set_attribute("href", &escape_attribute(published))?;
@@ -262,53 +289,37 @@ impl<'a> Linker<'a> {
                 }
                 return Ok(());
             }
-            if let Some(id) = element.get_attribute("id") {
-                links
-                    .borrow_mut()
-                    .ids
-                    .insert(unescape_attribute(id).into_owned());
+            let anchor_name = (tag == "a").then_some("name");
+            for name in ["id"].into_iter().chain(anchor_name) {
+                if let Some(id) = element.get_attribute(name) {
+                    links
+                        .borrow_mut()
+                        .ids
+                        .insert(unescape_attribute(id).into_owned());
+                }
             }
-            if tag == "a"
-                && let Some(name) = element.get_attribute("name")
-            {
-                links
-                    .borrow_mut()
-                    .ids
-                    .insert(unescape_attribute(name).into_owned());
-            }
-            for name in URL_ATTRIBUTES {
+            // Only interpret special attributes on the elements that define them.
+            let (extra, candidates) = match tag.as_str() {
+                "object" => (Some("data"), None),
+                "use" | "image" | "feimage" => (Some("xlink:href"), None),
+                "button" | "input" => (Some("formaction"), None),
+                "link" => (None, Some("imagesrcset")),
+                _ => (None, Some("srcset")),
+            };
+            for name in URL_ATTRIBUTES.into_iter().chain(extra) {
                 let Some(value) = element.get_attribute(name) else {
                     continue;
                 };
                 let kind = match (tag.as_str(), name) {
                     ("a", "href") => Kind::Anchor,
-                    (_, "action") => Kind::Action,
+                    (_, "action" | "formaction") => Kind::Action,
                     _ => Kind::Resource,
                 };
                 if let Some(published) = publish(&unescape_attribute(value), kind) {
                     element.set_attribute(name, &escape_attribute(published))?;
                 }
             }
-            // Attributes of a few elements only, so other elements are not searched for them.
-            let (extra, candidates): (&[&str], &str) = match tag.as_str() {
-                "object" => (&["data"], ""),
-                "use" | "image" | "feimage" => (&["xlink:href"], ""),
-                "button" | "input" => (&["formaction"], ""),
-                "link" => (&[], "imagesrcset"),
-                _ => (&[], "srcset"),
-            };
-            for &name in extra {
-                let kind = match name {
-                    "formaction" => Kind::Action,
-                    _ => Kind::Resource,
-                };
-                if let Some(value) = element.get_attribute(name)
-                    && let Some(published) = publish(&unescape_attribute(value), kind)
-                {
-                    element.set_attribute(name, &escape_attribute(published))?;
-                }
-            }
-            if !candidates.is_empty()
+            if let Some(candidates) = candidates
                 && let Some(value) = element.get_attribute(candidates).map(unescape_attribute)
             {
                 let updated = rewrite_srcset(&value, |url| publish(url, Kind::Resource));
@@ -347,6 +358,7 @@ impl<'a> Linker<'a> {
             Ok(())
         });
         let settings = RewriteStrSettings::new()
+            .append_element_content_handler(template_bases)
             .append_element_content_handler(handler)
             .append_element_content_handler(styles);
         let html = rewrite_str(html, settings)
@@ -654,6 +666,22 @@ mod tests {
     }
 
     #[test]
+    fn id_only_elements_match_the_full_attribute_path() {
+        let site = site("https://example.org/docs");
+        for tag in ["h2", "a", "div", "span"] {
+            for value in ["", "a&amp;b", "&#x23;", "café"] {
+                let ids = |extra: &str| {
+                    let source = format!(r#"<{tag} ID="{value}"{extra}></{tag}>"#);
+                    let (html, links) = rewrite(&site, "/", &source).unwrap();
+                    assert_eq!(html, source);
+                    links.ids
+                };
+                assert_eq!(ids(""), ids(" class=other"));
+            }
+        }
+    }
+
+    #[test]
     fn collects_ids_and_fragment_links() {
         let html = r##"<h2 id="intro">I</h2><a name="old"></a><a href="#intro">a</a> <a href="/guide#caf%C3%A9">b</a> <a href="#">c</a> <img id="pic" src="/x.png#y">"##;
         let (_, links) = rewrite(&site("https://example.com"), "/page/", html).unwrap();
@@ -682,6 +710,50 @@ mod tests {
             Some("/docs/files/My%20Photo")
         );
         assert_eq!(published("/about").as_deref(), Some("/docs/about/"));
+    }
+
+    #[test]
+    fn only_html_bases_outside_templates_set_the_document_base() {
+        let site = site("https://example.org/docs");
+        let linker = Linker::new(&site, &|_| false);
+        for inert in [
+            r#"<template><base href="/unused/"></template>"#,
+            r#"<template><template></template><base href="/unused/"></template>"#,
+            r#"<svg><base href="/unused/"></base></svg>"#,
+        ] {
+            for (base, expected) in [
+                ("", "/guide/intro/"),
+                (r#"<base href="/manual/">"#, "/manual/intro/"),
+            ] {
+                let source = format!(r#"{inert}{base}<a href="intro">Intro</a>"#);
+                let (html, links) = linker.rewrite("/guide/", &source).unwrap();
+                assert_eq!(links.anchors, [expected], "{source}");
+                assert!(html.contains(&format!(r#"href="/docs{expected}""#)));
+                assert_eq!(linker.inspect("/guide/", &html).unwrap(), links);
+            }
+        }
+    }
+
+    #[test]
+    fn only_the_first_base_with_href_affects_relative_urls() {
+        for mount in ["", "/guide", "/guide/v2"] {
+            let site = site(&format!("https://example.org{mount}"));
+            let linker = Linker::new(&site, &|file| file.ends_with("LICENSE"));
+            for base in ["sub/", "../manual/", "/guide/"] {
+                let expected = Url::parse("https://example.org/guide/")
+                    .unwrap()
+                    .join(base)
+                    .unwrap();
+                let html = format!(
+                    r#"<base target="_blank"><base href="{base}"><base href="/unused/"><a href="LICENSE?q=1#x">Read</a>"#
+                );
+                let (output, links) = linker.rewrite("/guide/", &html).unwrap();
+                let file = format!("{}LICENSE", expected.path());
+                assert_eq!(links.anchors, [file.as_str()]);
+                assert!(output.contains(&format!(r#"href="{mount}{file}?q=1#x""#)));
+                assert_eq!(linker.inspect("/guide/", &output).unwrap(), links);
+            }
+        }
     }
 
     #[test]
@@ -771,6 +843,27 @@ mod tests {
                 let html = format!(r#"<a href="{target}">go</a><form action="{target}"></form>"#);
                 let (published, original) = linker.rewrite("/page/", &html).unwrap();
                 assert_eq!(linker.inspect("/page/", &published).unwrap(), original);
+            }
+        }
+    }
+
+    #[test]
+    fn rewritten_attributes_match_staged_inspection_and_feed_urls() {
+        for prefix in ["", "/assets", "/v2/assets"] {
+            let root = site(&format!("https://example.org{prefix}"));
+            let linker = Linker::new(&root, &|name| name == "assets/LICENSE");
+            for name in ["LICENSE", "My%20Photo.png", "caf%C3%A9.svg", "a,b.png"] {
+                let path = format!("/assets/{name}");
+                let markup = format!(
+                    r#"<link imagesrcset="data:image/png;base64,AA 1x, {path} 2x"><object data="{path}"></object><svg><use xlink:href="{path}#pic"/></svg><input formaction="{path}"><p style="background:url('{path}')"></p><meta http-equiv="refresh" content="0;url={path}">"#
+                );
+                let (html, links) = linker.rewrite("/blog/", &markup).unwrap();
+                assert_eq!(links.resources, vec![path.clone(); 4]);
+                assert_eq!(links.anchors, [path.as_str()]);
+                assert_eq!(linker.inspect("/blog/", &html).unwrap(), links);
+                assert_eq!(html.matches(&format!("{prefix}{path}")).count(), 6);
+                let feed = linker.absolutize("/blog/", &markup).unwrap();
+                assert_eq!(feed.matches(&root.absolute(&path)).count(), 6);
             }
         }
     }
