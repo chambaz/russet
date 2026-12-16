@@ -1,11 +1,9 @@
 //! Markdown collections and the content repository.
 mod data;
 mod front_matter;
-mod highlight;
 mod make;
 mod markdown;
 
-pub use highlight::Highlighting;
 pub(crate) use make::Make;
 pub use markdown::Heading;
 pub(crate) use markdown::Markdown;
@@ -276,7 +274,6 @@ impl ContentRepository {
         let markdown = |collection: &MarkdownCollection| Markdown {
             raw_html: collection.raw_html,
             smart_punctuation: config.smart_punctuation,
-            highlighting: config.highlighting.as_ref(),
         };
         let mut entries = Vec::new();
         let mut sections = HashMap::new();
@@ -480,7 +477,7 @@ fn read_entry(
     root: &Path,
     path: &Path,
     collection: &MarkdownCollection,
-    markdown: Markdown<'_>,
+    markdown: Markdown,
     today: Date,
     markdown_time: &mut Duration,
 ) -> Result<ContentEntry> {

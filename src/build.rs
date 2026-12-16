@@ -68,7 +68,7 @@ impl BuildOptions {
 pub struct BuildTimings {
     /// Content loading and indexing, excluding Markdown rendering.
     pub discovery: Duration,
-    /// Markdown conversion and syntax highlighting.
+    /// Markdown conversion.
     pub markdown: Duration,
     /// Application boot, route providers and output planning.
     pub planning: Duration,

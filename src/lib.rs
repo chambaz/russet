@@ -30,7 +30,7 @@ pub use build::{
     BuildTimings, InlineReason, PageWriterMode, PageWriterReport,
 };
 pub use config::{MarkdownCollection, RussetConfig};
-pub use content::{ContentEntry, ContentRepository, Heading, Highlighting, Metadata};
+pub use content::{ContentEntry, ContentRepository, Heading, Metadata};
 pub use error::{BuildError, RenderFailure, Result};
 pub use feed::Feed;
 pub use plan::{ExportSource, ExportTarget, RouteProvider};

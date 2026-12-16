@@ -19,6 +19,10 @@ RUN cd site && cp .env.example .env \
     && APP_URL="${APP_URL:?Set APP_URL to the public URL of the site}" \
        cargo run --locked -p russet-site -- russet:build
 
+FROM css AS highlighted
+COPY --from=build /app/site/_site _site
+RUN npm run highlight
+
 FROM caddy:2-alpine
 COPY site/Caddyfile /etc/caddy/Caddyfile
-COPY --from=build /app/site/_site /srv
+COPY --from=highlighted /app/site/_site /srv

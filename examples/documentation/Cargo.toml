@@ -10,5 +10,5 @@ path = "src/lib.rs"
 doc = false
 
 [dependencies]
-russet = { path = "../..", features = ["highlighting"] }
+russet = { path = "../.." }
 laravel-rust = { version = "=0.3.0", default-features = false, features = ["minijinja"] }

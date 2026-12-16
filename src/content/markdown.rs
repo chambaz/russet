@@ -1,5 +1,4 @@
 //! Markdown to HTML conversion.
-use super::Highlighting;
 use crate::Result;
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd, html};
 use serde::Serialize;
@@ -38,15 +37,14 @@ impl Document {
 
 /// Options for a Markdown conversion.
 #[derive(Debug, Clone, Copy, Default)]
-pub(crate) struct Markdown<'a> {
+pub(crate) struct Markdown {
     /// Keeps raw HTML. Otherwise raw HTML is escaped.
     pub raw_html: bool,
     /// Writes typographic quotes, dashes and ellipses: `'` becomes `’`, and `--` becomes `–`.
     pub smart_punctuation: bool,
-    pub highlighting: Option<&'a Highlighting>,
 }
 
-impl Markdown<'_> {
+impl Markdown {
     /// Converts Markdown to HTML.
     ///
     /// Each heading gets an `id` from its text, unless it has one, such as `## Install {#setup}`.
@@ -111,7 +109,7 @@ impl Markdown<'_> {
                         CodeBlockKind::Fenced(info) => Fence::parse(info),
                         CodeBlockKind::Indented => Fence::default(),
                     };
-                    let html = self.code_block(&code, &fence)?;
+                    let html = Self::code_block(&code, &fence);
                     output.push(Event::Html(html.into()));
                 }
                 Event::Text(ref text) => {
@@ -137,30 +135,26 @@ impl Markdown<'_> {
         Ok(document)
     }
 
-    /// Renders a code block, highlighted if highlighting is on, in a `<figure>` with a caption if
-    /// the fence has a title.
+    /// A titled fence becomes a `<figure>` with a caption.
     ///
     /// The `<pre>` has `tabindex="0"`, so a keyboard can scroll a long line into view.
-    fn code_block(&self, code: &str, fence: &Fence) -> Result<String> {
-        let block = match self.highlighting {
-            Some(highlighting) => highlighting.render(code, &fence.language)?,
-            None if fence.language.is_empty() => {
-                format!("<pre><code>{}</code></pre>\n", escape_html(code))
-            }
-            None => format!(
-                "<pre><code class=\"language-{}\">{}</code></pre>\n",
-                escape_html(&fence.language),
-                escape_html(code)
-            ),
+    fn code_block(code: &str, fence: &Fence) -> String {
+        let class = if fence.language.is_empty() {
+            String::new()
+        } else {
+            format!(" class=\"language-{}\"", escape_html(&fence.language))
         };
-        let block = block.replacen("<pre", "<pre tabindex=\"0\"", 1);
-        Ok(match &fence.title {
+        let block = format!(
+            "<pre tabindex=\"0\"><code{class}>{}</code></pre>\n",
+            escape_html(code)
+        );
+        match &fence.title {
             Some(title) => format!(
                 "<figure class=\"code-block\"><figcaption>{}</figcaption>{block}</figure>\n",
                 escape_html(title)
             ),
             None => block,
-        })
+        }
     }
 
     /// Escapes raw HTML unless it is allowed, and replaces unsafe link and image URLs.
@@ -451,8 +445,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(feature = "highlighting")]
-    fn highlights_fenced_code_blocks_when_enabled() {
+    fn fenced_code_preserves_the_language_and_escapes_markup() {
         let source = "```rust,linenos\nfn main() {}\n```\n\n```\n<b>\n```";
         let plain = render(source).html;
         assert!(
@@ -463,15 +456,6 @@ mod tests {
             plain.contains("<pre tabindex=\"0\"><code>&lt;b&gt;\n</code></pre>"),
             "{plain}"
         );
-        let theme = Highlighting::theme("github-dark");
-        let markdown = Markdown {
-            highlighting: Some(&theme),
-            ..Markdown::default()
-        };
-        let highlighted = markdown.render(source).unwrap().html;
-        assert_eq!(highlighted.matches("<pre").count(), 2, "{highlighted}");
-        assert!(highlighted.contains("style="), "{highlighted}");
-        assert!(highlighted.contains("&lt;b&gt;"), "{highlighted}");
     }
 
     #[test]

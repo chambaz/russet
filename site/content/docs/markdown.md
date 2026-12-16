@@ -1,6 +1,6 @@
 ---
 title: Markdown
-description: The Markdown that Russet supports, code highlighting, and what it does for safety.
+description: Use Markdown extensions, style code blocks and control how Russet handles HTML and links.
 ---
 
 Russet uses [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark), which follows CommonMark. It also supports tables, strikethrough, task lists, footnotes and GitHub alerts.
@@ -16,21 +16,28 @@ The types are `NOTE`, `TIP`, `IMPORTANT`, `WARNING` and `CAUTION`. An alert beco
 
 ## Code blocks
 
-The `highlighting` Cargo feature is enabled by default. If your site only uses plain code blocks, disable default features on the `russet` dependency and omit `syntax_highlighting`. The starter from `russet new` disables default features. To use `syntax_highlighting` there, add `features = ["highlighting"]` to the `russet` dependency.
+Russet escapes code as text. If you name a language after the opening backticks, Russet adds a `language-*` class to `<code>`. For example:
 
-Turn on highlighting with the themes of VS Code, from [Giallo](https://github.com/getzola/giallo):
-
+````markdown
 ```rust
-use russet::Highlighting;
+fn main() {}
+```
+````
 
-config
-    .section_mut::<RussetConfig>()
-    .syntax_highlighting(Highlighting::light_dark("github-light", "github-dark"));
+The result is:
+
+```html
+<pre tabindex="0"><code class="language-rust">fn main() {}
+</code></pre>
 ```
 
-The colors are inline styles, so no style sheet is needed. `light_dark` uses the CSS function `light-dark()`, which follows the `color-scheme` of the page. Set `color-scheme` on the root element for a theme switch. `Highlighting::theme("github-dark")` uses one theme.
+A fence can have a title, such as `` ```rust title="src/lib.rs" ``. Russet wraps the block in a `<figure class="code-block">` with the title in a `<figcaption>`. The `tabindex` lets keyboard users scroll long lines.
 
-A fence can have a title, such as `` ```rust title="src/lib.rs" ``. The code block is then a `<figure class="code-block">` with the title in a `<figcaption>`. A code block has `tabindex="0"`, so a keyboard can scroll it.
+### Syntax highlighting
+
+Style `pre` and `pre > code` in your CSS. For syntax colors, run a highlighter in your application. This site runs [Shiki](https://shiki.style/) after `russet:build`, before deployment. Its [build script](https://github.com/chambaz/russet/blob/main/site/scripts/highlight.mjs) reads the language class and replaces only the text inside `<code>` with colored spans. Unknown languages stay plain. The browser does not load a highlighter.
+
+On Russet 0.2.0, set `default-features = false` on the `russet` dependency to omit the bundled highlighter. The starter already does this.
 
 ## Headings
 

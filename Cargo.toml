@@ -15,8 +15,6 @@ exclude = [".github/", ".dockerignore", "deny.toml", "scripts/", "benches/measur
 
 [features]
 inertia = ["laravel-rust/inertia"]
-default = ["highlighting"]
-highlighting = ["dep:giallo", "dep:tracing"]
 images = ["dep:image"]
 
 [dependencies]
@@ -39,9 +37,7 @@ async-trait = "0.1"
 lol_html = "3.0.3"
 cssparser = "0.36"
 sha2 = "0.11"
-giallo = { optional = true, version = "0.6", features = ["dump"] }
 mime_guess = "2"
-tracing = { version = "0.1", optional = true }
 pulldown-cmark-escape = "0.11"
 percent-encoding = "2"
 jiff = { version = "1.1.1", features = ["serde"] }

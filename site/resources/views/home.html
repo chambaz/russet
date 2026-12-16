@@ -134,7 +134,7 @@ sitemap.xml')
       <div class="grid gap-8 lg:grid-cols-2">
         {% for title, text, command, anchor, action in [
           ("Create a new site", "Install the CLI and create a Markdown site with Rust and Cargo.", "cargo install russet --version '=0.2.0' --locked --no-default-features\nrusset new notes\ncd notes\ncargo run -- russet:build", "start-a-new-site", "Preview the starter"),
-          ("Add to an existing application", "Run this in your Laravel Rust project, then register the provider.", "cargo add russet@=0.2.0", "register-the-service-provider", "Register the provider")
+          ("Add to an existing application", "Run this in your Laravel Rust project, then register the provider.", "cargo add russet@=0.2.0 --no-default-features", "register-the-service-provider", "Register the provider")
         ] %}
         <div class="min-w-0">
           <h3 class="text-xl font-semibold">{{ title }}</h3>

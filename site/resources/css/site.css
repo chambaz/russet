@@ -158,6 +158,8 @@ input[name="example"]:focus-visible + label {
  */
 .prose pre {
   @apply rounded-lg border text-[0.8125rem] leading-relaxed;
+  background: light-dark(#fff, #24292e);
+  color: light-dark(#24292e, #e1e4e8);
 }
 .prose figure.code-block figcaption {
   @apply mt-0 flex h-11 items-center rounded-t-lg border border-b-0 bg-muted px-4 pr-12 font-mono text-xs text-muted-foreground;

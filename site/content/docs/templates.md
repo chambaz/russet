@@ -151,8 +151,6 @@ After the first page, default listing titles include the page number, such as `J
 
 Draft entries and extra collection listing pages created by drafts are absent from the preview sitemap even without `seo()`. With the helper, these pages also receive `noindex`. `noindex=false` cannot override these rules or the rule for `/404.html`.
 
-Set `Highlighting::classes("github-light", "github-dark")` to emit class-based code. Link `/giallo-light.css` and `/giallo-dark.css` with matching prefers-color-scheme media queries, or toggle their media attributes in your theme switcher. These paths are reserved when class mode is active.
-
 ## Image variants
 
 See [Assets and images](/docs/assets/#image-variants) for bundle paths, formats, caching and a responsive `srcset` example.

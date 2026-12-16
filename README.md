@@ -65,7 +65,7 @@ deployment commands. To upgrade an existing site, follow the
 Skip this section if you used `russet new`. Otherwise, add the package:
 
 ```sh
-cargo add russet@=0.2.0
+cargo add russet@=0.2.0 --no-default-features
 ```
 
 Register the service provider and select a public page:
@@ -95,7 +95,7 @@ Set `APP_URL` to the public URL before the final build. Upload the contents of `
 
 - [Route export](https://www.russet.site/docs/routes/): routes, redirects and files, with route providers for pages with parameters, and opt-in crawling.
 - [Markdown collections](https://www.russet.site/docs/collections/): typed front matter, page bundles, pagination, taxonomies such as tags, and RSS and Atom feeds.
-- [Markdown](https://www.russet.site/docs/markdown/): syntax highlighting, heading anchors, GitHub alerts and safe defaults.
+- [Markdown](https://www.russet.site/docs/markdown/): code fences with captions, heading anchors, GitHub alerts and safe defaults.
 - [Links](https://www.russet.site/docs/links/): deployment prefixes, trailing slashes, and validation of internal HTML links and anchors.
 - [Development](https://www.russet.site/docs/development/): content reload, live reload and drafts in the application server.
 - [Deployment](https://www.russet.site/docs/deployment/): staged builds that replace the output only when every page succeeds.
@@ -133,6 +133,5 @@ Report security issues [privately](https://github.com/chambaz/russet/security/ad
 ## License
 
 Russet is [MIT licensed](https://github.com/chambaz/russet/blob/main/LICENSE).
-Dependencies retain their own licenses. The default `highlighting` feature uses
-[Giallo](https://crates.io/crates/giallo) (EUPL-1.2). To omit it, set
-`default-features = false` as the starter does.
+Dependencies retain their own licenses. For the published 0.2.0 release, the
+commands above disable default features to omit Giallo (EUPL-1.2).

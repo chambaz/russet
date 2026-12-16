@@ -279,11 +279,6 @@ impl Plan {
             }
         }
 
-        if config.highlighting.as_ref().is_some_and(|h| h.classes) {
-            for path in ["/giallo-light.css", "/giallo-dark.css"] {
-                candidates.push((path.to_owned(), ExportSource::Route));
-            }
-        }
         if let Some(index) = &config.search {
             candidates.push((index.path.clone(), ExportSource::Route));
         }
