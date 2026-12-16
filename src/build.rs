@@ -258,23 +258,7 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
     } else {
         std::mem::take(&mut outputs).into_files()
     };
-    // Only overlap writes in a fixed, collision-checked plan with private staging.
-    // Case or Unicode aliases could otherwise race to choose directory spelling.
-    // Keep the default serial build fail-fast, even for handlers with side effects.
-    let parallel = config.concurrency > 1
-        && targets.len() >= 64
-        && config.tasks.is_empty()
-        && !config.crawl
-        && targets.iter().all(|target| {
-            target
-                .output_path
-                .as_os_str()
-                .as_encoded_bytes()
-                .iter()
-                .all(|b| b.is_ascii() && !b.is_ascii_uppercase())
-        });
-    #[cfg(feature = "inertia")]
-    let parallel = parallel && !config.inertia;
+    let parallel = parallel_writes(config, &targets);
     let mut writer = publish::PageWriter::new(staging, parallel);
     let rendering = render_pages(
         app,
@@ -405,6 +389,28 @@ fn write_manifest(staging: &Path, site: &SiteUrl, targets: &[ExportTarget]) -> R
     let bytes =
         serde_json::to_vec_pretty(&manifest).map_err(|e| BuildError::Publish(e.to_string()))?;
     publish::write_new(staging, Path::new(MANIFEST), &bytes)
+}
+
+fn parallel_writes(config: &RussetConfig, targets: &[ExportTarget]) -> bool {
+    #[cfg(feature = "inertia")]
+    if config.inertia {
+        return false;
+    }
+    // Only overlap writes in a fixed, collision-checked plan with private staging.
+    // Case or Unicode aliases could otherwise race to choose directory spelling.
+    // Keep the default serial build fail-fast, even for handlers with side effects.
+    config.concurrency > 1
+        && targets.len() >= 64
+        && config.tasks.is_empty()
+        && !config.crawl
+        && targets.iter().all(|target| {
+            target
+                .output_path
+                .as_os_str()
+                .as_encoded_bytes()
+                .iter()
+                .all(|b| b.is_ascii() && !b.is_ascii_uppercase())
+        })
 }
 
 /// Renders every target of the plan, and every page that a crawl finds, into `staging`.
@@ -583,4 +589,53 @@ async fn render_pages(
         targets.sort_by(|a, b| a.canonical_path.cmp(&b.canonical_path));
     }
     Ok((targets, site_links, writing))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parallel_writes_require_a_large_fixed_plan_and_private_staging() {
+        let mut targets: Vec<_> = (0..65)
+            .map(|i| ExportTarget::new(&format!("/blog/post-{i}"), ExportSource::Route).unwrap())
+            .collect();
+        let mut config = RussetConfig::default();
+        config.render_concurrency(1);
+        assert!(!parallel_writes(&config, &targets));
+        config.render_concurrency(4);
+        assert!(!parallel_writes(&config, &targets[..63]));
+        assert!(parallel_writes(&config, &targets[..64]));
+        assert!(parallel_writes(&config, &targets));
+
+        for path in ["Blog/post/index.html", "blog/café/index.html"] {
+            targets[64].output_path = path.into();
+            assert!(!parallel_writes(&config, &targets), "{path}");
+        }
+        let valid = &targets[..64];
+        assert!(!parallel_writes(config.crawl(true), valid));
+        config.crawl(false);
+        #[cfg(feature = "inertia")]
+        {
+            assert!(!parallel_writes(config.inertia(true), valid));
+            config.inertia(false);
+        }
+        assert!(parallel_writes(&config, valid));
+        assert!(!parallel_writes(config.build_task(CustomTask), valid));
+    }
+
+    struct CustomTask;
+
+    #[async_trait::async_trait]
+    impl BuildTask for CustomTask {
+        fn name(&self) -> &str {
+            "custom"
+        }
+        fn stage(&self) -> BuildStage {
+            BuildStage::BeforePublish
+        }
+        async fn run(&self, _: &BuildContext<'_>) -> Result<()> {
+            Ok(())
+        }
+    }
 }

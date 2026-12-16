@@ -9,7 +9,7 @@ find Russet -name '*.lean' | sed -e 's/\.lean$//' -e 's|/|.|g' -e 's/^/import /'
 lake build
 lake env lean -DwarningAsError=true Audit.lean
 lake env lean -DwarningAsError=true --run Examples.lean |
-  diff -u ../tests/integration/models.json -
+  diff -u ../tests/fixtures/models.json -
 
 cd ..
-cargo test --locked -p russet --test integration models::
+bash proofs/check-models.sh
