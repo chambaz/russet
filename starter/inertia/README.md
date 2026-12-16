@@ -21,6 +21,20 @@ and `resources/js/app.tsx`.
 Commit `Cargo.lock` and `package-lock.json`. On a fresh checkout, use `npm ci`
 instead of the first two commands.
 
+## Write a Markdown post
+
+```sh
+cargo run --locked -- russet:make posts "Second light"
+npm run render -- cargo run --release --locked -- russet:build --drafts
+cargo run --release --locked -- russet:serve --drafts --port 4400
+```
+
+Open `/posts/second-light/` directly. The React navigation links are
+hand-written. Edit `content/posts/second-light.md` and set `draft: false`
+before the next `npm run export`. To customize new entries, add
+`resources/stubs/russet/posts.md` with `title: {{ title }}`, `date: {{ date }}`
+and `draft: {{ draft }}` on separate lines between `---` fences.
+
 ## Develop
 
 Run `npm run dev` in one terminal. In another, run:
