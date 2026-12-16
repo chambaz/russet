@@ -1,0 +1,8 @@
+name = "russet"
+defaultTargets = ["Russet"]
+
+[leanOptions]
+warningAsError = true
+
+[[lean_lib]]
+name = "Russet"
