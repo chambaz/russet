@@ -50,6 +50,12 @@ checks fragments on anchor links to rendered HTML pages. External sites, form
 actions, URLs in external CSS and JavaScript, and links inside feed XML are outside
 the check. A repeated problem reports its first referring page.
 
+### Suggested fixes
+
+For `/docs/instalation/`, the next line might say `Did you mean /docs/installation/?`. Russet compares the final segment with published HTML siblings, excluding redirects, ignored paths and the error page. For `#quickstart` it checks only IDs on the resolved page, even through a redirect. A suggestion preserves the original referring URL path for a fragment. Use the application path in your source; the build adds the mount.
+
+Russet prefers a unique case-only match. It allows one edit for 3–5 characters, two for 6–11 and three for 12–128. It skips other lengths, ties and incomplete searches. After 50,000 candidate visits per report it stops suggesting fixes but still reports every broken link. The optional `suggestion` field in JSON carries the same hint. Russet never changes the source.
+
 Both `russet:build` and `russet:check` fail on broken links by default. To publish
 with warnings while keeping the check command strict, use the following setting.
 

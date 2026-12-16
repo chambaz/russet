@@ -10,7 +10,7 @@ Choose **one** path. For a new site, install the standalone CLI below. If you ha
 You need Rust 1.99 or later, Cargo and Git. Run these commands in a directory where you want to create `notes/`:
 
 ```sh
-cargo install russet --version '=0.1.0' --locked --no-default-features
+cargo install russet --version '=0.2.0' --locked --no-default-features
 ```
 
 If you came from a tutorial, return to it now. To try the default starter, run:
@@ -24,6 +24,8 @@ cargo run --locked -- russet:serve --port 4400
 
 Open [the first post](http://127.0.0.1:4400/posts/hello/). You should see **First light**. Stop the preview with Ctrl+C. The starter pins the same version as the CLI. Commit `Cargo.lock` to keep the same dependencies on each build.
 
+Next, [create and preview a Markdown draft](/docs/creating-content/).
+
 Change the title in `content/posts/hello.md`, run `cargo run --locked -- russet:build` and preview again. Check both the home page and the post. Continue to [Project structure](/docs/structure/). The rest of this page covers existing applications.
 
 ## Requirements
@@ -34,12 +36,18 @@ Change the title in `content/posts/hello.md`, run `cargo run --locked -- russet:
 
 Russet does not need Node.js, a database or Redis. If your application uses Vite, Node.js builds the assets, as it does without Russet.
 
+## Upgrade from 0.1
+
+Keep your existing application. Cargo treats 0.1 and 0.2 as separate ranges. Change the `russet` version in `Cargo.toml` to `=0.2.0`, keep your feature flags and run `cargo check`. For React, also run `npm install --save-exact russet-inertia@0.2.0`. Commit the updated lockfiles. Reinstall the CLI above to generate new projects.
+
+Run `cargo run --locked -- russet:check --seo` or use the [Inertia wrapper](/docs/commands/#check-an-inertia-export). Headings such as `{.note #intro}` and `{ #intro}` now reserve `intro`. Give duplicate explicit IDs distinct names. Review generated anchors and incoming links. Relative links use the first HTML `<base href>` outside template content. Check pages with multiple base elements, then rebuild.
+
 ## Add the package
 
 Add Russet to your Laravel Rust application:
 
 ```shell
-cargo add russet@=0.1.0
+cargo add russet@=0.2.0
 ```
 
 ## Register the service provider
@@ -88,7 +96,7 @@ This serves `_site/` on `http://127.0.0.1:8080`. To work on the site, run the ap
 
 ## Optional React edition
 
-Follow [Build your first Inertia site](/docs/inertia/) for the dependencies, middleware, Vite configuration and npm scripts. The guide uses Russet `0.1.0`, `russet-inertia` `0.1.0` and Inertia `3.8`.
+Follow [Build your first Inertia site](/docs/inertia/) for the dependencies, middleware, Vite configuration and npm scripts. The guide uses Russet `0.2.0`, `russet-inertia` `0.2.0` and Inertia `3.8`.
 
 ## Next steps
 

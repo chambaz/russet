@@ -8,7 +8,7 @@ Russet uses your [Laravel Rust](https://laravel.com/rust) application's router t
 You build the site as an ordinary Laravel Rust application: routes, handlers, middleware, MiniJinja views and services. While you work, the application runs as a server. When you publish, `laravel russet:build` writes each page to `_site/`.
 
 > [!NOTE]
-> Russet 0.1.0 supports Laravel Rust 0.3.0. It is an independent project, not an official Laravel package.
+> Russet 0.2.0 supports Laravel Rust 0.3.0. It is an independent project, not an official Laravel package.
 
 ```text
 Laravel routes and Markdown collections

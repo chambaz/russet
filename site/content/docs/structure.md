@@ -22,6 +22,8 @@ notes/
 
 ## Follow a post
 
+To add a post, follow [Creating content](/docs/creating-content/). The optional `resources/stubs/russet/posts.md` supplies defaults for new posts.
+
 1. In `src/lib.rs`, find `MarkdownCollection::new("posts")`. This registers `content/posts/`. A new directory alone does not register a collection.
 2. `.index("/", "home")` renders `resources/views/home.html` at `/`. The template reads `section` from `_index.md` and loops over `posts`.
 3. `.template("article")` renders each post with `resources/views/article.html`. Both templates extend `base.html`, which reads `site.title` from `data/site.toml`.

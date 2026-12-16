@@ -115,6 +115,18 @@ The export script reads `.env` in the project directory and overrides the build 
 
 Use `render_concurrency(4)` for handlers that wait on independent services. The default is 1. Requests share a snapshot and have separate view contexts. Results, errors and crawl discovery are consumed in plan order. Handlers can start before an earlier failure is known. Keep build handlers read-only and size the bound for available memory and upstream rate limits. This overlaps async waits without parallelizing CPU work.
 
+### Background writes
+
+Use `russet:build --timings` or `russet:check --json` to compare `render_concurrency` (the configured request limit) with `page_writer.workers` (the number of background threads that started, from zero to two).
+
+For `inline` mode the first applicable reason wins: `serial` (one request), `small_plan` (fewer than 64 targets), `custom_tasks`, `crawl`, `inertia`, then `incompatible_path` (uppercase ASCII or non-ASCII output paths). If no thread starts, the reason is `worker_start_failed`.
+
+In `parallel` mode the reason is `null`. If a response buffer has **capacity** greater than 1 MiB, Russet drains the queue and writes the rest inline. The report shows `parallel_then_inline`, `large_buffer` and the original worker count.
+
+Compare `timings_ms.total` across runs. `writing` includes dispatch, waiting, draining and synchronous work such as copying assets and replacing output. Background work that overlaps rendering does not add separate thread time.
+
+In [paired Apple Silicon benchmarks](https://github.com/chambaz/russet/pull/36), eligible four-worker builds of 100, 1,000 and 4,096 entries took about 30–34% less elapsed time with `78b0f1b` than with `4b1972e`. Small, serial, Inertia and custom-task sites may see little change. The 15,000 repeated headings test measures a specific stress case.
+
 ## Search documents
 
 Use a distinct JSON path. The index is generated through a route and subject to the response body limit. Follow [Search a static site](/docs/search/) to build a working search box.

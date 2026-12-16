@@ -6,6 +6,8 @@ description: Publish a folder of Markdown files as pages, with listings, feeds a
 
 A collection is a folder of Markdown files that Russet publishes as pages. It registers a route for each page, so the pages work with `laravel serve` and in a build.
 
+After registration, use [Creating content](/docs/creating-content/) to generate drafts and bundles, or write Markdown files directly as shown below.
+
 ```rust
 use russet::{Feed, MarkdownCollection};
 
