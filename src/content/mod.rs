@@ -118,6 +118,7 @@ struct RepositoryData {
     template_data: std::sync::OnceLock<laravel::view::minijinja::Value>,
     sections: HashMap<String, serde_json::Value>,
     entries: Vec<ContentEntry>,
+    permalinks: HashMap<String, Option<usize>>,
     collections: HashMap<String, CollectionIndex>,
     // Draft entry URLs and additional listing pages that exist only in a preview.
     preview_only: BTreeSet<String>,
@@ -130,7 +131,9 @@ struct RepositoryData {
 #[derive(Debug, Default)]
 struct CollectionIndex {
     positions: Vec<usize>,
+    // Slugs point into `positions` so neighbors never cross collection boundaries.
     slugs: HashMap<String, usize>,
+    paths: HashMap<String, usize>,
     tags: HashMap<String, Vec<usize>>,
     taxonomies: HashMap<String, TermIndex>,
 }
@@ -180,7 +183,7 @@ impl TermIndex {
 }
 
 impl RepositoryData {
-    fn index(&mut self, config: &RussetConfig) -> Result<()> {
+    fn index(&mut self, base: &Path, config: &RussetConfig) -> Result<()> {
         for collection in &config.collections {
             self.collections.entry(collection.name.clone()).or_default();
         }
@@ -192,8 +195,15 @@ impl RepositoryData {
                 .collections
                 .get_mut(&entry.collection)
                 .expect("configured collection");
+            index
+                .slugs
+                .insert(entry.slug.clone(), index.positions.len());
             index.positions.push(i);
-            index.slugs.insert(entry.slug.clone(), i);
+            // A server can query content before the export plan detects a collision.
+            self.permalinks
+                .entry(entry.permalink.clone())
+                .and_modify(|position| *position = None)
+                .or_insert(Some(i));
             for tag in &entry.tags {
                 let positions = index.tags.entry(tag.clone()).or_default();
                 if positions.last() != Some(&i) {
@@ -218,6 +228,18 @@ impl RepositoryData {
                 .get_mut(&collection.name)
                 .expect("configured collection");
             let positions = &index.positions;
+            let root = base.join(&collection.directory);
+            for &i in positions {
+                let path = self.entries[i]
+                    .source_path
+                    .strip_prefix(&root)
+                    .expect("collection source");
+                if let Some(path) = path.to_str() {
+                    index
+                        .paths
+                        .insert(path.replace(std::path::MAIN_SEPARATOR, "/"), i);
+                }
+            }
             for taxonomy in &collection.taxonomies {
                 let term_index = TermIndex::build(taxonomy, positions, &self.entries)?;
                 index.taxonomies.insert(taxonomy.name.clone(), term_index);
@@ -389,7 +411,7 @@ impl ContentRepository {
             markdown_time,
             ..Default::default()
         };
-        data.index(config)?;
+        data.index(base, config)?;
         Ok(Self(Arc::new(data)))
     }
 
@@ -437,8 +459,51 @@ impl ContentRepository {
 
     /// Find one entry by collection and slug.
     pub fn find(&self, collection: &str, slug: &str) -> Option<&ContentEntry> {
-        let i = self.0.collections.get(collection)?.slugs.get(slug)?;
+        let index = self.0.collections.get(collection)?;
+        let position = *index.slugs.get(slug)?;
+        self.0.entries.get(index.positions[position])
+    }
+
+    /// Look up a source relative to the collection directory, using `/` separators.
+    /// `guide` matches `guide.md` or `guide/index.md`. If both exist, use the full filename.
+    pub fn by_path(&self, collection: &str, path: &str) -> Option<&ContentEntry> {
+        let paths = &self.0.collections.get(collection)?.paths;
+        let i = if path.ends_with(".md") {
+            paths.get(path)?
+        } else if path.is_empty() {
+            paths.get("index.md")?
+        } else {
+            match (
+                paths.get(&format!("{path}.md")),
+                paths.get(&format!("{path}/index.md")),
+            ) {
+                (Some(i), None) | (None, Some(i)) => i,
+                _ => return None,
+            }
+        };
         self.0.entries.get(*i)
+    }
+
+    /// Find a unique entry by its exact application permalink, without the deployment prefix.
+    pub fn by_permalink(&self, permalink: &str) -> Option<&ContentEntry> {
+        let i = self.0.permalinks.get(permalink)?.as_ref()?;
+        self.0.entries.get(*i)
+    }
+
+    /// The preceding entry in this snapshot's newest-first collection order.
+    pub fn previous(&self, entry: &ContentEntry) -> Option<&ContentEntry> {
+        self.neighbor(entry, -1)
+    }
+
+    /// The following entry in this snapshot's newest-first collection order.
+    pub fn next(&self, entry: &ContentEntry) -> Option<&ContentEntry> {
+        self.neighbor(entry, 1)
+    }
+
+    fn neighbor(&self, entry: &ContentEntry, offset: isize) -> Option<&ContentEntry> {
+        let index = self.0.collections.get(&entry.collection)?;
+        let position = index.slugs.get(&entry.slug)?.checked_add_signed(offset)?;
+        self.0.entries.get(*index.positions.get(position)?)
     }
 
     /// The entries with the exact tag, newest first.
@@ -720,6 +785,18 @@ mod tests {
             .err()
             .unwrap();
         assert!(error.to_string().contains("Unknown"));
+    }
+
+    #[test]
+    fn ambiguous_permalinks_do_not_pick_an_arbitrary_collection() {
+        let (temp, mut config) = site(&[
+            ("content/blog/intro.md", "---\ntitle: Blog\n---\n"),
+            ("content/news/intro.md", "---\ntitle: News\n---\n"),
+        ]);
+        config.collection(MarkdownCollection::new("news").permalink("/blog/{slug}/"));
+        let repo = ContentRepository::discover(temp.path(), &config, false).unwrap();
+        assert!(repo.by_permalink("/blog/intro/").is_none());
+        assert_eq!(repo.by_path("news", "intro").unwrap().title, "News");
     }
 
     #[test]
