@@ -5,6 +5,8 @@ use russet::{
     RussetConfig, RussetServiceProvider, Taxonomy,
 };
 use std::{fs, path::Path};
+use support::*;
+
 #[path = "integration/collections.rs"]
 mod collections;
 #[path = "integration/common.rs"]
@@ -21,5 +23,6 @@ mod links;
 mod publishing;
 #[path = "integration/routing.rs"]
 mod routing;
+mod support;
 #[path = "integration/taxonomies.rs"]
 mod taxonomies;

@@ -283,6 +283,7 @@ mod tests {
             for count in [0, 1, 2, 3, 4, 5, 65] {
                 let root = tempfile::tempdir().unwrap();
                 let mut writer = PageWriter::new(root.path(), parallel);
+                assert_eq!(!writer.workers.is_empty(), parallel);
                 for n in 0..count {
                     let path = format!("shared/{n}/index.html");
                     writer.write(Path::new(&path), vec![n]).unwrap();
