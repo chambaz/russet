@@ -1,0 +1,12 @@
+[package]
+name = "my-site-inertia"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "app"
+
+[dependencies]
+laravel-rust = { version = "=0.3.0", default-features = false, features = ["minijinja", "inertia"] }
+russet = { version = "=@RUSSET_VERSION@", default-features = false, features = ["inertia"] }

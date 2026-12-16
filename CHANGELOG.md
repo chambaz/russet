@@ -4,6 +4,7 @@
 
 - Markdown now reserves explicit heading IDs even when a class or space comes first, as in `{.note #intro}` or `{ #intro}`. Generated IDs skip reserved names. Duplicate explicit IDs in one document now fail the build in these cases.
 - Relative links now use the first HTML `<base href>` outside template content. Later base elements no longer override it.
+- `russet new reader --inertia` creates a React and Inertia site with a shared layout, a Markdown post and a static export script. `russet new notes` still needs only Cargo.
 
 ## 0.1.0
 

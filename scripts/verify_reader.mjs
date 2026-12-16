@@ -41,6 +41,17 @@ try {
   assert.equal(await plain.textContent('h1'), 'Moon')
   await plain.getByRole('link', { name: 'Night sky' }).click()
   assert.equal(plain.url(), base)
+  if (process.argv.includes('--markdown')) {
+    await page.getByRole('link', { name: 'First light' }).click()
+    await page.waitForURL(base + 'posts/hello/')
+    assert.equal(await page.textContent('h1'), 'First light')
+    assert.equal(await page.getByRole('link', { name: 'Subscribe via Atom' }).getAttribute('href'),
+      new URL(base).pathname + 'atom.xml')
+    await page.getByRole('link', { name: 'Field notes' }).click()
+    await page.waitForURL(base)
+    await page.waitForFunction(() => history.state?.page)
+    assert.deepEqual(errors, [])
+  }
 } finally {
   await browser.close()
 }
