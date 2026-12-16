@@ -5,7 +5,7 @@
 //! deployment prefix. Each link to the site is rewritten to the published URL.
 use crate::{BuildError, Result, paths::published_path, site::SiteUrl};
 use htmlize::{escape_attribute, unescape_attribute};
-use lol_html::{RewriteStrSettings, element, rewrite_str};
+use lol_html::{RewriteStrSettings, element, html_content::UserData, rewrite_str};
 use std::{cell::RefCell, collections::HashSet};
 use url::Url;
 
@@ -229,6 +229,12 @@ impl<'a> Linker<'a> {
         };
         let mut seen_base = false;
         let mut css = String::new();
+        // Template contents belong to a separate document fragment.
+        struct InTemplate;
+        let template_bases = element!("template base", |element| {
+            element.set_user_data(InTemplate);
+            Ok(())
+        });
         let handler = element!("*", |element| {
             // A bare element has no links. Headings commonly have only an id.
             match element.attributes() {
@@ -267,7 +273,10 @@ impl<'a> Linker<'a> {
                 && let Some(href) = element.get_attribute("href").map(unescape_attribute)
             {
                 // Browsers only use the first base with an href, even if the href is empty.
-                if seen_base {
+                if seen_base
+                    || element.namespace_uri() != "http://www.w3.org/1999/xhtml"
+                    || element.user_data().is::<InTemplate>()
+                {
                     return Ok(());
                 }
                 seen_base = true;
@@ -349,6 +358,7 @@ impl<'a> Linker<'a> {
             Ok(())
         });
         let settings = RewriteStrSettings::new()
+            .append_element_content_handler(template_bases)
             .append_element_content_handler(handler)
             .append_element_content_handler(styles);
         let html = rewrite_str(html, settings)
@@ -700,6 +710,28 @@ mod tests {
             Some("/docs/files/My%20Photo")
         );
         assert_eq!(published("/about").as_deref(), Some("/docs/about/"));
+    }
+
+    #[test]
+    fn only_html_bases_outside_templates_set_the_document_base() {
+        let site = site("https://example.org/docs");
+        let linker = Linker::new(&site, &|_| false);
+        for inert in [
+            r#"<template><base href="/unused/"></template>"#,
+            r#"<template><template></template><base href="/unused/"></template>"#,
+            r#"<svg><base href="/unused/"></base></svg>"#,
+        ] {
+            for (base, expected) in [
+                ("", "/guide/intro/"),
+                (r#"<base href="/manual/">"#, "/manual/intro/"),
+            ] {
+                let source = format!(r#"{inert}{base}<a href="intro">Intro</a>"#);
+                let (html, links) = linker.rewrite("/guide/", &source).unwrap();
+                assert_eq!(links.anchors, [expected], "{source}");
+                assert!(html.contains(&format!(r#"href="/docs{expected}""#)));
+                assert_eq!(linker.inspect("/guide/", &html).unwrap(), links);
+            }
+        }
     }
 
     #[test]
