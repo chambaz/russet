@@ -1,6 +1,6 @@
 //! A static JSON document list for client-side search.
 use crate::{BuildError, ContentRepository, Result, RussetConfig, site::SiteUrl};
-use pulldown_cmark::{Event, Options, Parser, TagEnd};
+use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use std::{collections::BTreeSet, fmt, sync::Arc};
 
 /// One public result in the search index.
@@ -183,38 +183,60 @@ fn plain_text(markdown: &str) -> String {
         | Options::ENABLE_FOOTNOTES
         | Options::ENABLE_STRIKETHROUGH;
     let mut text = String::new();
-    let mut need_space = false;
+    let mut separator = Separator::None;
     for event in Parser::new_ext(markdown, options) {
         match event {
             Event::Text(value) | Event::Code(value) => {
-                push_text(&mut text, &mut need_space, &value);
+                push_text(&mut text, &mut separator, &value);
             }
-            Event::SoftBreak | Event::HardBreak | Event::Rule => need_space = true,
-            Event::InlineHtml(html) if is_html_break(&html) => need_space = true,
-            Event::Start(tag) if !is_inline(tag.to_end()) => need_space = true,
-            Event::End(tag) if !is_inline(tag) => need_space = true,
+            Event::Start(Tag::Image { .. })
+            | Event::End(TagEnd::Image)
+            | Event::FootnoteReference(_) => {
+                if separator == Separator::None {
+                    separator = Separator::Word;
+                }
+            }
+            Event::SoftBreak | Event::HardBreak | Event::Rule => separator = Separator::Space,
+            Event::InlineHtml(html) if is_html_break(&html) => separator = Separator::Space,
+            Event::Start(tag) if !is_inline(tag.to_end()) => separator = Separator::Space,
+            Event::End(tag) if !is_inline(tag) => separator = Separator::Space,
             _ => {}
         }
     }
     text
 }
 
-fn push_text(out: &mut String, need_space: &mut bool, value: &str) {
+#[derive(PartialEq, Eq)]
+enum Separator {
+    None,
+    // Image alt text and omitted footnote markers separate words, not punctuation.
+    Word,
+    Space,
+}
+
+fn push_text(out: &mut String, separator: &mut Separator, value: &str) {
     if value.is_empty() {
         return;
     }
     if value.starts_with(char::is_whitespace) {
-        *need_space = true;
+        *separator = Separator::Space;
     }
     for word in value.split_whitespace() {
-        if *need_space && !out.is_empty() {
+        let space = match separator {
+            Separator::None => false,
+            Separator::Word => {
+                out.ends_with(char::is_alphanumeric) && word.starts_with(char::is_alphanumeric)
+            }
+            Separator::Space => !out.is_empty(),
+        };
+        if space {
             out.push(' ');
         }
         out.push_str(word);
-        *need_space = true;
+        *separator = Separator::Space;
     }
     if !value.ends_with(char::is_whitespace) {
-        *need_space = false;
+        *separator = Separator::None;
     }
 }
 
@@ -227,7 +249,6 @@ fn is_inline(tag: TagEnd) -> bool {
             | TagEnd::Superscript
             | TagEnd::Subscript
             | TagEnd::Link
-            | TagEnd::Image
     )
 }
 
@@ -268,9 +289,24 @@ mod tests {
         assert_eq!(plain_text("`foo` `bar` and `a   b`"), "foo bar and a b");
         assert_eq!(
             plain_text("A *very* ~~old~~ [link](https://example.org)![icon](x.png)."),
-            "A very old linkicon."
+            "A very old link icon."
         );
         assert_eq!(plain_text("one<em>two</em>."), "onetwo.");
+    }
+
+    #[test]
+    fn images_and_footnote_markers_separate_words_without_detaching_punctuation() {
+        assert_eq!(plain_text("[Next](/next/)![arrow](x.png)."), "Next arrow.");
+        assert_eq!(
+            plain_text("left![micro**service**](x)right"),
+            "left microservice right"
+        );
+        assert_eq!(plain_text("one![](x)two ![a](x)![b](y)"), "one two a b");
+        assert_eq!(plain_text("one[^1]two[^1].\n\n[^1]: Note"), "one two. Note");
+        assert_eq!(
+            plain_text("(![猫](cat)) 一[^1]二\n\n[^1]: 注"),
+            "(猫) 一 二 注"
+        );
     }
 
     #[test]
