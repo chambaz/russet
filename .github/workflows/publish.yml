@@ -15,6 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: crates-io
     permissions:
+      actions: read
       contents: read
       id-token: write
     steps:
@@ -38,6 +39,10 @@ jobs:
           if ("-" in version.split("+")[0]) != (os.environ["PRERELEASE"] == "true"):
               raise SystemExit("GitHub prerelease flag does not match the crate version")
           PY
+      - name: Require a successful macOS run for the tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/check_macos.sh
       - run: cargo publish --locked --registry crates-io -p russet --dry-run
       - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
         id: auth

@@ -1,0 +1,29 @@
+name: Test platform
+description: Check the Rust workspace and build the sample website.
+runs:
+  using: composite
+  steps:
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        components: rustfmt, clippy
+    - uses: Swatinem/rust-cache@v2
+    - name: Check the workspace
+      shell: bash
+      run: |
+        cargo fmt --all --check
+        cargo clippy --locked --workspace --all-targets -- -D warnings
+        cargo test --locked --workspace
+        # Both applications use the library name app, so document only the crate.
+        RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps
+        cargo package --list
+    - name: Build sample website
+      working-directory: examples/personal-site
+      shell: bash
+      run: |
+        cp .env.example .env
+        cargo run --locked -- russet:check
+        cargo run --locked -- russet:build
+        test -f _site/index.html
+        test -f _site/blog/hello-world/index.html
+        test -f _site/tags/rust/index.html
+        test -f _site/sitemap.xml

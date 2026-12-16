@@ -34,34 +34,11 @@ jobs:
   test:
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo fmt --all --check
-      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
-      - run: cargo test --locked --workspace
-      # Only the crate: the example and the website are applications whose library is named
-      # app, as Laravel Rust expects, so their documentation would share one directory.
-      - run: cargo doc --locked --no-deps
-        env:
-          RUSTDOCFLAGS: -D warnings
-      - run: cargo package --list
-      - name: Build sample website
-        working-directory: examples/personal-site
-        shell: bash
-        run: |
-          cp .env.example .env
-          cargo run --locked -- russet:check
-          cargo run --locked -- russet:build
-          test -f _site/index.html
-          test -f _site/blog/hello-world/index.html
-          test -f _site/tags/rust/index.html
-          test -f _site/sitemap.xml
+      - uses: ./.github/actions/test-platform
   website:
     runs-on: ubuntu-latest
     steps:

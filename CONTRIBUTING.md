@@ -40,10 +40,22 @@ For timing and memory comparisons, see [publishing benchmarks](benches/README.md
 ## Publishing a release (maintainers)
 
 Update both package versions, lockfiles, READMEs and the changelog in a PR.
-After CI passes and the PR merges, publish a GitHub release from `main` with
-the Cargo version prefixed by `v`, for example `v0.1.0`. Mark only prerelease
+After CI passes and the PR merges, check out the exact `main` commit you plan
+to release. Run `bash scripts/check_macos.sh` with the GitHub CLI signed in.
+Linux and Windows run on every PR. [macOS](https://github.com/chambaz/russet/actions/workflows/macos.yml)
+runs nightly at 04:17 UTC. A successful nightly run counts only for that commit.
+
+If no run has passed, start one with `gh workflow run macos.yml --ref main`
+while `main` points to the candidate. After it finishes, run the check again.
+If GitHub could not assign a runner, rerun the job. Investigate test failures
+before releasing.
+
+Publish a GitHub release at the checked commit with the Cargo version
+prefixed by `v`, for example `v0.2.0`. Mark only prerelease
 versions as pre-releases. Publishing the release starts `publish.yml`, which
-uses the `crates-io` environment and trusted publishing. A tag alone does not.
+checks the tagged commit against macOS results before trusted publishing.
+If that check fails, dispatch macOS with `--ref` set to the tag, then rerun
+the failed publish job after macOS passes. A tag alone does not publish.
 
 Check that the workflow succeeded. From `packages/inertia`, inspect the files
 with `npm pack --dry-run`, then run `npm publish --tag latest` for a regular
