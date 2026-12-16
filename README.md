@@ -21,7 +21,7 @@ Russet publishes a [Laravel Rust](https://laravel.com/rust) application as a sta
 
 | Russet | Laravel Rust | Minimum Rust |
 |---|---|---|
-| 0.1.0 | 0.3.0 | 1.99 |
+| 0.2.0 | 0.3.0 | 1.99 |
 
 Try the [personal site](https://github.com/chambaz/russet/tree/main/examples/personal-site) with Cargo, or
 follow the [portfolio tutorial](https://www.russet.site/docs/tutorial/).
@@ -29,34 +29,43 @@ follow the [portfolio tutorial](https://www.russet.site/docs/tutorial/).
 Follow the [React and Inertia tutorial](https://www.russet.site/docs/inertia/) to add interactive pages.
 It renders public pages during the build and publishes HTML and navigation JSON
 for a static host. Pair the `inertia` feature with `russet-inertia`
-`0.1.0` and Inertia `3.8`. The portfolio uses the local browser package.
+`0.2.0` and Inertia `3.8`. The portfolio uses the local browser package.
 Builds fail on broken internal links by default. Use
 `fail_on_broken_links(false)` to publish with warnings.
 
 ## Quick start
 
 ```sh
-cargo install russet --version '=0.1.0' --locked --no-default-features
+cargo install russet --version '=0.2.0' --locked --no-default-features
 russet new notes
 cd notes
 cargo run -- russet:build
 ```
 
-Commit `Cargo.lock`.
+Commit `Cargo.lock`. To preview a new Markdown post:
 
-The development CLI also supports `russet new reader --inertia`. This starter
+```sh
+cargo run --locked -- russet:make posts "Second light"
+cargo run --locked -- russet:build --drafts
+cargo run --locked -- russet:serve --drafts
+```
+
+Open `/posts/second-light/`. Set `draft: false` in `content/posts/second-light.md`
+and build without `--drafts` to include it in `_site/`.
+
+For React, run `russet new reader --inertia` from the parent directory. This starter
 includes two React pages with a shared layout and a Markdown post rendered
 with MiniJinja. In `reader/`, run `cargo generate-lockfile`, `npm install`
 and `npm run export` with Node 24. See the generated README for preview and
-deployment commands. The [manual setup](https://www.russet.site/docs/inertia/)
-works with the published 0.1.0 CLI.
+deployment commands. To upgrade an existing site, follow the
+[0.2.0 migration notes](https://github.com/chambaz/russet/blob/v0.2.0/CHANGELOG.md#020).
 
 ## Existing Laravel Rust application
 
 Skip this section if you used `russet new`. Otherwise, add the package:
 
 ```sh
-cargo add russet@=0.1.0
+cargo add russet@=0.2.0
 ```
 
 Register the service provider and select a public page:
