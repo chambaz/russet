@@ -51,6 +51,14 @@ impl Markdown {
     /// Links and images with a scheme that a browser can run, such as `javascript:`, point to
     /// `#`.
     pub(crate) fn render(&self, markdown: &str) -> Result<Document> {
+        self.render_with_links(markdown, |_| None)
+    }
+
+    pub(super) fn render_with_links(
+        &self,
+        markdown: &str,
+        resolve: impl Fn(&str) -> Option<String>,
+    ) -> Result<Document> {
         let mut options = Options::ENABLE_TABLES
             | Options::ENABLE_STRIKETHROUGH
             | Options::ENABLE_TASKLISTS
@@ -58,7 +66,15 @@ impl Markdown {
             | Options::ENABLE_HEADING_ATTRIBUTES
             | Options::ENABLE_GFM;
         options.set(Options::ENABLE_SMART_PUNCTUATION, self.smart_punctuation);
-        let mut events = Parser::new_ext(markdown, options).map(|event| self.sanitize(event));
+        let mut events = Parser::new_ext(markdown, options).map(|event| {
+            let mut event = self.sanitize(event);
+            if let Event::Start(Tag::Link { dest_url, .. }) = &mut event
+                && let Some(url) = resolve(dest_url)
+            {
+                *dest_url = url.into();
+            }
+            event
+        });
         let mut document = Document::default();
         let mut ids = HashMap::new();
         let mut headings = Vec::new();

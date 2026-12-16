@@ -3,6 +3,7 @@ mod data;
 mod front_matter;
 mod make;
 mod markdown;
+mod source_links;
 
 pub(crate) use make::Make;
 pub use markdown::Heading;
@@ -270,15 +271,18 @@ impl ContentRepository {
     /// Drafts and future-dated entries are included only if `drafts` is true.
     pub(crate) fn discover(base: &Path, config: &RussetConfig, drafts: bool) -> Result<Self> {
         let today = ZonedDateTime::now().date();
-        let mut markdown_time = Duration::ZERO;
         let markdown = |collection: &MarkdownCollection| Markdown {
             raw_html: collection.raw_html,
             smart_punctuation: config.smart_punctuation,
         };
+        let mut sources = source_links::Sources::default();
         let mut entries = Vec::new();
+        let mut batches = Vec::new();
+        let mut section_sources = Vec::new();
         let mut sections = HashMap::new();
         for collection in &config.collections {
             let mut slugs = BTreeSet::new();
+            let first = entries.len();
             let root = base.join(&collection.directory);
             // Hidden files and folders, such as `.obsidian/` and `.DS_Store`, are not content.
             let files = WalkDir::new(&root)
@@ -302,8 +306,17 @@ impl ContentRepository {
                         return Err(BuildError::content(path, "empty section title"));
                     }
                     if drafts || !(matter.draft || matter.date.is_some_and(|d| d > today)) {
-                        let html = markdown(collection).render(body)?.html;
-                        sections.insert(collection.name.clone(),serde_json::json!({"title":matter.title,"description":matter.description,"data":matter.data,"content":html,"permalink":collection.page_path(1)}));
+                        let permalink = collection.page_path(1);
+                        if let Some(url) = &permalink {
+                            sources.insert(path, url);
+                        }
+                        section_sources.push((
+                            collection,
+                            path.to_owned(),
+                            matter,
+                            body.to_owned(),
+                            permalink,
+                        ));
                     }
                     continue;
                 }
@@ -313,14 +326,7 @@ impl ContentRepository {
                 {
                     continue;
                 }
-                let entry = read_entry(
-                    &root,
-                    file.path(),
-                    collection,
-                    markdown(collection),
-                    today,
-                    &mut markdown_time,
-                )?;
+                let entry = read_entry(&root, file.path(), collection, today)?;
                 if !slugs.insert(entry.slug.clone()) {
                     return Err(BuildError::content(
                         file.path(),
@@ -328,10 +334,39 @@ impl ContentRepository {
                     ));
                 }
                 if drafts || !entry.draft {
-                    entries.push(entry);
+                    sources.insert(file.path(), &entry.permalink);
                 }
+                entries.push(entry);
+            }
+            batches.push((first..entries.len(), markdown(collection)));
+        }
+        // Resolve forward references only after every visible permalink is known.
+        let start = Instant::now();
+        for (collection, path, matter, body, permalink) in section_sources {
+            let html = markdown(collection)
+                .render_with_links(&body, |url| sources.resolve(&path, url))?
+                .html;
+            sections.insert(
+                collection.name.clone(),
+                serde_json::json!({
+                    "title": matter.title, "description": matter.description,
+                    "data": matter.data, "content": html, "permalink": permalink
+                }),
+            );
+        }
+        for (range, renderer) in batches {
+            for entry in &mut entries[range] {
+                let document = renderer.render_with_links(&entry.markdown, |url| {
+                    sources.resolve(&entry.source_path, url)
+                })?;
+                entry.reading_time = document.reading_time();
+                entry.word_count = document.words;
+                entry.toc = document.headings;
+                entry.body_html = document.html;
             }
         }
+        let markdown_time = start.elapsed();
+        entries.retain(|entry| drafts || !entry.draft);
         entries.sort_by(|a, b| {
             b.date
                 .cmp(&a.date)
@@ -477,9 +512,7 @@ fn read_entry(
     root: &Path,
     path: &Path,
     collection: &MarkdownCollection,
-    markdown: Markdown,
     today: Date,
-    markdown_time: &mut Duration,
 ) -> Result<ContentEntry> {
     let source = std::fs::read_to_string(path).map_err(|e| BuildError::file(path, e))?;
     let (matter, body) = front_matter::parse(&source).map_err(|e| BuildError::content(path, e))?;
@@ -525,11 +558,8 @@ fn read_entry(
             "a page bundle with files needs a permalink that ends in {slug}/ or {path}/",
         ));
     }
-    let start = Instant::now();
     #[cfg(feature = "inertia")]
     validate_template(collection, matter.template.as_deref(), path)?;
-    let document = markdown.render(body)?;
-    *markdown_time += start.elapsed();
     Ok(ContentEntry {
         collection: collection.name.clone(),
         permalink,
@@ -545,10 +575,10 @@ fn read_entry(
         template: matter
             .template
             .unwrap_or_else(|| collection.template.clone()),
-        reading_time: document.reading_time(),
-        word_count: document.words,
-        toc: document.headings,
-        body_html: document.html,
+        reading_time: 0,
+        word_count: 0,
+        toc: Vec::new(),
+        body_html: String::new(),
         markdown: body.to_owned(),
         source_path: path.to_owned(),
         assets,

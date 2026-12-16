@@ -23,6 +23,8 @@ mod links;
 mod publishing;
 #[path = "integration/routing.rs"]
 mod routing;
+#[path = "integration/source_links.rs"]
+mod source_links;
 mod support;
 #[path = "integration/taxonomies.rs"]
 mod taxonomies;
