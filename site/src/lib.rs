@@ -17,6 +17,7 @@ pub fn configure() -> ApplicationBuilder {
                 .section_mut::<RussetConfig>()
                 .export_routes(true)
                 .smart_punctuation(true)
+                .search(russet::Search::new("/search.json").collection("docs"))
                 .syntax_highlighting(Highlighting::light_dark("github-light", "github-dark"))
                 .collection(
                     MarkdownCollection::new("docs")

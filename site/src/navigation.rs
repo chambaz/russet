@@ -43,6 +43,7 @@ pub const SECTIONS: &[Section] = &[
         pages: &[
             "development",
             "validation",
+            "formal-verification",
             "deployment",
             "hosting",
             "hybrid",
