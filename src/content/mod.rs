@@ -530,20 +530,7 @@ fn read_entry(
     }
     let start = Instant::now();
     #[cfg(feature = "inertia")]
-    if let (Some(component), Some(name)) = (&collection.entry_component, &matter.template)
-        && name != component
-        && !(collection.selected_entries_only && name == &collection.template)
-    {
-        let expected = if collection.selected_entries_only {
-            format!("{component} or {}", collection.template)
-        } else {
-            component.clone()
-        };
-        return Err(BuildError::content(
-            path,
-            format!("undeclared template {name}; expected {expected}"),
-        ));
-    }
+    validate_template(collection, matter.template.as_deref(), path)?;
     let document = markdown.render(body)?;
     *markdown_time += start.elapsed();
     Ok(ContentEntry {
@@ -570,6 +557,29 @@ fn read_entry(
         assets,
         terms,
     })
+}
+
+#[cfg(feature = "inertia")]
+fn validate_template(
+    collection: &MarkdownCollection,
+    template: Option<&str>,
+    path: &Path,
+) -> Result<()> {
+    if let (Some(component), Some(name)) = (&collection.entry_component, template)
+        && name != component.as_str()
+        && !(collection.selected_entries_only && name == collection.template)
+    {
+        let expected = if collection.selected_entries_only {
+            format!("{component} or {}", collection.template)
+        } else {
+            component.clone()
+        };
+        return Err(BuildError::content(
+            path,
+            format!("undeclared template {name}; expected {expected}"),
+        ));
+    }
+    Ok(())
 }
 
 /// The terms of the taxonomy `name` in the front matter of an entry: the tags for `tags`, or the

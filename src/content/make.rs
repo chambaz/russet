@@ -5,7 +5,7 @@ use crate::{
     paths::{ensure_no_symlink, ensure_relative, output_path, valid_slug},
     site::SiteUrl,
 };
-use jiff::ZonedDateTime;
+use jiff::{ZonedDateTime, civil::Date};
 use laravel::{
     Application,
     console::{Console, clap},
@@ -38,7 +38,7 @@ pub(crate) struct Make {
     /// Clear the draft flag. Does not run a build.
     #[arg(long)]
     publish: bool,
-    /// Front matter format (default: yaml).
+    /// Front matter format (default: the collection stub's format or yaml).
     #[arg(long, value_parser = ["yaml", "toml"])]
     format: Option<String>,
 }
@@ -89,17 +89,7 @@ impl Make {
             return Err(BuildError::content(&path, "bundle directory is not empty"));
         }
         check_conflicts(base, collection, &path, &output)?;
-        let date = ZonedDateTime::now().date();
-        let draft = !self.publish;
-        let quoted = serde_json::to_string(title).expect("strings serialize as JSON");
-        let source = if self.format.as_deref() == Some("toml") {
-            format!("+++\ntitle = {quoted}\ndate = {date}\ndraft = {draft}\n+++\n\n")
-        } else {
-            format!("---\ntitle: {quoted}\ndate: {date}\ndraft: {draft}\n---\n\n")
-        };
-        let (matter, _) =
-            front_matter::parse(&source).map_err(|e| BuildError::content(&path, e))?;
-        (collection.data_type.parse)(matter.data).map_err(|e| BuildError::content(&path, e))?;
+        let source = self.source(base, collection, &path, title, &slug)?;
         fs::create_dir_all(parent).map_err(|e| BuildError::file(&path, e))?;
         // Never expose a partial entry to discovery or replace a competing writer.
         let mut file = tempfile::NamedTempFile::new_in(parent)?;
@@ -107,6 +97,64 @@ impl Make {
         file.persist_noclobber(&dest)
             .map_err(|e| BuildError::file(&path, e.error))?;
         Ok((path, url))
+    }
+
+    fn source(
+        &self,
+        base: &Path,
+        collection: &MarkdownCollection,
+        path: &Path,
+        title: &str,
+        slug: &str,
+    ) -> Result<String> {
+        let date = ZonedDateTime::now().date();
+        let draft = !self.publish;
+        let stub = Path::new("resources/stubs/russet").join(format!("{}.md", collection.name));
+        ensure_relative(&stub)?;
+        ensure_no_symlink(base, &stub)?;
+        let custom = base.join(&stub);
+        let (template, origin) = match fs::read_to_string(&custom) {
+            Ok(template) => (template, stub.as_path()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                let template = if self.format.as_deref() == Some("toml") {
+                    "+++\ntitle = {{ title }}\ndate = {{ date }}\ndraft = {{ draft }}\n+++\n\n"
+                } else {
+                    "---\ntitle: {{ title }}\ndate: {{ date }}\ndraft: {{ draft }}\n---\n\n"
+                };
+                (template.to_owned(), path)
+            }
+            Err(e) => return Err(BuildError::file(stub, e)),
+        };
+        let source = fill(&template, self.format.as_deref(), title, date, draft)
+            .map_err(|e| BuildError::content(origin, e))?;
+        let (matter, _) =
+            front_matter::parse(&source).map_err(|e| BuildError::content(origin, e))?;
+        if matter.title != title
+            || matter.date != Some(date)
+            || matter.draft != draft
+            || matter.slug.as_ref().is_some_and(|s| s != slug)
+        {
+            return Err(BuildError::content(
+                origin,
+                "stub must preserve the title, date, draft flag and slug",
+            ));
+        }
+        #[cfg(feature = "inertia")]
+        super::validate_template(collection, matter.template.as_deref(), origin)?;
+        for taxonomy in &collection.taxonomies {
+            let names = super::entry_terms(&taxonomy.name, &matter.tags, &matter.data)
+                .map_err(|e| BuildError::content(origin, e))?;
+            taxonomy
+                .links(&names)
+                .map_err(|e| BuildError::content(origin, e))?;
+        }
+        (collection.data_type.parse)(matter.data).map_err(|e| {
+            BuildError::content(
+                origin,
+                format!("{e}. Check the fields in {}", stub.display()),
+            )
+        })?;
+        Ok(source)
     }
 
     fn destination(&self, collection: &MarkdownCollection, title: &str) -> Result<PathBuf> {
@@ -137,6 +185,64 @@ impl Make {
         }
         Ok(path)
     }
+}
+
+// Only replace complete top-level values. Don't interpret Markdown examples
+// or expand anything in the supplied title.
+fn fill(
+    template: &str,
+    format: Option<&str>,
+    title: &str,
+    date: Date,
+    draft: bool,
+) -> std::result::Result<String, String> {
+    let mut lines = template
+        .trim_start_matches('\u{feff}')
+        .split_inclusive('\n');
+    let opening = lines.next().unwrap_or_default();
+    let fence = opening.trim();
+    let (kind, separator) = match fence {
+        "---" => ("yaml", ':'),
+        "+++" => ("toml", '='),
+        _ => return Err("expected --- or +++ front matter".into()),
+    };
+    if format.is_some_and(|f| f != kind) {
+        return Err(format!("stub uses {kind} front matter; omit --format"));
+    }
+    let mut output = opening.to_owned();
+    let mut fields = [
+        (
+            "title",
+            Some(serde_json::to_string(title).map_err(|e| e.to_string())?),
+        ),
+        ("date", Some(date.to_string())),
+        ("draft", Some(draft.to_string())),
+    ];
+    while let Some(line) = lines.next() {
+        if line.trim() == fence {
+            if let Some((key, _)) = fields.iter().find(|(_, value)| value.is_some()) {
+                return Err(format!("missing placeholder for {key}"));
+            }
+            output.push_str(line);
+            output.extend(lines);
+            return Ok(output);
+        }
+        let (key, value) = line.split_once(separator).unwrap_or_default();
+        if let Some((name, slot)) = fields.iter_mut().find(|(name, _)| *name == key.trim_end()) {
+            let token = format!("{{{{ {name} }}}}");
+            let Some(replacement) = slot.take().filter(|_| value.trim() == token) else {
+                return Err(format!(
+                    "expected {token} exactly once as the value of {name}"
+                ));
+            };
+            output.push_str(&line.replacen(&token, &replacement, 1));
+        } else if line.contains("{{") {
+            return Err(format!("unsupported placeholder: {}", line.trim()));
+        } else {
+            output.push_str(line);
+        }
+    }
+    Err("unclosed front matter".into())
 }
 
 fn validate_segment(value: &str, flag: &str) -> Result<()> {
@@ -211,6 +317,59 @@ mod tests {
     use super::*;
     use crate::ContentRepository;
     use clap::Parser;
+
+    #[test]
+    fn typed_stubs_preserve_the_body_and_do_not_expand_titles() {
+        #[derive(serde::Serialize, serde::Deserialize)]
+        struct Recipe {
+            servings: u32,
+        }
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path();
+        let c = MarkdownCollection::new("recipes").front_matter::<Recipe>();
+        let stub = base.join("resources/stubs/russet/recipes.md");
+        fs::create_dir_all(stub.parent().unwrap()).unwrap();
+        let title = "A: \"B\" #1 {{ draft }}";
+        let args = [title, "--slug", "bread", "--publish"];
+        assert!(
+            make(base, &c, &args)
+                .unwrap_err()
+                .to_string()
+                .contains("recipes.md")
+        );
+        let template = "---\ntitle: {{ title }}\ndate: {{ date }}\ndraft: {{ draft }}\nservings: 4\n---\n## {{ title }}\n";
+        for bad in [
+            template.replace("4", "many"),
+            template.replace("{{ draft }}", "true"),
+            template.replace("{{ title }}", "{{ author }}"),
+            template.replace("servings: 4", "servings: 4\nslug: other"),
+            template.replace("servings: 4", "servings: 4\ndraft: false"),
+        ] {
+            fs::write(&stub, bad).unwrap();
+            assert!(make(base, &c, &args).is_err());
+        }
+        fs::write(&stub, template).unwrap();
+        assert!(make(base, &c, &["Bread", "--format", "toml"]).is_err());
+        assert!(!base.join("content").exists());
+        make(base, &c, &args).unwrap();
+        let repo = ContentRepository::discover(base, RussetConfig::default().collection(c), false)
+            .unwrap();
+        let post = repo.find("recipes", "bread").unwrap();
+        assert_eq!(post.title, title);
+        assert_eq!(post.markdown, "## {{ title }}\n");
+        assert_eq!(post.data.get::<Recipe>().unwrap().servings, 4);
+    }
+
+    #[test]
+    fn two_writers_cannot_replace_each_others_entry() {
+        let temp = tempfile::tempdir().unwrap();
+        let c = MarkdownCollection::new("posts");
+        let create = || make(temp.path(), &c, &["Same destination"]);
+        std::thread::scope(|scope| {
+            let other = scope.spawn(create);
+            assert_ne!(create().is_ok(), other.join().unwrap().is_ok());
+        });
+    }
 
     fn make(base: &Path, c: &MarkdownCollection, args: &[&str]) -> Result<(PathBuf, String)> {
         Make::parse_from(["make", &c.name].into_iter().chain(args.iter().copied()))
