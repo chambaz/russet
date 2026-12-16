@@ -315,12 +315,23 @@ impl<'a> Linker<'a> {
                 let Some(value) = element.get_attribute(name) else {
                     continue;
                 };
+                let value = unescape_attribute(value);
                 let kind = match (tag.as_str(), name) {
-                    ("a", "href") => Kind::Anchor,
+                    ("a", "href") => {
+                        // A template can supply its own targets when instantiated.
+                        if in_template
+                            && form != Form::Absolute
+                            && value.trim_start().starts_with('#')
+                            && *base.borrow() == page_url
+                        {
+                            continue;
+                        }
+                        Kind::Anchor
+                    }
                     (_, "action" | "formaction") => Kind::Action,
                     _ => Kind::Resource,
                 };
-                if let Some(published) = publish(&unescape_attribute(value), kind) {
+                if let Some(published) = publish(&value, kind) {
                     element.set_attribute(name, &escape_attribute(published))?;
                 }
             }
@@ -912,9 +923,9 @@ mod tests {
             r#"<template id="tmpl">"#,
             r#"<div id="ghost"></div>"#,
             r#"<div id="ghost-attr" class="card"></div>"#,
-            r#"<a name="legacy" href="/about">About</a>"#,
+            r#"<a name="legacy" href="/about#team">About</a>"#,
             r#"<meta name="robots" content="noindex">"#,
-            r#"<template></template>"#,
+            r#"<template><a href="&#35;inner">Inner</a><div id="inner"></div></template>"#,
             r#"<span id="nested"></span>"#,
             r#"<meta name="robots" content="noindex">"#,
             r#"</template>"#,
@@ -927,7 +938,20 @@ mod tests {
         );
         assert!(!links.noindex);
         assert_eq!(links.anchors, ["/about/"]);
-        assert!(output.contains(r#"href="/docs/about/""#), "{output}");
+        assert_eq!(links.fragments, [("/about/".into(), "team".into())]);
+        assert!(output.contains(r#"href="/docs/about/#team""#), "{output}");
+        assert_eq!(linker.inspect("/", &output).unwrap(), links);
+        let absolute = linker.absolutize("/", html).unwrap();
+        assert!(absolute.contains(r#"href="https://example.org/docs/#inner""#));
+    }
+
+    #[test]
+    fn template_fragments_still_follow_a_document_base() {
+        let root = site("https://example.org/docs");
+        let linker = Linker::new(&root, &no_files);
+        let html = r##"<base href="/other/"><template><a href="#panel">Open</a></template>"##;
+        let (output, links) = linker.rewrite("/", html).unwrap();
+        assert_eq!(links.fragments, [("/other/".into(), "panel".into())]);
         assert_eq!(linker.inspect("/", &output).unwrap(), links);
     }
 }

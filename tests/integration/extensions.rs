@@ -111,6 +111,24 @@ async fn inert_template_ids_and_metadata_do_not_affect_links_sitemap_or_seo() {
     );
 }
 
+#[tokio::test]
+async fn template_local_fragments_do_not_block_publication() {
+    let temp = tempfile::tempdir().unwrap();
+    let app = app_builder(temp.path(), |c| {
+        c.route("/");
+    })
+    .with_routing(|r, _| {
+        r.routes(|r| {
+            r.get("/", || async {
+                Html::raw(r##"<template><a href="#panel">Open</a><div id="panel">Content</div></template>"##)
+            });
+        });
+    })
+    .create();
+    build(&app).await.unwrap();
+    assert!(read(temp.path(), "_site/index.html").contains(r##"href="#panel""##));
+}
+
 struct SearchRoutes(&'static str);
 
 #[async_trait::async_trait]
