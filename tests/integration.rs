@@ -17,6 +17,8 @@ mod extensions;
 mod feeds;
 #[path = "integration/links.rs"]
 mod links;
+#[path = "integration/models.rs"]
+mod models;
 #[path = "integration/publishing.rs"]
 mod publishing;
 #[path = "integration/routing.rs"]
