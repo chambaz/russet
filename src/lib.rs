@@ -21,6 +21,7 @@ mod provider;
 mod publish;
 mod search;
 mod site;
+mod suggest;
 pub use search::{Search, SearchDocument, SearchProvider};
 mod taxonomy;
 

@@ -70,17 +70,23 @@ impl SiteLinks {
         self.paths.retain(|path, _| !config.ignores(path));
         self.fragments.retain(|(path, _), _| !config.ignores(path));
         let redirects = redirect_destinations(site, targets, config)?;
-        let fragments = self.broken_fragments(&redirects);
-        let mut missing: Vec<_> = self
-            .paths
+        let mut budget = 50_000;
+        let mut missing: Vec<_> = std::mem::take(&mut self.paths)
             .into_iter()
             .filter(|(path, _)| {
                 let file = document_path(path);
                 ensure_relative(&file).is_err() || !staging.join(file).is_file()
             })
-            .map(|(path, linked_from)| BrokenLink { path, linked_from })
+            .map(|(path, linked_from)| BrokenLink {
+                path,
+                linked_from,
+                suggestion: None,
+            })
             .collect();
-        missing.extend(fragments);
+        if !missing.is_empty() {
+            suggest_pages(&mut missing, targets, config, &mut budget);
+        }
+        missing.extend(self.broken_fragments(&redirects, &mut budget));
         Ok(missing)
     }
 
@@ -136,27 +142,81 @@ impl SiteLinks {
     /// Links to an HTML page of the site whose fragment is not an id of that page.
     ///
     /// `#top` needs no id: browsers go to the top of the page.
-    fn broken_fragments(&self, redirects: &HashMap<PathBuf, Option<PathBuf>>) -> Vec<BrokenLink> {
+    fn broken_fragments(
+        &self,
+        redirects: &HashMap<PathBuf, Option<PathBuf>>,
+        budget: &mut usize,
+    ) -> Vec<BrokenLink> {
         self.fragments
             .iter()
-            .filter(|((path, fragment), _)| {
+            .filter_map(|((path, fragment), linked_from)| {
                 let file = document_path(path);
                 let destination = match redirects.get(&file) {
-                    Some(None) => return false,
+                    Some(None) => return None,
                     Some(Some(target)) => target,
                     None => &file,
                 };
-                !fragment.eq_ignore_ascii_case("top")
-                    && self
-                        .ids
-                        .get(destination)
-                        .is_some_and(|ids| !ids.contains(fragment))
-            })
-            .map(|((path, fragment), linked_from)| BrokenLink {
-                path: format!("{path}#{fragment}"),
-                linked_from: linked_from.clone(),
+                let ids = self.ids.get(destination)?;
+                if fragment.eq_ignore_ascii_case("top") || ids.contains(fragment) {
+                    return None;
+                }
+                let suggestion = crate::suggest::closest(
+                    fragment,
+                    ids.iter().map(|id| (id.as_str(), id)),
+                    budget,
+                )
+                .map(|id| format!("{path}#{}", crate::paths::encode_segment(id)));
+                Some(BrokenLink {
+                    path: format!("{path}#{fragment}"),
+                    linked_from: linked_from.clone(),
+                    suggestion,
+                })
             })
             .collect()
+    }
+}
+
+fn page_parts(path: &str) -> Option<(&str, &str)> {
+    if !path.ends_with('/') && !path.ends_with(".html") {
+        return None;
+    }
+    path.trim_end_matches('/').rsplit_once('/')
+}
+
+fn suggest_pages(
+    missing: &mut [BrokenLink],
+    targets: &[ExportTarget],
+    config: &crate::RussetConfig,
+    budget: &mut usize,
+) {
+    let mut pages = HashMap::<_, Vec<_>>::new();
+    for target in targets {
+        let path = target.canonical_path.as_str();
+        if target.redirect.is_some()
+            || path == crate::export::NOT_FOUND_PAGE
+            || config.ignores(path)
+            || !crate::paths::is_page(&target.output_path)
+        {
+            continue;
+        }
+        if let Some((parent, name)) = page_parts(path) {
+            pages
+                .entry(parent)
+                .or_default()
+                .push((links::decode(name), path));
+        }
+    }
+    for link in missing {
+        if let Some((parent, name)) = page_parts(&link.path)
+            && let Some(group) = pages.get(parent)
+        {
+            link.suggestion = crate::suggest::closest(
+                &links::decode(name),
+                group.iter().map(|(key, path)| (key.as_str(), *path)),
+                budget,
+            )
+            .map(str::to_owned);
+        }
     }
 }
 

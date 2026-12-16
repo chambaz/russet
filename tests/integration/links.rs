@@ -1,6 +1,92 @@
 use super::*;
 
 #[tokio::test]
+async fn production_suggestions_do_not_reveal_unpublished_entries() {
+    let temp = tempfile::tempdir().unwrap();
+    write_files(
+        temp.path(),
+        &[
+            (
+                "content/blog/public.md",
+                "---\ntitle: Public\n---\n[Read](/blog/secrett/)",
+            ),
+            (
+                "content/blog/secret.md",
+                "---\ntitle: Secret\ndraft: true\n---\n",
+            ),
+        ],
+    );
+    let app = app_builder(temp.path(), |c| {
+        c.collection(MarkdownCollection::new("blog"));
+    })
+    .create();
+    for drafts in [false, true] {
+        let report = BuildService
+            .check(&app, &BuildOptions::default().with_drafts(drafts))
+            .await
+            .unwrap();
+        let typo = report
+            .broken_links
+            .iter()
+            .find(|l| l.path == "/blog/secrett/")
+            .unwrap();
+        assert_eq!(
+            typo.suggestion.as_deref(),
+            drafts.then_some("/blog/secret/")
+        );
+    }
+}
+
+#[tokio::test]
+async fn suggestions_use_published_siblings_and_resolved_fragment_ids() {
+    let temp = tempfile::tempdir().unwrap();
+    let app = app_builder(temp.path(), |c| {
+        c.export_routes(true).ignore_link("/docs/ignored/");
+    })
+    .with_env("APP_URL", "https://example.com/subsite")
+    .with_routing(|r, _| {
+        r.routes(|r| {
+            r.get("/", || async {
+                Html::raw(
+                    r##"<a href="/docs/instalation">typo</a>
+                <a href="/docs/installation#quickstart">fragment</a>
+                <a href="/old#quickstart">alias</a>
+                <a href="/old#top">top</a>
+                <a href="/docs/ignore">ignored candidate</a>
+                <a href="/docs/ignored">ignored</a>
+                <a href="/docs/installation.png">image</a>
+                <a href="/docs/cart">tie</a>
+                <a href="/docs/installation#unknown">distant</a>
+                <a href="https://example.org/docs/instalation/">external</a>"##,
+                )
+            });
+            r.get("/docs/installation", || async {
+                Html::raw("<h1 id=\"quick-start\">Start</h1>")
+            });
+            r.get("/docs/card", || async { Html::raw("Card") });
+            r.get("/docs/cast", || async { Html::raw("Cast") });
+            r.get("/other/instalation", || async { Html::raw("Other") });
+            r.permanent_redirect("/old", "/docs/installation");
+        });
+    })
+    .create();
+    let report = check(&app).await.unwrap();
+    let links: std::collections::BTreeMap<_, _> = report
+        .broken_links
+        .iter()
+        .map(|l| (l.path.as_str(), l.suggestion.as_deref()))
+        .collect();
+    assert_eq!(links.len(), 7, "{links:?}");
+    assert_eq!(links["/docs/instalation/"], Some("/docs/installation/"));
+    assert_eq!(
+        links["/docs/installation/#quickstart"],
+        Some("/docs/installation/#quick-start")
+    );
+    assert_eq!(links["/old/#quickstart"], Some("/old/#quick-start"));
+    assert_eq!(links.values().flatten().count(), 3);
+}
+
+#[tokio::test]
 async fn preview_only_listing_pages_are_not_indexed_even_without_the_seo_helper() {
     let tmp = tempfile::tempdir().unwrap();
     let base = tmp.path();
