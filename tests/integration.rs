@@ -7,6 +7,8 @@ use russet::{
 use std::{fs, path::Path};
 use support::*;
 
+#[path = "integration/aliases.rs"]
+mod aliases;
 #[path = "integration/collections.rs"]
 mod collections;
 #[path = "integration/common.rs"]

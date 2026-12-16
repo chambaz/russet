@@ -14,6 +14,8 @@ pub(super) struct FrontMatter {
     #[serde(default, deserialize_with = "date")]
     pub updated: Option<Date>,
     pub slug: Option<String>,
+    #[serde(default, deserialize_with = "aliases")]
+    pub aliases: Vec<String>,
     #[serde(default)]
     pub draft: bool,
     pub search: Option<bool>,
@@ -23,6 +25,24 @@ pub(super) struct FrontMatter {
     /// All other fields.
     #[serde(flatten)]
     pub data: Map<String, Value>,
+}
+
+fn aliases<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D::Error> {
+    use crate::paths::{is_page, output_path};
+    use serde::de::Error;
+
+    let paths = Vec::<String>::deserialize(deserializer)
+        .map_err(|_| D::Error::custom("aliases must be a list of URL paths"))?;
+    for path in &paths {
+        let (_, file) =
+            output_path(path).map_err(|_| D::Error::custom(format!("invalid alias {path:?}")))?;
+        if !is_page(&file) || file == std::path::Path::new("404.html") {
+            return Err(D::Error::custom(format!(
+                "alias {path:?} must point to an HTML page other than /404.html"
+            )));
+        }
+    }
+    Ok(paths)
 }
 
 fn tags<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D::Error> {

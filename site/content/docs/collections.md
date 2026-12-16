@@ -77,6 +77,7 @@ Russet reads these fields:
 | `date` | date, such as `2026-12-10` | Sort order, feeds and the sitemap. A date-time is also accepted. |
 | `updated` | date | The sitemap and Atom feeds. |
 | `slug` | string | The URL segment, or the path for `{path}`. |
+| `aliases` | list of strings | Old paths that redirect to the entry in a static export. |
 | `draft` | boolean | Leaves the entry out of a build. |
 | `search` | boolean | Set to `false` to leave the entry out of the search index. |
 | `tags` | string or list of strings | `ContentRepository::tagged`. Templates always receive a list. |
@@ -96,6 +97,25 @@ MarkdownCollection::new("blog").front_matter::<Post>()
 ```
 
 A file that does not match `Post` fails the build, with the file name and the field. In a handler, read the value with `entry.data::<Post>()`. In a view, use `page.data.author`.
+
+## Redirect old URLs
+
+When you move a page, list its old application paths in the new entry:
+
+```yaml
+---
+title: Getting started
+aliases:
+  - /quickstart/
+  - /docs/intro.html
+---
+```
+
+In TOML, use `aliases = ["/quickstart/", "/docs/intro.html"]`. Omit the deployment prefix. Use paths that start with `/` and produce HTML, without a query or fragment. The build rejects conflicts with other outputs, including another alias, and reserves `/404.html`.
+
+Each alias produces a [redirect page](/docs/routes/#what-a-route-can-return) that points directly to the entry. Its script preserves the visitor's query and fragment. Aliases do not create Laravel routes. Test them with `russet:serve` after a build. They follow the entry's draft visibility and do not create extra search results, feed entries or sitemap URLs.
+
+`aliases` is now a reserved field on entries. Rename any custom field with that name before upgrading. A listing introduction (`_index.md`) cannot declare aliases.
 
 ## Drafts
 

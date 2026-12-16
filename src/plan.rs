@@ -94,6 +94,13 @@ pub enum ExportSource {
         /// The slug of the entry.
         slug: String,
     },
+    /// A static redirect from an entry's front matter.
+    CollectionAlias {
+        /// The name of the collection.
+        collection: String,
+        /// The entry's application path, without the deployment prefix.
+        permalink: String,
+    },
     /// A file of a page bundle, such as an image next to `index.md`.
     BundleFile {
         /// The name of the collection.
@@ -159,6 +166,7 @@ impl fmt::Display for ExportSource {
             Self::Registered => f.write_str("registered"),
             Self::CollectionIndex { collection } => write!(f, "collection:{collection}"),
             Self::CollectionEntry { collection, .. } => write!(f, "markdown:{collection}"),
+            Self::CollectionAlias { collection, .. } => write!(f, "alias:{collection}"),
             Self::BundleFile { collection, .. } => write!(f, "file:{collection}"),
             Self::Feed { collection } => write!(f, "feed:{collection}"),
             Self::Taxonomy {
@@ -303,6 +311,19 @@ impl Plan {
                 if published(&path).is_none_or(|published| !listed.contains(&published)) {
                     candidates.push((path, ExportSource::Registered));
                 }
+            }
+        }
+
+        // Add aliases after route discovery so an alias cannot suppress a registered route.
+        for entry in content.all() {
+            for alias in &entry.aliases {
+                candidates.push((
+                    alias.clone(),
+                    ExportSource::CollectionAlias {
+                        collection: entry.collection.clone(),
+                        permalink: entry.permalink.clone(),
+                    },
+                ));
             }
         }
 
