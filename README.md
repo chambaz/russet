@@ -4,6 +4,14 @@
 
 **Static publishing for Laravel Rust.**
 
+[![CI](https://github.com/chambaz/russet/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/chambaz/russet/actions/workflows/ci.yml)
+[![Lean proofs](https://github.com/chambaz/russet/actions/workflows/lean.yml/badge.svg?branch=main)](https://github.com/chambaz/russet/tree/main/proofs)
+[![russet on crates.io](https://img.shields.io/crates/v/russet)](https://crates.io/crates/russet)
+[![russet-inertia on npm](https://img.shields.io/npm/v/russet-inertia?label=russet-inertia)](https://www.npmjs.com/package/russet-inertia)
+[![API documentation](https://img.shields.io/docsrs/russet)](https://docs.rs/russet/latest/russet/)
+[![Minimum Rust version](https://img.shields.io/crates/msrv/russet)](https://github.com/chambaz/russet/blob/main/Cargo.toml)
+[![License](https://img.shields.io/crates/l/russet)](https://github.com/chambaz/russet/blob/main/LICENSE)
+
 Russet publishes a [Laravel Rust](https://laravel.com/rust) application as a static website. It renders your routes and Markdown collections through the application router, and writes HTML that any static host can serve.
 
 **Documentation: [www.russet.site](https://www.russet.site)**
