@@ -33,18 +33,32 @@ def copy_files(folder, page):
 
 
 def create(parent, name, page, candidate):
+    # The generated reader already has all its files. Other tutorials replace
+    # files in the plain starter with snippets copied from the documentation.
+    flags = ["--inertia"] if page is None else []
     if candidate:
         crate, tarball = candidate
         run(crate, "cargo", "run", "--locked", "--no-default-features",
-            "--bin", "russet", "--", "new", parent / name)
+            "--bin", "russet", "--", "new", parent / name, *flags)
     else:
-        run(parent, "russet", "new", name)
+        run(parent, "russet", "new", name, *flags)
     folder = parent / name
-    copy_files(folder, page)
+    if page is not None:
+        copy_files(folder, page)
+    else:
+        if candidate:
+            version = tomllib.loads((crate / "Cargo.toml").read_text())["package"]["version"]
+        else:
+            tutorial = json.loads(snippets("inertia")["package.json"])
+            version = tutorial["dependencies"]["russet-inertia"]
+        cargo = tomllib.loads((folder / "Cargo.toml").read_text())
+        npm = json.loads((folder / "package.json").read_text())
+        assert cargo["dependencies"]["russet"]["version"] == f"={version}"
+        assert npm["dependencies"]["russet-inertia"] == version
     if candidate:
         with (folder / "Cargo.toml").open("a") as manifest:
             manifest.write(f'\n[patch.crates-io]\nrusset = {{ path = {json.dumps(str(crate))} }}\n')
-        if page == "inertia":
+        if page in (None, "inertia"):
             use_tarball(folder, tarball)
     return folder
 
@@ -131,25 +145,23 @@ def use_tarball(app, tarball):
     package.write_text(json.dumps(data))
 
 
-def candidate_reader(parent, crate, tarball):
-    version = tomllib.loads((crate / "Cargo.toml").read_text())["package"]["version"]
-
-    app = parent / "generated-reader"
-    run(crate, "cargo", "run", "--locked", "--no-default-features",
-        "--bin", "russet", "--", "new", app, "--inertia")
-    manifest = app / "Cargo.toml"
-    assert tomllib.loads(manifest.read_text())["dependencies"]["russet"]["version"] == f"={version}"
-    with manifest.open("a") as file:
-        file.write(f'\n[patch.crates-io]\nrusset = {{ path = {json.dumps(str(crate))} }}\n')
+def generated_reader(parent, candidate):
+    name = "candidate-reader" if candidate else "generated-reader"
+    app = create(parent, name, None, candidate)
     run(app, "cargo", "generate-lockfile")
+    packages = tomllib.loads((app / "Cargo.lock").read_text())["package"]
+    russet = next(p for p in packages if p["name"] == "russet")
+    if candidate:
+        assert "source" not in russet
+    else:
+        assert russet["source"].startswith("registry+")
     # Content creation must work without Vite, node_modules or a running renderer.
     for title, flags in [("Draft light", []), ("Second light", ["--publish"])]:
         run(app, "cargo", "run", "--release", "--locked", "--", "russet:make", "posts", title, *flags)
 
-    use_tarball(app, tarball)
     run(app, "npm", "install")
     installed = app / "node_modules/russet-inertia/package.json"
-    assert json.loads(installed.read_text())["version"] == version
+    assert json.loads(installed.read_text())["version"] == russet["version"]
     run(app, "npm", "run", "render", "--", "cargo", "run", "--release", "--locked",
         "--", "russet:build", "--drafts")
     assert (app / "_site-drafts/posts/draft-light/index.html").is_file()
@@ -181,4 +193,7 @@ if __name__ == "__main__":
         os.environ["APP_URL"] += "/reader"
         reader(Path(tmp), create(Path(tmp), "reader", "inertia", candidate))
 
-        candidate_reader(Path(tmp), *archives)
+        generated_reader(Path(tmp), candidate)
+        if not candidate:
+            # Also exercise changes to the starter in PRs after the release.
+            generated_reader(Path(tmp), archives)

@@ -125,7 +125,7 @@ In `parallel` mode the reason is `null`. If a response buffer has **capacity** g
 
 Compare `timings_ms.total` across runs. `writing` includes dispatch, waiting, draining and synchronous work such as copying assets and replacing output. Background work that overlaps rendering does not add separate thread time.
 
-In [paired Apple Silicon benchmarks](https://github.com/chambaz/russet/pull/36), eligible four-worker builds of 100, 1,000 and 4,096 entries took about 30–34% less elapsed time with `78b0f1b` than with `4b1972e`. Small, serial, Inertia and custom-task sites may see little change. The 15,000 repeated headings test measures a specific stress case.
+In [paired Apple Silicon benchmarks](https://github.com/chambaz/russet/pull/36), eligible four-worker builds of 100, 1,000 and 4,096 entries took about 30–34% less elapsed time with `78b0f1b` than with `4b1972e`. On [Linux](https://github.com/chambaz/russet/pull/45#issuecomment-7772600880), four-worker builds of 1,000 and 4,096 entries took 28–29% less time with `1f95fa7` than with the same baseline. Results vary by workload and filesystem. Small, serial, Inertia and custom-task sites may see little change. The 15,000 repeated headings test measures a specific stress case.
 
 ## Search documents
 
