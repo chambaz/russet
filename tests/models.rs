@@ -65,7 +65,7 @@ fn snapshot(root: &Path) -> BTreeMap<std::path::PathBuf, Vec<u8>> {
 
 #[tokio::test]
 async fn lean_pages_and_files_match_serial_and_concurrent_builds() {
-    let mut largest_plan = 0;
+    let mut used_parallel_writer = false;
     for Listing { size, pages, files } in examples().listings {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
@@ -96,7 +96,10 @@ async fn lean_pages_and_files_match_serial_and_concurrent_builds() {
         };
         let serial = snapshot(&build(&app(1)).await.unwrap().output);
         let report = build(&app(4)).await.unwrap();
-        largest_plan = largest_plan.max(report.targets.len());
+        if report.page_writer.workers > 0 {
+            assert_eq!(report.page_writer.mode, "parallel");
+            used_parallel_writer = true;
+        }
         let out = &report.output;
         for (path, body) in &files {
             assert_eq!(&read(out, path), body, "{path}");
@@ -118,9 +121,8 @@ async fn lean_pages_and_files_match_serial_and_concurrent_builds() {
         assert!(!out.join(format!("blog/page/{}", pages.len() + 1)).exists());
         assert_eq!(serial, snapshot(out));
     }
-    // The 65-post fixture must exercise a plan large enough for parallel writes.
     assert!(
-        largest_plan >= 64,
-        "largest plan has {largest_plan} targets"
+        used_parallel_writer,
+        "no fixture exercised background writes"
     );
 }
