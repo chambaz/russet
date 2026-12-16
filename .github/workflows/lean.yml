@@ -30,5 +30,5 @@ jobs:
           echo '2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb  lean.tar.zst' | sha256sum -c
           tar -xf lean.tar.zst
           echo "$RUNNER_TEMP/lean-$version-linux/bin" >> "$GITHUB_PATH"
-      - name: Verify proofs and compare examples with Rust
-        run: bash proofs/check.sh
+      - name: Verify proofs and regenerate expected results
+        run: bash proofs/check.sh --lean-only

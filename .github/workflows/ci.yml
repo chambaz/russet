@@ -94,6 +94,9 @@ jobs:
       - run: cargo test --locked -p russet --no-default-features
       - run: cargo check --locked -p russet --no-default-features --features images
       - run: cargo test --locked -p russet --all-features
+      # Reuse the compiled test binary and fail if the model suite is missing or empty.
+      - name: Check Rust against Lean examples
+        run: bash proofs/check-models.sh --all-features
       - run: cargo package --locked
       - run: python3 scripts/verify_package.py
   dependency-policy:
