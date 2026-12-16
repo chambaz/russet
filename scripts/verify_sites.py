@@ -44,6 +44,10 @@ def verify(folder, prefix):
                 and not p.get("noindex") and p["canonical_path"] != "/404.html"}
     assert sitemap == expected, sitemap ^ expected
     if folder.name == "site":
+        index = json.loads((out / "search.json").read_text())
+        docs = {row["url"] for row in index}
+        assert prefix + "/docs/formal-verification/" in docs
+        assert all(ORIGIN + url in sitemap for url in docs)
         for p in pages:
             path = p["canonical_path"]
             if path.endswith("/"):
