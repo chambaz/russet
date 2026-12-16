@@ -18,6 +18,49 @@ fn report_exemptions(app: &Application, console: &mut Console) {
     }
 }
 
+fn report_error(console: &mut Console, error: BuildError, json: bool) -> laravel::Error {
+    if json {
+        let mut result =
+            serde_json::json!({"error": {"code": "build_failed", "message": error.to_string()}});
+        if let BuildError::BrokenLinks(links) = &error {
+            result["error"]["code"] = "broken_links".into();
+            result["broken_links"] = serde_json::json!(links);
+        }
+        console.line(result.to_string());
+    }
+    if let BuildError::BrokenLinks(links) = &error {
+        report_broken_links(console, links);
+        return laravel::Error::msg(format!(
+            "{}. The previous output has not been changed",
+            count(links.len(), "broken link")
+        ));
+    }
+    error.into()
+}
+
+fn writer_summary(writer: crate::PageWriterReport) -> String {
+    use crate::InlineReason::*;
+    let reason = match writer.reason {
+        Some(Serial) => "serial rendering",
+        Some(SmallPlan) => "fewer than 64 targets",
+        Some(CustomTasks) => "custom tasks",
+        Some(Crawl) => "crawling enabled",
+        Some(Inertia) => "Inertia enabled",
+        Some(IncompatiblePath) => "incompatible output path",
+        Some(WorkerStartFailed) => "could not start workers",
+        Some(LargeBuffer) => "large buffer",
+        None => return format!("Parallel ({})", count(writer.workers, "worker")),
+    };
+    if writer.workers > 0 {
+        format!(
+            "Parallel ({}), then inline ({reason})",
+            count(writer.workers, "worker")
+        )
+    } else {
+        format!("Inline ({reason})")
+    }
+}
+
 fn diagnostics(console: &mut Console, report: &crate::BuildReport, timings: bool, json: bool) {
     for warning in &report.seo_warnings {
         console.warn(warning);
@@ -46,6 +89,8 @@ fn diagnostics(console: &mut Console, report: &crate::BuildReport, timings: bool
             "assets": report.assets,
             "collections": report.collections,
             "timings_ms": ms,
+            "render_concurrency": report.render_concurrency,
+            "page_writer": report.page_writer,
             "broken_links": report.broken_links,
             "seo_warnings": report.seo_warnings,
         });
@@ -58,6 +103,14 @@ fn diagnostics(console: &mut Console, report: &crate::BuildReport, timings: bool
         };
         console.line(report_json.to_string());
     } else {
+        console.line(format!(
+            "Render concurrency   {}",
+            report.render_concurrency
+        ));
+        console.line(format!(
+            "Page writer          {}",
+            writer_summary(report.page_writer)
+        ));
         #[cfg(feature = "inertia")]
         if report.inertia_pages > 0 {
             console.line(format!(
@@ -97,20 +150,12 @@ pub async fn build(
     #[arg(long)] timings: bool,
     #[arg(long)] json: bool,
 ) -> laravel::Result<()> {
-    console.info("Building static site...");
     report_exemptions(app, console);
     let options = BuildOptions::default().with_drafts(drafts);
-    let report = match BuildService.build(app, &options).await {
-        Ok(report) => report,
-        Err(BuildError::BrokenLinks(links)) => {
-            report_broken_links(console, &links);
-            return Err(laravel::Error::msg(format!(
-                "{}. The previous output has not been changed",
-                count(links.len(), "broken link")
-            )));
-        }
-        Err(error) => return Err(error.into()),
-    };
+    let report = BuildService
+        .build(app, &options)
+        .await
+        .map_err(|e| report_error(console, e, json))?;
     report_broken_links(console, &report.broken_links);
     diagnostics(console, &report, timings, json);
     let site = SiteUrl::parse(&app.config().app.url)?;
@@ -120,14 +165,16 @@ pub async fn build(
             site.as_str()
         ));
     }
-    console.success(format!(
-        "Published {}, {} and {} to {} in {} ms",
-        target_summary(&report.targets),
-        count(report.collections, "collection"),
-        count(report.assets, "asset"),
-        report.output.display(),
-        report.elapsed.as_millis()
-    ));
+    if !json {
+        console.success(format!("Published {}", target_summary(&report.targets)));
+        console.info(format!(
+            "{}, {} → {} in {} ms",
+            count(report.collections, "collection"),
+            count(report.assets, "asset"),
+            report.output.display(),
+            report.elapsed.as_millis()
+        ));
+    }
     Ok(())
 }
 
@@ -168,11 +215,33 @@ pub async fn list(
     app: &Application,
     console: &mut Console,
     #[arg(long)] drafts: bool,
+    #[arg(long)] json: bool,
 ) -> laravel::Result<()> {
     report_exemptions(app, console);
     let options = BuildOptions::default().with_drafts(drafts);
-    let report = BuildService.check(app, &options).await?;
+    let report = BuildService
+        .check(app, &options)
+        .await
+        .map_err(|e| report_error(console, e, json))?;
     report_broken_links(console, &report.broken_links);
+    if json {
+        let rows: Vec<_> = report
+            .targets
+            .iter()
+            .map(|t| {
+                serde_json::json!({
+                    "request_path": t.request_path,
+                    "canonical_path": t.canonical_path,
+                    "output_path": t.output_path.to_string_lossy().replace('\\', "/"),
+                    "source": t.source.to_string(),
+                    "redirect": t.redirect,
+                    "noindex": t.noindex,
+                })
+            })
+            .collect();
+        console.line(serde_json::Value::Array(rows).to_string());
+        return Ok(());
+    }
     for target in &report.targets {
         let redirect = target
             .redirect
@@ -205,7 +274,10 @@ pub async fn check(
     let options = BuildOptions::default()
         .with_drafts(drafts)
         .with_seo_audit(seo);
-    let report = BuildService.check(app, &options).await?;
+    let report = BuildService
+        .check(app, &options)
+        .await
+        .map_err(|e| report_error(console, e, json))?;
     report_broken_links(console, &report.broken_links);
     diagnostics(console, &report, timings, json);
     if !report.broken_links.is_empty() {
@@ -214,11 +286,14 @@ pub async fn check(
             "broken link",
         )));
     }
-    console.success(format!(
-        "Validated {} and {}",
-        target_summary(&report.targets),
-        count(report.assets, "asset")
-    ));
+    if !json {
+        console.success(format!(
+            "Validated {} and {} in {} ms",
+            target_summary(&report.targets),
+            count(report.assets, "asset"),
+            report.elapsed.as_millis()
+        ));
+    }
     Ok(())
 }
 
