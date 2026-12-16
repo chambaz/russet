@@ -19,4 +19,4 @@ run_cmd do
             throwError "{decl.name} depends on {ax}"
         checked := checked + 1
   if checked == 0 then throwError "no Russet theorems found"
-  logInfo m!"Checked dependencies of {checked} theorem declarations"
+  logInfo m!"Checked dependencies of {checked} theorem declarations (including compiler-generated lemmas)"
