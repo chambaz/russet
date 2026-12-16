@@ -171,6 +171,9 @@ pub struct BuildReport {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[non_exhaustive]
 pub struct BrokenLink {
+    /// A close, unambiguous application URL, if one was found.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suggestion: Option<String>,
     /// The URL path that the link points to, without the deployment prefix.
     pub path: String,
     /// The URL path of the first page that has the link.

@@ -69,6 +69,15 @@ impl Make {
                 let names: Vec<_> = config.collections.iter().map(|c| c.name.as_str()).collect();
                 let help = if names.is_empty() {
                     "Register a MarkdownCollection with RussetConfig::collection first.".into()
+                } else if let Some(name) = crate::suggest::closest(
+                    &self.collection,
+                    names.iter().map(|&n| (n, n)),
+                    &mut names.len(),
+                ) {
+                    format!(
+                        "Did you mean {name:?}? Available collections: {}",
+                        names.join(", ")
+                    )
                 } else {
                     format!("Available collections: {}", names.join(", "))
                 };

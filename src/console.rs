@@ -138,6 +138,9 @@ fn report_broken_links(console: &mut Console, links: &[BrokenLink]) {
             "Broken link: {} links to missing {missing} {}",
             link.linked_from, link.path
         ));
+        if let Some(suggestion) = &link.suggestion {
+            console.warn(format!("  Did you mean {suggestion}?"));
+        }
     }
 }
 

@@ -78,14 +78,16 @@ async-trait = "0.1"
     # The generated application also exercises CLI exit codes and rollback.
     previous = (app / "_site/blog/first/index.html").read_bytes()
     with (posts / "first.md").open("a") as article:
-        article.write("\n[Missing heading](?mode=print#missing)\n")
+        article.write("\n## Quick start\n\n[Typo](#quickstart) [Missing heading](?mode=print#missing)\n")
     for action, code in [("check", 1), ("list", 0), ("build", 1)]:
         result = subprocess.run(["cargo", "run", "--", f"russet:{action}"], cwd=app,
                                 env=env, capture_output=True, text=True)
         output = result.stdout + result.stderr
         assert result.returncode == code and "missing heading" in output, output
+        assert "Did you mean /blog/first/#quick-start?" in result.stderr
     failure = report_for("build", status=1)
     assert failure["error"]["code"] == "broken_links"
+    assert any(link.get("suggestion") == "/blog/first/#quick-start" for link in failure["broken_links"])
     assert report_for("check", status=1)["broken_links"] == failure["broken_links"]
     assert report_for("list") == targets
     assert (app / "_site/blog/first/index.html").read_bytes() == previous
