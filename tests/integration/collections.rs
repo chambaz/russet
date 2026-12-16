@@ -723,7 +723,7 @@ async fn search_uses_public_fields_and_excludes_drafts_and_opt_out() {
         &[
             (
                 "content/blog/a.md",
-                "---\ntitle: A\nprivate: omit\n---\n## Topic\n\n**Good** [link](https://example.net)",
+                "---\ntitle: A\nprivate: omit\n---\n## Topic\n\n**Good** [link](https://example.net).\n\nA micro**service** and `foo`bar.",
             ),
             ("content/blog/b.md", "---\ntitle: B\nsearch: false\n---\n"),
             ("content/blog/c.md", "---\ntitle: C\ndraft: true\n---\n"),
@@ -741,7 +741,10 @@ async fn search_uses_public_fields_and_excludes_drafts_and_opt_out() {
     let docs: Vec<serde_json::Value> = serde_json::from_str(&raw).unwrap();
     assert_eq!(docs.len(), 1);
     assert_eq!(docs[0]["url"], "/docs/blog/a/");
-    assert_eq!(docs[0]["content"], "Topic Good link");
+    assert_eq!(
+        docs[0]["content"],
+        "Topic Good link. A microservice and foobar."
+    );
     assert!(!raw.contains("omit"));
 }
 

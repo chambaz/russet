@@ -1,6 +1,6 @@
 //! A static JSON document list for client-side search.
 use crate::{BuildError, ContentRepository, Result, RussetConfig, site::SiteUrl};
-use pulldown_cmark::{Event, Options, Parser};
+use pulldown_cmark::{Event, Options, Parser, TagEnd};
 use std::{collections::BTreeSet, fmt, sync::Arc};
 
 /// One public result in the search index.
@@ -183,15 +183,117 @@ fn plain_text(markdown: &str) -> String {
         | Options::ENABLE_FOOTNOTES
         | Options::ENABLE_STRIKETHROUGH;
     let mut text = String::new();
+    let mut need_space = false;
     for event in Parser::new_ext(markdown, options) {
-        if let Event::Text(value) | Event::Code(value) = event {
-            for word in value.split_whitespace() {
-                if !text.is_empty() {
-                    text.push(' ');
-                }
-                text.push_str(word);
+        match event {
+            Event::Text(value) | Event::Code(value) => {
+                push_text(&mut text, &mut need_space, &value);
             }
+            Event::SoftBreak | Event::HardBreak | Event::Rule => need_space = true,
+            Event::InlineHtml(html) if is_html_break(&html) => need_space = true,
+            Event::Start(tag) if !is_inline(tag.to_end()) => need_space = true,
+            Event::End(tag) if !is_inline(tag) => need_space = true,
+            _ => {}
         }
     }
     text
+}
+
+fn push_text(out: &mut String, need_space: &mut bool, value: &str) {
+    if value.is_empty() {
+        return;
+    }
+    if value.starts_with(char::is_whitespace) {
+        *need_space = true;
+    }
+    for word in value.split_whitespace() {
+        if *need_space && !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(word);
+        *need_space = true;
+    }
+    if !value.ends_with(char::is_whitespace) {
+        *need_space = false;
+    }
+}
+
+fn is_inline(tag: TagEnd) -> bool {
+    matches!(
+        tag,
+        TagEnd::Emphasis
+            | TagEnd::Strong
+            | TagEnd::Strikethrough
+            | TagEnd::Superscript
+            | TagEnd::Subscript
+            | TagEnd::Link
+            | TagEnd::Image
+    )
+}
+
+fn is_html_break(html: &str) -> bool {
+    let Some(rest) = html
+        .trim()
+        .as_bytes()
+        .strip_prefix(b"<")
+        .and_then(|b| b.strip_suffix(b">"))
+    else {
+        return false;
+    };
+    rest.len() >= 2
+        && rest[..2].eq_ignore_ascii_case(b"br")
+        && rest
+            .get(2)
+            .is_none_or(|b| *b == b'/' || b.is_ascii_whitespace())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::plain_text;
+
+    #[test]
+    fn preserves_inline_word_and_punctuation_boundaries() {
+        assert_eq!(
+            plain_text("A micro**service** and `foo`bar."),
+            "A microservice and foobar."
+        );
+        assert_eq!(
+            plain_text("See [the build command](/docs/build/)."),
+            "See the build command."
+        );
+        assert_eq!(
+            plain_text(r"Escaped foo\_bar and a&amp;b."),
+            "Escaped foo_bar and a&b."
+        );
+        assert_eq!(plain_text("`foo` `bar` and `a   b`"), "foo bar and a b");
+        assert_eq!(
+            plain_text("A *very* ~~old~~ [link](https://example.org)![icon](x.png)."),
+            "A very old linkicon."
+        );
+        assert_eq!(plain_text("one<em>two</em>."), "onetwo.");
+    }
+
+    #[test]
+    fn separates_blocks_breaks_lists_and_tables() {
+        assert_eq!(
+            plain_text("## Heading\n\nLine one\nline two  \nline three\n\nNext para."),
+            "Heading Line one line two line three Next para."
+        );
+        assert_eq!(
+            plain_text("one<br>two<br />three<BR>four"),
+            "one two three four"
+        );
+        assert_eq!(
+            plain_text("- outer\n  - inner\n- second"),
+            "outer inner second"
+        );
+        assert_eq!(
+            plain_text("| ColA | ColB |\n| --- | --- |\n| one<br>two | three |"),
+            "ColA ColB one two three"
+        );
+        assert_eq!(
+            plain_text("Intro\n\n```rust\nlet x = 1;\n```\n\nOutro"),
+            "Intro let x = 1; Outro"
+        );
+    }
 }
