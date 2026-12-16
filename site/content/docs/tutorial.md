@@ -91,6 +91,8 @@ views until you [supply your own](/docs/templates/#default-views).
 
 Create `content/blog/` and add these three posts.
 
+You can also [create a draft](/docs/creating-content/) with `cargo run -- russet:make blog "Fourth post"`. Preview it with `cargo run -- russet:build --drafts`. Leave it as a draft to keep the production pagination below.
+
 ```markdown title="content/blog/first.md"
 ---
 title: My first project

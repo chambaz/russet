@@ -47,6 +47,7 @@ def verify(folder, prefix):
         index = json.loads((out / "search.json").read_text())
         docs = {row["url"] for row in index}
         assert prefix + "/docs/formal-verification/" in docs
+        assert prefix + "/docs/creating-content/" in docs
         assert all(ORIGIN + url in sitemap for url in docs)
         for p in pages:
             path = p["canonical_path"]

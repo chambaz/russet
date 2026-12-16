@@ -15,7 +15,18 @@ cargo run --locked -- russet:build --timings
 cargo run --locked -- russet:serve --port 4400
 ```
 
-`list` renders pages and reports what it finds. `check` renders into a temporary directory and fails on broken links even when builds allow warnings. Check the exit code before reading the report. A render failure can leave the report empty. Inspect `broken_links`, `seo_warnings` and `timings_ms` in CI. SEO warnings are advisory.
+`list` renders pages and reports what it finds. `check` renders into a temporary directory and fails on broken links even when builds allow warnings. Read the exit status and the [JSON result](/docs/commands/#json-output) together. A completed check includes `broken_links`, `seo_warnings` and `timings_ms`. SEO warnings are advisory.
+
+A strict build rejects broken links before replacing the previous output. For example:
+
+```json
+{
+  "error": {"code": "broken_links", "message": "1 broken link (/docs/instalation/ on /)"},
+  "broken_links": [{"path": "/docs/instalation/", "linked_from": "/", "suggestion": "/docs/installation/"}]
+}
+```
+
+If planning or rendering fails before a report exists, all three commands return a nonzero status and an object such as `{"error":{"code":"build_failed","message":"Missing template"}}`. Argument errors or application startup failures can leave stdout empty.
 
 Open `http://127.0.0.1:4400/notes/posts/hello/`. Refresh, follow the link home and open the Atom feed. Check that the canonical URL and feed links use the public address. Visit `/notes/missing/` and check the HTTP status as well as the error page.
 

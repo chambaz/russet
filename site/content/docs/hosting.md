@@ -7,6 +7,8 @@ Start with the [deployment steps](/docs/deployment/). The examples assume the [s
 
 ## Caddy and Docker
 
+Both generated starters include `404.html`. Configure the host to serve it with HTTP **404** for unknown paths. Test `/missing/path/` under your mount with JavaScript disabled. Check the status, stylesheet and home link. Opening `/404.html` directly does not test the fallback. The error page needs no Inertia navigation JSON.
+
 For a root deployment with Caddy, copy the export to `/srv` and use the [Caddyfile](/docs/deployment/#caddy). To serve a site mounted at `/notes/` instead, build with `APP_URL=https://example.org/notes` and strip the prefix once:
 
 ```text

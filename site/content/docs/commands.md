@@ -3,13 +3,14 @@ title: Commands
 description: The site commands and their options.
 ---
 
-Russet adds four commands to your application. Run them with the [Laravel CLI](https://laravel.com/rust/docs/installation#installing-the-laravel-cli), such as `laravel russet:build`. Without the CLI, run them with Cargo from the application root, such as `cargo run -- russet:build`. In a workspace, change into the application directory first so relative paths resolve there.
+Russet adds five commands to your application. Run them with the [Laravel CLI](https://laravel.com/rust/docs/installation#installing-the-laravel-cli), such as `laravel russet:build`. Without the CLI, run them with Cargo from the application root, such as `cargo run -- russet:build`. In a workspace, change into the application directory first so relative paths resolve there.
 
 ## Choose the command
 
 | Task | From the project root |
 |---|---|
 | Create a project (from its parent directory) | `russet new notes` after [installing the CLI](/docs/installation/) |
+| [Create a Markdown draft](/docs/creating-content/) | `cargo run -- russet:make posts "Hello World"` |
 | Develop against Laravel | `cargo run -- serve --port 8000` |
 | Inspect routes and crawl results | `cargo run -- russet:list` |
 | Check links and metadata | `cargo run -- russet:check --seo` |
@@ -66,7 +67,7 @@ their total size in `inertia_bytes`. They do not increase `targets`.
 Lists the pages that a build publishes, with their source and their output file.
 
 ```shell
-laravel russet:list [--drafts]
+laravel russet:list [--drafts] [--json]
 ```
 
 ```text
@@ -77,6 +78,33 @@ laravel russet:list [--drafts]
 ```
 
 It warns about broken links and renders every page, so it also shows redirects and pages that a crawl finds.
+
+## JSON output
+
+`--json` writes one result to stdout. Human diagnostics go to stderr. `--timings` does not add a second result. Keep application logging off stdout. npm, Vite and SSR wrappers can print their own output, so capture the inner command's stdout separately.
+
+| Command | Result and exit status |
+| --- | --- |
+| `russet:build` | A report and status 0 after publication, including when broken links are warnings. Strict rejection returns a nonzero status and an error object. |
+| `russet:check` | A completed report even if links are broken. Broken links give a nonzero status. SEO warnings alone give status 0. |
+| `russet:list` | An array in canonical path order, or `[]`. A completed listing returns 0 even with broken links. |
+
+Build and check return counts in `targets`, `assets` and `collections`, arrays in `broken_links` and `seo_warnings`, and milliseconds in `timings_ms` for `discovery`, `markdown`, `planning`, `rendering`, `writing`, `validation`, `tasks` and `total`. Inertia builds also report `inertia_pages` and `inertia_bytes`. The [writer fields](/docs/configuration/#background-writes) look like this:
+
+```json
+{
+  "render_concurrency": 4,
+  "page_writer": {"mode": "parallel", "workers": 2, "reason": null}
+}
+```
+
+`russet:list --json` lists individual targets. Paths are relative to the application or output directory. Use `--drafts` to include unpublished entries. The redirect destination is a string or `null`.
+
+```json
+[
+  {"request_path":"/about","canonical_path":"/about/","output_path":"about/index.html","source":"route","redirect":null,"noindex":false}
+]
+```
 
 ## russet:serve
 

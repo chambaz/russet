@@ -10,7 +10,7 @@ For a site with ordinary links and templates, follow the [Cargo-only tutorial](/
 
 ## Create the project
 
-If `russet --help` lists `--inertia`, you can skip the manual setup.
+Install the [0.2.0 CLI](/docs/installation/) to skip manual setup.
 With Node 24 and npm 11.10 or later, run:
 
 ```sh
@@ -22,7 +22,9 @@ npm install
 
 Continue to [Export and preview](#export-and-preview). This starter also
 includes a **First light** link to a Markdown post, an Atom feed and a 404 page.
-The 0.1.0 CLI uses the manual steps below.
+Try `cargo run -- russet:make posts "Second light"` even before installing JavaScript dependencies. After installing them, run `npm run render -- cargo run --release --locked -- russet:build --drafts` and `cargo run --release --locked -- russet:serve --drafts --port 4400`. Open `/posts/second-light/` under your mount. The React links are hand-written. Set `draft: false` before a normal export.
+
+The manual tutorial below builds only the two React pages. It does not register the starter's Markdown collection, feed or error page.
 
 ## Manual setup
 
@@ -46,7 +48,7 @@ name = "app"
 
 [dependencies]
 laravel-rust = { version = "=0.3.0", default-features = false, features = ["minijinja", "inertia"] }
-russet = { version = "=0.1.0", default-features = false, features = ["inertia"] }
+russet = { version = "=0.2.0", default-features = false, features = ["inertia"] }
 ```
 
 ## Install the browser and build tools
@@ -71,7 +73,7 @@ Create `package.json` in the same directory as `Cargo.toml`.
     "laravel-vite-plugin": "3.2.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "russet-inertia": "0.1.0",
+    "russet-inertia": "0.2.0",
     "vite": "8.3.8"
   }
 }

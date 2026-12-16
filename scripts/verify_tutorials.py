@@ -32,10 +32,34 @@ def copy_files(folder, page):
         path.write_text(body)
 
 
-def create(parent, name, page):
-    run(parent, "russet", "new", name)
+def create(parent, name, page, candidate):
+    # The generated reader already has all its files. Other tutorials replace
+    # files in the plain starter with snippets copied from the documentation.
+    flags = ["--inertia"] if page is None else []
+    if candidate:
+        crate, tarball = candidate
+        run(crate, "cargo", "run", "--locked", "--no-default-features",
+            "--bin", "russet", "--", "new", parent / name, *flags)
+    else:
+        run(parent, "russet", "new", name, *flags)
     folder = parent / name
-    copy_files(folder, page)
+    if page is not None:
+        copy_files(folder, page)
+    else:
+        if candidate:
+            version = tomllib.loads((crate / "Cargo.toml").read_text())["package"]["version"]
+        else:
+            tutorial = json.loads(snippets("inertia")["package.json"])
+            version = tutorial["dependencies"]["russet-inertia"]
+        cargo = tomllib.loads((folder / "Cargo.toml").read_text())
+        npm = json.loads((folder / "package.json").read_text())
+        assert cargo["dependencies"]["russet"]["version"] == f"={version}"
+        assert npm["dependencies"]["russet-inertia"] == version
+    if candidate:
+        with (folder / "Cargo.toml").open("a") as manifest:
+            manifest.write(f'\n[patch.crates-io]\nrusset = {{ path = {json.dumps(str(crate))} }}\n')
+        if page in (None, "inertia"):
+            use_tarball(folder, tarball)
     return folder
 
 
@@ -48,10 +72,14 @@ def add_provider(folder):
     lib.write_text(code + "\n" + files["src/lib.rs"])
 
 
-def portfolio(parent):
-    folder = create(parent, "portfolio", "tutorial")
+def portfolio(parent, candidate):
+    folder = create(parent, "portfolio", "tutorial", candidate)
+    run(folder, "cargo", "run", "--", "russet:make", "blog", "Fourth post")
+    run(folder, "cargo", "run", "--", "russet:build", "--drafts")
+    assert (folder / "_site-drafts/blog/fourth-post/index.html").is_file()
     run(folder, "cargo", "run", "--", "russet:build")
     out = folder / "_site"
+    assert not (out / "blog/fourth-post").exists()
     for path in ["blog/page/2/index.html", "tags/rust/index.html", "rss.xml"]:
         assert (out / path).is_file(), path
 
@@ -95,7 +123,7 @@ def preview_reader(app):
             server.terminate()
 
 
-def candidate_reader(parent):
+def pack(parent):
     # Exercise the actual packages, even before their versions exist on either registry.
     version = tomllib.loads((ROOT / "Cargo.toml").read_text())["package"]["version"]
     run(ROOT, "cargo", "package", "--locked", "--no-verify", "-p", "russet")
@@ -106,27 +134,34 @@ def candidate_reader(parent):
     run(ROOT / "packages/inertia", "npm", "pack", "--pack-destination", parent)
     tarball = parent / f"russet-inertia-{version}.tgz"
     assert tarball.is_file()
+    return crate, tarball
 
-    app = parent / "generated-reader"
-    run(crate, "cargo", "run", "--locked", "--no-default-features",
-        "--bin", "russet", "--", "new", app, "--inertia")
-    manifest = app / "Cargo.toml"
-    assert tomllib.loads(manifest.read_text())["dependencies"]["russet"]["version"] == f"={version}"
-    with manifest.open("a") as file:
-        file.write(f'\n[patch.crates-io]\nrusset = {{ path = {json.dumps(str(crate))} }}\n')
+
+def use_tarball(app, tarball):
+    package = app / "package.json"
+    data = json.loads(package.read_text())
+    assert tarball.name == f'russet-inertia-{data["dependencies"]["russet-inertia"]}.tgz'
+    data["dependencies"]["russet-inertia"] = tarball.as_uri()
+    package.write_text(json.dumps(data))
+
+
+def generated_reader(parent, candidate):
+    name = "candidate-reader" if candidate else "generated-reader"
+    app = create(parent, name, None, candidate)
     run(app, "cargo", "generate-lockfile")
+    packages = tomllib.loads((app / "Cargo.lock").read_text())["package"]
+    russet = next(p for p in packages if p["name"] == "russet")
+    if candidate:
+        assert "source" not in russet
+    else:
+        assert russet["source"].startswith("registry+")
     # Content creation must work without Vite, node_modules or a running renderer.
     for title, flags in [("Draft light", []), ("Second light", ["--publish"])]:
         run(app, "cargo", "run", "--release", "--locked", "--", "russet:make", "posts", title, *flags)
 
-    package = app / "package.json"
-    data = json.loads(package.read_text())
-    assert data["dependencies"]["russet-inertia"] == version
-    data["dependencies"]["russet-inertia"] = tarball.as_uri()
-    package.write_text(json.dumps(data))
     run(app, "npm", "install")
     installed = app / "node_modules/russet-inertia/package.json"
-    assert json.loads(installed.read_text())["version"] == version
+    assert json.loads(installed.read_text())["version"] == russet["version"]
     run(app, "npm", "run", "render", "--", "cargo", "run", "--release", "--locked",
         "--", "russet:build", "--drafts")
     assert (app / "_site-drafts/posts/draft-light/index.html").is_file()
@@ -148,12 +183,17 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         os.environ.setdefault("CARGO_TARGET_DIR", str(Path(tmp) / "target"))
         os.environ["APP_URL"] = "http://127.0.0.1:4400"
-        portfolio(Path(tmp))
-        atlas = create(Path(tmp), "atlas", "catalog")
+        archives = pack(Path(tmp))
+        candidate = archives if os.environ.get("RUSSET_CANDIDATE") == "1" else None
+        portfolio(Path(tmp), candidate)
+        atlas = create(Path(tmp), "atlas", "catalog", candidate)
         run(atlas, "cargo", "add", "async-trait", "serde_json")
         run(atlas, "cargo", "run", "--", "russet:build")
         assert "Rigel" in (atlas / "_site/stars/24436/index.html").read_text()
         os.environ["APP_URL"] += "/reader"
-        reader(Path(tmp), create(Path(tmp), "reader", "inertia"))
+        reader(Path(tmp), create(Path(tmp), "reader", "inertia", candidate))
 
-        candidate_reader(Path(tmp))
+        generated_reader(Path(tmp), candidate)
+        if not candidate:
+            # Also exercise changes to the starter in PRs after the release.
+            generated_reader(Path(tmp), archives)

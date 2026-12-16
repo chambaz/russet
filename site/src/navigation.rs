@@ -26,6 +26,7 @@ pub const SECTIONS: &[Section] = &[
             "routes",
             "catalog",
             "collections",
+            "creating-content",
             "markdown",
             "templates",
             "assets",
