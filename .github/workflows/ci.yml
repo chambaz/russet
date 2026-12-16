@@ -120,7 +120,8 @@ jobs:
           # Check this PR's package in both Docker contexts, even before its release.
           cargo package --locked --no-verify -p russet
           mkdir "$RUNNER_TEMP/notes/russet"
-          tar -xzf target/package/russet-*.crate -C "$RUNNER_TEMP/notes/russet" --strip-components=1
+          # Fresh timestamps prevent Docker from reusing same-size files from an older crate.
+          tar -xmzf target/package/russet-*.crate -C "$RUNNER_TEMP/notes/russet" --strip-components=1
           cd "$RUNNER_TEMP/notes"
           # Keep the generated version constraint, but resolve it directly from the archive.
           sed -i 's/^russet = {/russet = { path = "russet",/' Cargo.toml
