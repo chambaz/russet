@@ -86,3 +86,20 @@ async-trait = "0.1"
     output = starter / "_site"
     assert 'href="/demo/posts/hello/"' in (output / "index.html").read_text()
     assert '<title>Field notes</title>' in (output / "atom.xml").read_text()
+
+    def notes(*args):
+        return subprocess.run(["cargo", "run", "--locked", "--", *args], cwd=starter,
+                              env=env, check=True, capture_output=True, text=True)
+
+    assert "--bundle" in notes("russet:make", "--help").stdout
+    made = notes("russet:make", "posts", "Second light")
+    assert "/demo/posts/second-light/" in made.stdout
+    draft = starter / "content/posts/second-light.md"
+    notes("russet:build", "--drafts")
+    entry = "posts/second-light/index.html"
+    assert (starter / "_site-drafts" / entry).exists()
+    notes("russet:build")
+    assert not (output / entry).exists()
+    draft.write_text(draft.read_text().replace("draft: true", "draft: false"))
+    notes("russet:build")
+    assert "Second light" in (output / entry).read_text()

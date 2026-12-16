@@ -2,9 +2,11 @@
 mod data;
 mod front_matter;
 mod highlight;
+mod make;
 mod markdown;
 
 pub use highlight::Highlighting;
+pub(crate) use make::Make;
 pub use markdown::Heading;
 pub(crate) use markdown::Markdown;
 
@@ -449,8 +451,29 @@ impl ContentRepository {
     }
 }
 
-/// Reads one Markdown file of the collection directory `root`.
-///
+/// Both `guides/install.md` and `guides/install/index.md` map to `guides/install`
+/// in a path collection and `install` in a slug collection.
+fn source_slug(root: &Path, path: &Path, collection: &MarkdownCollection) -> String {
+    let bundle = path.file_name().is_some_and(|name| name == "index.md");
+    let stem;
+    let page = if bundle {
+        path.parent().unwrap_or(root)
+    } else {
+        stem = path.with_extension("");
+        &stem
+    };
+    let mut segments = page
+        .strip_prefix(root)
+        .unwrap_or(Path::new(""))
+        .iter()
+        .map(|segment| segment.to_string_lossy().slug());
+    if collection.uses_path() {
+        segments.collect::<Vec<_>>().join("/")
+    } else {
+        segments.next_back().unwrap_or_default()
+    }
+}
+
 /// A file named `index.md` is a page bundle: its slug is the name of its directory, and the other
 /// files in the directory are its assets.
 fn read_entry(
@@ -467,27 +490,9 @@ fn read_entry(
         return Err(BuildError::content(path, "empty title"));
     }
     let bundle = path.file_name().is_some_and(|name| name == "index.md");
-    // The path of the page in the collection: `guides/install.md` and `guides/install/index.md`
-    // are both `guides/install`.
-    let slug = matter.slug.unwrap_or_else(|| {
-        let stem;
-        let page = if bundle {
-            path.parent().unwrap_or(root)
-        } else {
-            stem = path.with_extension("");
-            &stem
-        };
-        let mut segments = page
-            .strip_prefix(root)
-            .unwrap_or(Path::new(""))
-            .iter()
-            .map(|segment| segment.to_string_lossy().slug());
-        if collection.uses_path() {
-            segments.collect::<Vec<_>>().join("/")
-        } else {
-            segments.next_back().unwrap_or_default()
-        }
-    });
+    let slug = matter
+        .slug
+        .unwrap_or_else(|| source_slug(root, path, collection));
     let valid = match collection.uses_path() {
         // An empty path is the root `index.md` of the collection.
         true => slug.is_empty() || slug.split('/').all(valid_slug),

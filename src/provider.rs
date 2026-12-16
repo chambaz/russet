@@ -43,6 +43,7 @@ impl ServiceProvider for RussetServiceProvider {
 
     fn register(&self, app: &mut Registrar) {
         app.discover(env!("CARGO_CRATE_NAME"));
+        app.commands().add::<crate::content::Make>();
         app.views()
             .namespace("russet", laravel::embed!("resources/views"));
         let config = app.config().section::<RussetConfig>();
