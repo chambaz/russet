@@ -24,9 +24,13 @@ jobs:
           npx playwright install --with-deps chromium
           npm test
       - name: Follow the tutorials with published packages
+        if: ${{ !startsWith(github.base_ref, 'release-') }}
         run: |
-          cargo install russet --version '=0.1.0' --locked --no-default-features
+          cargo install russet --version '=0.2.0' --locked --no-default-features
           python3 scripts/verify_tutorials.py
+      - name: Test staged documentation against the release archives
+        if: startsWith(github.base_ref, 'release-')
+        run: RUSSET_CANDIDATE=1 python3 scripts/verify_tutorials.py
   test:
     strategy:
       matrix:

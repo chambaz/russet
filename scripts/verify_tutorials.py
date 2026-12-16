@@ -32,10 +32,20 @@ def copy_files(folder, page):
         path.write_text(body)
 
 
-def create(parent, name, page):
-    run(parent, "russet", "new", name)
+def create(parent, name, page, candidate):
+    if candidate:
+        crate, tarball = candidate
+        run(crate, "cargo", "run", "--locked", "--no-default-features",
+            "--bin", "russet", "--", "new", parent / name)
+    else:
+        run(parent, "russet", "new", name)
     folder = parent / name
     copy_files(folder, page)
+    if candidate:
+        with (folder / "Cargo.toml").open("a") as manifest:
+            manifest.write(f'\n[patch.crates-io]\nrusset = {{ path = {json.dumps(str(crate))} }}\n')
+        if page == "inertia":
+            use_tarball(folder, tarball)
     return folder
 
 
@@ -48,10 +58,14 @@ def add_provider(folder):
     lib.write_text(code + "\n" + files["src/lib.rs"])
 
 
-def portfolio(parent):
-    folder = create(parent, "portfolio", "tutorial")
+def portfolio(parent, candidate):
+    folder = create(parent, "portfolio", "tutorial", candidate)
+    run(folder, "cargo", "run", "--", "russet:make", "blog", "Fourth post")
+    run(folder, "cargo", "run", "--", "russet:build", "--drafts")
+    assert (folder / "_site-drafts/blog/fourth-post/index.html").is_file()
     run(folder, "cargo", "run", "--", "russet:build")
     out = folder / "_site"
+    assert not (out / "blog/fourth-post").exists()
     for path in ["blog/page/2/index.html", "tags/rust/index.html", "rss.xml"]:
         assert (out / path).is_file(), path
 
@@ -95,7 +109,7 @@ def preview_reader(app):
             server.terminate()
 
 
-def candidate_reader(parent):
+def pack(parent):
     # Exercise the actual packages, even before their versions exist on either registry.
     version = tomllib.loads((ROOT / "Cargo.toml").read_text())["package"]["version"]
     run(ROOT, "cargo", "package", "--locked", "--no-verify", "-p", "russet")
@@ -106,6 +120,19 @@ def candidate_reader(parent):
     run(ROOT / "packages/inertia", "npm", "pack", "--pack-destination", parent)
     tarball = parent / f"russet-inertia-{version}.tgz"
     assert tarball.is_file()
+    return crate, tarball
+
+
+def use_tarball(app, tarball):
+    package = app / "package.json"
+    data = json.loads(package.read_text())
+    assert tarball.name == f'russet-inertia-{data["dependencies"]["russet-inertia"]}.tgz'
+    data["dependencies"]["russet-inertia"] = tarball.as_uri()
+    package.write_text(json.dumps(data))
+
+
+def candidate_reader(parent, crate, tarball):
+    version = tomllib.loads((crate / "Cargo.toml").read_text())["package"]["version"]
 
     app = parent / "generated-reader"
     run(crate, "cargo", "run", "--locked", "--no-default-features",
@@ -119,11 +146,7 @@ def candidate_reader(parent):
     for title, flags in [("Draft light", []), ("Second light", ["--publish"])]:
         run(app, "cargo", "run", "--release", "--locked", "--", "russet:make", "posts", title, *flags)
 
-    package = app / "package.json"
-    data = json.loads(package.read_text())
-    assert data["dependencies"]["russet-inertia"] == version
-    data["dependencies"]["russet-inertia"] = tarball.as_uri()
-    package.write_text(json.dumps(data))
+    use_tarball(app, tarball)
     run(app, "npm", "install")
     installed = app / "node_modules/russet-inertia/package.json"
     assert json.loads(installed.read_text())["version"] == version
@@ -148,12 +171,14 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         os.environ.setdefault("CARGO_TARGET_DIR", str(Path(tmp) / "target"))
         os.environ["APP_URL"] = "http://127.0.0.1:4400"
-        portfolio(Path(tmp))
-        atlas = create(Path(tmp), "atlas", "catalog")
+        archives = pack(Path(tmp))
+        candidate = archives if os.environ.get("RUSSET_CANDIDATE") == "1" else None
+        portfolio(Path(tmp), candidate)
+        atlas = create(Path(tmp), "atlas", "catalog", candidate)
         run(atlas, "cargo", "add", "async-trait", "serde_json")
         run(atlas, "cargo", "run", "--", "russet:build")
         assert "Rigel" in (atlas / "_site/stars/24436/index.html").read_text()
         os.environ["APP_URL"] += "/reader"
-        reader(Path(tmp), create(Path(tmp), "reader", "inertia"))
+        reader(Path(tmp), create(Path(tmp), "reader", "inertia", candidate))
 
-        candidate_reader(Path(tmp))
+        candidate_reader(Path(tmp), *archives)
