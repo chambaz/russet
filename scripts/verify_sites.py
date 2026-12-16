@@ -23,6 +23,8 @@ def verify(folder, prefix):
     def command(action, *args):
         subprocess.run(["cargo", "run", "--locked", "--", "russet:" + action, *args],
                        cwd=folder, env=env, check=True)
+        if folder.name == "site" and action == "build":
+            subprocess.run(["npm", "run", "highlight"], cwd=folder, check=True)
 
     command("check")
     command("build")
@@ -44,6 +46,10 @@ def verify(folder, prefix):
                 and not p.get("noindex") and p["canonical_path"] != "/404.html"}
     assert sitemap == expected, sitemap ^ expected
     if folder.name == "site":
+        for path in ("index.html", "docs/markdown/index.html"):
+            html = (out / path).read_text()
+            assert '<code class="language-rust"><span style="color:light-dark(' in html
+        assert '<code class="language-text">' in (out / "index.html").read_text()
         index = json.loads((out / "search.json").read_text())
         docs = {row["url"] for row in index}
         assert prefix + "/docs/formal-verification/" in docs

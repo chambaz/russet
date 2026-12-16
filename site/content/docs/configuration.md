@@ -30,7 +30,6 @@ config
 | `collection(collection)` | | Adds a Markdown collection. |
 | `output_dir(path)` | `_site` | The output folder. A build with drafts uses the same name with `-drafts`. |
 | `asset_dir(path)` | `public` | Adds a folder whose files are copied to the output. |
-| `syntax_highlighting(highlighting)` | None | Highlights fenced code blocks. |
 | `smart_punctuation(bool)` | `false` | Writes typographic quotes, dashes and ellipses. |
 | `fail_on_broken_links(bool)` | `true` | Makes `russet:build` fail on a broken link. |
 | `serve_drafts(bool)` | `RUSSET_DRAFTS` | Shows drafts in the server. |
@@ -64,7 +63,7 @@ All limits must be positive. `ignore_link` and `ignore_link_prefix` skip validat
 
 The last four methods require the `inertia` feature. For fixed renderers the last `.template()` or `.inertia()` call wins. For [mixed rendering](/docs/inertia-pages/), combine `.template()` with `.inertia_template()` in either order.
 
-## Feed, Taxonomy and Highlighting
+## Feed and taxonomy
 
 | Method | What it does |
 |---|---|
@@ -78,9 +77,6 @@ The last four methods require the `inertia` feature. For fixed renderers the las
 | `Feed::author(name)` | The author of an Atom feed. The default is `APP_NAME`. |
 | `Feed::home(path)` | Overrides the collection landing path. |
 | `Feed::limit(count)` | Sets the maximum number of dated entries. The default is 20. |
-| `Highlighting::classes(light, dark)` | Generates `/giallo-light.css` and `/giallo-dark.css` for class-based markup. |
-| `Highlighting::theme(name)` | One theme for all code. |
-| `Highlighting::light_dark(light, dark)` | One theme for each color scheme. |
 
 ## Search and SEO
 

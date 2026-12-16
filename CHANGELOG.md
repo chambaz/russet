@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Search preserves word and punctuation boundaries across inline Markdown. Thanks to Mark Mayo for [#49](https://github.com/chambaz/russet/pull/49).
+- Link checks, sitemap generation and SEO checks now ignore IDs and document metadata inside inert templates. Thanks to Mark Mayo for [#50](https://github.com/chambaz/russet/pull/50).
+- **Breaking:** Russet no longer bundles Giallo. Remove the `highlighting` Cargo feature, `Highlighting` imports, `syntax_highlighting` and `get_highlighting` calls, and links to `/giallo-light.css` and `/giallo-dark.css`. Code fences keep their escaped text, `language-*` classes, keyboard focus and captions. Style them in your application or run a highlighter after export. Sites that already use plain code blocks need no changes.
+
 ## 0.2.0
 
 - Create a Markdown draft with `cargo run -- russet:make posts "Second light"`. Use `--bundle` for a page with assets or `--publish` to include it in the next build. Collection stubs in `resources/stubs/russet/` can supply required typed fields.

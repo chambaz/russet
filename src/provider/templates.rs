@@ -6,7 +6,7 @@ use laravel::view::minijinja::{self, value::Kwargs};
 pub(super) fn markdown_filter(
     text: &str,
     options: &Kwargs,
-    markdown: Markdown<'_>,
+    markdown: Markdown,
 ) -> Result<minijinja::Value, minijinja::Error> {
     let inline: Option<bool> = options.get("inline")?;
     options.assert_all_used()?;

@@ -4,7 +4,7 @@ pub mod navigation;
 
 use laravel::{Application, foundation::ApplicationBuilder, routing::Router};
 use navigation::DocMatter;
-use russet::{Highlighting, MarkdownCollection, RussetConfig, RussetServiceProvider};
+use russet::{MarkdownCollection, RussetConfig, RussetServiceProvider};
 
 /// Configures the application. `main` runs it, and tests create it.
 pub fn configure() -> ApplicationBuilder {
@@ -18,7 +18,6 @@ pub fn configure() -> ApplicationBuilder {
                 .export_routes(true)
                 .smart_punctuation(true)
                 .search(russet::Search::new("/search.json").collection("docs"))
-                .syntax_highlighting(Highlighting::light_dark("github-light", "github-dark"))
                 .collection(
                     MarkdownCollection::new("docs")
                         .permalink("/docs/{path}/")

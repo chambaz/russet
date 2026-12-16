@@ -47,9 +47,6 @@ impl ServiceProvider for RussetServiceProvider {
         app.views()
             .namespace("russet", laravel::embed!("resources/views"));
         let config = app.config().section::<RussetConfig>();
-        let highlighting = config.highlighting.clone();
-        #[cfg(feature = "highlighting")]
-        let classes = highlighting.clone().filter(|h| h.classes);
         let smart_punctuation = config.smart_punctuation;
         let search = config.search.clone();
         let collections = config.collections.clone();
@@ -58,12 +55,10 @@ impl ServiceProvider for RussetServiceProvider {
             context::register(environment);
             #[cfg(feature = "images")]
             environment.add_function("resize_image", images::resize);
-            let highlighting = highlighting.clone();
             environment.add_filter("markdown", move |text: &str, options: Kwargs| {
                 let markdown = Markdown {
                     raw_html: false,
                     smart_punctuation,
-                    highlighting: highlighting.as_ref(),
                 };
                 markdown_filter(text, &options, markdown)
             });
@@ -117,16 +112,6 @@ impl ServiceProvider for RussetServiceProvider {
                         Ok::<_, laravel::Error>(axum::Json(index.documents(&repo, &site).await?))
                     },
                 );
-            }
-            #[cfg(feature = "highlighting")]
-            if let Some(h) = classes
-                && let Ok((light, dark)) = h.styles()
-            {
-                for (path, css) in [("/giallo-light.css", light), ("/giallo-dark.css", dark)] {
-                    route.get(path, move || async move {
-                        ([(axum::http::header::CONTENT_TYPE, "text/css")], css)
-                    });
-                }
             }
 
             if debug {

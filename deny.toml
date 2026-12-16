@@ -17,9 +17,3 @@ allow = [
     # A permissive license for data. Used by webpki-root-certs, through laravel-rust.
     "CDLA-Permissive-2.0",
 ]
-
-# giallo, the syntax highlighter, is EUPL-1.2. It is allowed for this crate only, as Zola
-# allows it, so that a new copyleft dependency still fails the check.
-exceptions = [
-    { name = "giallo", allow = ["EUPL-1.2"] },
-]

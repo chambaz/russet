@@ -1,6 +1,6 @@
 //! Typed configuration for the static site.
 use crate::{
-    BuildError, BuildTask, Feed, Highlighting, Metadata, Result, RouteProvider, Taxonomy,
+    BuildError, BuildTask, Feed, Metadata, Result, RouteProvider, Taxonomy,
     content::DataType,
     paths::{ensure_relative, valid_slug, validate_url_path},
 };
@@ -58,8 +58,6 @@ pub struct RussetConfig {
     /// Whether to export every `GET` route and redirect route of the application that has no
     /// parameters. The default is false.
     pub(crate) export_routes: bool,
-    /// The syntax highlighting of code blocks in Markdown. The default is none.
-    pub(crate) highlighting: Option<Highlighting>,
     /// Whether Markdown writes typographic quotes, dashes and ellipses. The default is false.
     pub(crate) smart_punctuation: bool,
     /// Whether `russet:build` fails if a page links to a path that is not in the output. The
@@ -99,7 +97,6 @@ impl Default for RussetConfig {
             max_crawl_pages: 10_000,
             max_crawl_depth: 32,
             export_routes: false,
-            highlighting: None,
             smart_punctuation: false,
             serve_drafts: false,
             fail_on_broken_links: true,
@@ -227,10 +224,6 @@ impl RussetConfig {
     pub fn get_export_routes(&self) -> bool {
         self.export_routes
     }
-    /// Returns the configured highlighting.
-    pub fn get_highlighting(&self) -> &Option<Highlighting> {
-        &self.highlighting
-    }
     /// Returns the configured smart punctuation.
     pub fn get_smart_punctuation(&self) -> bool {
         self.smart_punctuation
@@ -344,12 +337,6 @@ impl RussetConfig {
         self
     }
 
-    /// Highlights fenced code blocks in Markdown, such as ` ```rust `.
-    pub fn syntax_highlighting(&mut self, highlighting: Highlighting) -> &mut Self {
-        self.highlighting = Some(highlighting);
-        self
-    }
-
     /// Writes typographic punctuation in Markdown: `'` becomes `’`, `"a"` becomes `“a”`, `--`
     /// becomes `–`, and `...` becomes `…`.
     pub fn smart_punctuation(&mut self, enabled: bool) -> &mut Self {
@@ -404,9 +391,6 @@ impl RussetConfig {
     pub(crate) fn validate(&self) -> Result<()> {
         if let Some(message) = self.invalid.first() {
             return Err(BuildError::config(message.clone()));
-        }
-        if let Some(highlighting) = &self.highlighting {
-            highlighting.validate()?;
         }
         self.validate_limits()?;
         self.validate_collections()?;

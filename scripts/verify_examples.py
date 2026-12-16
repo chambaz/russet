@@ -34,8 +34,7 @@ for prefix in ("", "/preview"):
     chapter = read(docs / "docs/start/index.html")
     assert f'href="{prefix}/docs/reference/build/#generate-files"' in chapter
     assert 'href="#preview"' in chapter and 'id="preview"' in chapter
-    assert (docs / "giallo-dark.css").stat().st_size
-    assert (docs / "giallo-light.css").stat().st_size
+    assert '<pre tabindex="0"><code class="language-sh">' in chapter
     assert f'src="{prefix}/search.js"' in read(docs / "index.html")
 
     news = build("publication", prefix)

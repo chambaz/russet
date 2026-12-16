@@ -47,7 +47,7 @@ Run `cargo run --locked -- russet:check --seo` or use the [Inertia wrapper](/doc
 Add Russet to your Laravel Rust application:
 
 ```shell
-cargo add russet@=0.2.0
+cargo add russet@=0.2.0 --no-default-features
 ```
 
 ## Register the service provider

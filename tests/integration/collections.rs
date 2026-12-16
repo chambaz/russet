@@ -75,11 +75,6 @@ fn blog(base: &Path, files: &[(&str, &str)]) -> Application {
         })
         .with_config(|c, _| {
             let config = c.section_mut::<RussetConfig>();
-            #[cfg(feature = "highlighting")]
-            config.syntax_highlighting(russet::Highlighting::light_dark(
-                "github-light",
-                "github-dark",
-            ));
             config.collection(
                 MarkdownCollection::new("writing")
                     .front_matter::<Post>()
@@ -164,8 +159,7 @@ async fn collections_paginate_bundle_files_highlight_code_and_publish_feeds() {
         r##"<a href="#setup">Setup</a>"##,
         r#"<h2 id="setup">"#,
         r#"<img src="/site/writing/essay/chart.png" alt="Chart" />"#,
-        #[cfg(feature = "highlighting")]
-        "light-dark(",
+        r#"<pre tabindex="0"><code class="language-rust">fn main() {}"#,
         "<footer>Made with <strong>care</strong></footer>",
         r#"data-base-path="/site/""#,
     ] {
@@ -664,9 +658,8 @@ async fn editorial_context_works_on_routes_entries_and_listings() {
     );
 }
 
-#[cfg(feature = "highlighting")]
 #[tokio::test]
-async fn metadata_assets_and_class_themes_work_below_a_prefix() {
+async fn metadata_assets_and_code_blocks_work_below_a_prefix() {
     let t = tempfile::tempdir().unwrap();
     write_files(
         t.path(),
@@ -690,7 +683,6 @@ async fn metadata_assets_and_class_themes_work_below_a_prefix() {
                 .image("/photo.jpg")
                 .description("A & B"),
         )
-        .syntax_highlighting(russet::Highlighting::classes("github-light", "github-dark"))
         .collection(MarkdownCollection::new("blog").template("show"));
     });
     BuildService
@@ -703,16 +695,13 @@ async fn metadata_assets_and_class_themes_work_below_a_prefix() {
         "A &amp; B",
         "https://example.com/sub/blog/post/",
         "/sub/a.css?v=ba7816bf8f01cfea4141",
-        "class=\"rs-",
+        r#"<code class="language-rust">fn main(){}"#,
         "article:published_time",
     ] {
         assert!(html.contains(expected), "{expected}: {html}");
     }
     assert!(!html.contains("style="));
     assert!(!html.contains("/sub/sub/"));
-    for theme in ["light", "dark"] {
-        assert!(read(t.path(), &format!("_site/giallo-{theme}.css")).contains("rs-"));
-    }
 }
 
 #[tokio::test]
