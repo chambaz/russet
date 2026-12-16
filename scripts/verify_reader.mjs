@@ -51,6 +51,17 @@ try {
     await page.waitForURL(base)
     await page.waitForFunction(() => history.state?.page)
     assert.deepEqual(errors, [])
+    const result = await plain.goto(base + 'posts/second-light/')
+    assert.equal(result.status(), 200)
+    assert.equal(await plain.textContent('h1'), 'Second light')
+    const missing = await plain.goto(base + 'missing/path/')
+    assert.equal(missing.status(), 404)
+    assert.equal(await plain.textContent('h1'), 'Page not found')
+    const stylesheet = await plain.locator('link[rel="stylesheet"]').getAttribute('href')
+    assert.equal(new URL(stylesheet, plain.url()).pathname, new URL('site.css', base).pathname)
+    assert.ok(await plain.evaluate(() => [...document.styleSheets].some(sheet => sheet.cssRules.length)))
+    await plain.getByRole('link', { name: 'Return to the notebook' }).click()
+    assert.equal(plain.url(), base)
   }
 } finally {
   await browser.close()
