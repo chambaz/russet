@@ -43,6 +43,74 @@ async fn seo_audit_checks_only_indexable_final_pages_and_does_not_fail_publicati
     );
 }
 
+#[tokio::test]
+async fn inert_template_ids_and_metadata_do_not_affect_links_sitemap_or_seo() {
+    let temp = tempfile::tempdir().unwrap();
+    let app = Application::configure()
+        .for_testing(temp.path())
+        .with_env("APP_URL", "https://example.com")
+        .with_providers(|p| {
+            p.add(RussetServiceProvider);
+        })
+        .with_config(|c, _| {
+            c.section_mut::<RussetConfig>()
+                .export_routes(true)
+                .fail_on_broken_links(false);
+        })
+        .with_routing(|r, _| {
+            r.routes(|r| {
+                r.get("/", || async {
+                    Html::raw(concat!(
+                        r#"<title>Home</title>"#,
+                        r#"<meta name="description" content="Real home">"#,
+                        r#"<link rel="canonical" href="/">"#,
+                        r##"<a href="#ghost">Ghost</a>"##,
+                        r##"<a href="#legacy">Legacy</a>"##,
+                        r##"<a href="#tmpl">Template</a>"##,
+                        r#"<template id="tmpl">"#,
+                        r#"<title>Inert</title>"#,
+                        r#"<div id="ghost"></div>"#,
+                        r#"<a name="legacy"></a>"#,
+                        r#"<link rel="canonical" href="/inert-meta/">"#,
+                        r#"</template>"#,
+                    ))
+                });
+                r.get("/inert-meta", || async {
+                    Html::raw(concat!(
+                        r#"<svg><link rel="canonical" href="/"><foreignObject><meta name="description" content="SVG description"></foreignObject></svg>"#,
+                        r#"<template>"#,
+                        r#"<title>Inert only</title>"#,
+                        r#"<meta name="robots" content="noindex">"#,
+                        r#"<meta name="description" content="Inert description">"#,
+                        r#"<link rel="canonical" href="/inert-meta/">"#,
+                        r#"</template>"#,
+                    ))
+                });
+            });
+        })
+        .create();
+    let report = BuildService
+        .build(&app, &BuildOptions::default().with_seo_audit(true))
+        .await
+        .unwrap();
+    let broken: Vec<_> = report
+        .broken_links
+        .iter()
+        .map(|link| link.path.as_str())
+        .collect();
+    assert_eq!(broken, ["/#ghost", "/#legacy"]);
+    let sitemap = read(temp.path(), "_site/sitemap.xml");
+    assert!(sitemap.contains("https://example.com/inert-meta/"));
+    assert_eq!(
+        report.seo_warnings,
+        [
+            "/inert-meta/: missing description",
+            "/inert-meta/: missing title",
+            "/inert-meta/: missing canonical URL",
+        ]
+    );
+}
+
 struct SearchRoutes(&'static str);
 
 #[async_trait::async_trait]

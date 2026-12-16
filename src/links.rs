@@ -231,7 +231,7 @@ impl<'a> Linker<'a> {
         let mut css = String::new();
         // Template contents belong to a separate document fragment.
         struct InTemplate;
-        let template_bases = element!("template base", |element| {
+        let template_contents = element!("template *", |element| {
             element.set_user_data(InTemplate);
             Ok(())
         });
@@ -240,14 +240,17 @@ impl<'a> Linker<'a> {
             match element.attributes() {
                 [] => return Ok(()),
                 [attr] if attr.name() == "id" => {
-                    links
-                        .borrow_mut()
-                        .ids
-                        .insert(unescape_attribute(attr.value()).into_owned());
+                    if !element.user_data().is::<InTemplate>() {
+                        links
+                            .borrow_mut()
+                            .ids
+                            .insert(unescape_attribute(attr.value()).into_owned());
+                    }
                     return Ok(());
                 }
                 _ => {}
             }
+            let in_template = element.user_data().is::<InTemplate>();
             let tag = element.tag_name();
             if let Some(style) = element.get_attribute("style").map(unescape_attribute) {
                 let css = rewrite_css(&style, &publish);
@@ -275,7 +278,7 @@ impl<'a> Linker<'a> {
                 // Browsers only use the first base with an href, even if the href is empty.
                 if seen_base
                     || element.namespace_uri() != "http://www.w3.org/1999/xhtml"
-                    || element.user_data().is::<InTemplate>()
+                    || in_template
                 {
                     return Ok(());
                 }
@@ -289,13 +292,15 @@ impl<'a> Linker<'a> {
                 }
                 return Ok(());
             }
-            let anchor_name = (tag == "a").then_some("name");
-            for name in ["id"].into_iter().chain(anchor_name) {
-                if let Some(id) = element.get_attribute(name) {
-                    links
-                        .borrow_mut()
-                        .ids
-                        .insert(unescape_attribute(id).into_owned());
+            if !in_template {
+                let anchor_name = (tag == "a").then_some("name");
+                for name in ["id"].into_iter().chain(anchor_name) {
+                    if let Some(id) = element.get_attribute(name) {
+                        links
+                            .borrow_mut()
+                            .ids
+                            .insert(unescape_attribute(id).into_owned());
+                    }
                 }
             }
             // Only interpret special attributes on the elements that define them.
@@ -328,6 +333,7 @@ impl<'a> Linker<'a> {
                 }
             }
             if tag == "meta"
+                && !in_template
                 && element
                     .get_attribute("name")
                     .is_some_and(|name| name.eq_ignore_ascii_case("robots"))
@@ -358,7 +364,7 @@ impl<'a> Linker<'a> {
             Ok(())
         });
         let settings = RewriteStrSettings::new()
-            .append_element_content_handler(template_bases)
+            .append_element_content_handler(template_contents)
             .append_element_content_handler(handler)
             .append_element_content_handler(styles);
         let html = rewrite_str(html, settings)
@@ -896,5 +902,32 @@ mod tests {
         let html = r#"<svg><linearGradient id="g"/></svg><svg><linearGradient id="g"/></svg>"#;
         let (_, links) = rewrite(&site("https://example.com"), "/", html).unwrap();
         assert_eq!(links.ids, HashSet::from(["g".to_owned()]));
+    }
+
+    #[test]
+    fn template_contents_do_not_provide_ids_or_noindex() {
+        let root = site("https://example.org/docs");
+        let linker = Linker::new(&root, &no_files);
+        let html = concat!(
+            r#"<template id="tmpl">"#,
+            r#"<div id="ghost"></div>"#,
+            r#"<div id="ghost-attr" class="card"></div>"#,
+            r#"<a name="legacy" href="/about">About</a>"#,
+            r#"<meta name="robots" content="noindex">"#,
+            r#"<template></template>"#,
+            r#"<span id="nested"></span>"#,
+            r#"<meta name="robots" content="noindex">"#,
+            r#"</template>"#,
+            r#"<div id="live"></div>"#,
+        );
+        let (output, links) = linker.rewrite("/", html).unwrap();
+        assert_eq!(
+            links.ids,
+            HashSet::from(["tmpl".to_owned(), "live".to_owned()])
+        );
+        assert!(!links.noindex);
+        assert_eq!(links.anchors, ["/about/"]);
+        assert!(output.contains(r#"href="/docs/about/""#), "{output}");
+        assert_eq!(linker.inspect("/", &output).unwrap(), links);
     }
 }

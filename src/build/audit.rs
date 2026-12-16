@@ -1,7 +1,7 @@
 //! Optional metadata checks. Read final HTML, including changes made by tasks.
 use crate::{BuildError, ContentRepository, ExportTarget, Result, site::SiteUrl};
 use htmlize::{unescape, unescape_attribute};
-use lol_html::{RewriteStrSettings, element, rewrite_str, text};
+use lol_html::{RewriteStrSettings, element, html_content::UserData, rewrite_str, text};
 use std::{collections::HashMap, path::Path};
 use url::Url;
 
@@ -13,18 +13,19 @@ struct Metadata {
 }
 
 fn metadata(html: &str) -> std::result::Result<Metadata, lol_html::errors::RewritingError> {
+    struct Inert;
     let mut meta = Metadata::default();
     let html_title = std::cell::Cell::new(false);
     rewrite_str(
         html,
         RewriteStrSettings::new()
-            .append_element_content_handler(element!("title", |_| {
-                html_title.set(true);
+            .append_element_content_handler(element!("template *, svg *", |el| {
+                el.set_user_data(Inert);
                 Ok(())
             }))
-            .append_element_content_handler(element!("svg title, template title", |_| {
-                // Inline SVG icons often have their own accessible title.
-                html_title.set(false);
+            .append_element_content_handler(element!("title", |el| {
+                // Inline SVG icons and inert templates do not set the document title.
+                html_title.set(!el.user_data().is::<Inert>());
                 Ok(())
             }))
             .append_element_content_handler(text!("title", |chunk| {
@@ -34,9 +35,10 @@ fn metadata(html: &str) -> std::result::Result<Metadata, lol_html::errors::Rewri
                 Ok(())
             }))
             .append_element_content_handler(element!("meta[name]", |el| {
-                if el
-                    .get_attribute("name")
-                    .is_some_and(|v| v.eq_ignore_ascii_case("description"))
+                if !el.user_data().is::<Inert>()
+                    && el
+                        .get_attribute("name")
+                        .is_some_and(|v| v.eq_ignore_ascii_case("description"))
                     && el
                         .get_attribute("content")
                         .is_some_and(|v| !unescape_attribute(v).trim().is_empty())
@@ -46,10 +48,12 @@ fn metadata(html: &str) -> std::result::Result<Metadata, lol_html::errors::Rewri
                 Ok(())
             }))
             .append_element_content_handler(element!("link[rel][href]", |el| {
-                if el.get_attribute("rel").is_some_and(|v| {
-                    v.split_ascii_whitespace()
-                        .any(|r| r.eq_ignore_ascii_case("canonical"))
-                }) && let Some(value) = el.get_attribute("href")
+                if !el.user_data().is::<Inert>()
+                    && el.get_attribute("rel").is_some_and(|v| {
+                        v.split_ascii_whitespace()
+                            .any(|r| r.eq_ignore_ascii_case("canonical"))
+                    })
+                    && let Some(value) = el.get_attribute("href")
                 {
                     meta.canonical = Some(unescape_attribute(value).trim().to_owned());
                 }
