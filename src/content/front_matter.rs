@@ -131,6 +131,21 @@ fn date<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<Date
 
 /// Splits a content file into its front matter and its Markdown body.
 pub(super) fn parse(source: &str) -> Result<(FrontMatter, &str), String> {
+    let (value, body) = split(source)?;
+    let matter = serde_json::from_value(value).map_err(|e| e.to_string())?;
+    Ok((matter, body))
+}
+
+/// A stub must supply the field even when its value matches the discovery default.
+pub(super) fn parse_generated(source: &str) -> Result<FrontMatter, String> {
+    let (value, _) = split(source)?;
+    if !value["draft"].is_boolean() {
+        return Err("expected a top-level boolean draft field".into());
+    }
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
+fn split(source: &str) -> Result<(Value, &str), String> {
     // Some editors on Windows start a file with a byte order mark.
     let source = source.strip_prefix('\u{feff}').unwrap_or(source);
     let mut lines = source.split_inclusive('\n');
@@ -163,8 +178,7 @@ pub(super) fn parse(source: &str) -> Result<(FrontMatter, &str), String> {
                     },
                 }
             };
-            let matter = serde_json::from_value(value).map_err(|e| e.to_string())?;
-            return Ok((matter, &source[end + line.len()..]));
+            return Ok((value, &source[end + line.len()..]));
         }
         end += line.len();
     }
