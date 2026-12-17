@@ -11,7 +11,7 @@ documentation = "https://www.russet.site/docs/"
 readme = "README.md"
 keywords = ["laravel", "static-site", "markdown", "publishing", "ssg"]
 categories = ["web-programming", "template-engine"]
-exclude = [".github/", ".dockerignore", "deny.toml", "scripts/", "benches/measurements/", "proofs/"]
+exclude = [".github/", ".dockerignore", "deny.toml", "scripts/", "skills/", "benches/measurements/", "proofs/"]
 
 [features]
 inertia = ["laravel-rust/inertia"]
