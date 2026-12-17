@@ -490,12 +490,12 @@ impl ContentRepository {
         self.0.entries.get(*i)
     }
 
-    /// The preceding entry in this snapshot's newest-first collection order.
+    /// The preceding entry in collection order (newer for posts with distinct dates).
     pub fn previous(&self, entry: &ContentEntry) -> Option<&ContentEntry> {
         self.neighbor(entry, -1)
     }
 
-    /// The following entry in this snapshot's newest-first collection order.
+    /// The following entry in collection order (older for posts with distinct dates).
     pub fn next(&self, entry: &ContentEntry) -> Option<&ContentEntry> {
         self.neighbor(entry, 1)
     }

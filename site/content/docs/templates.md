@@ -29,7 +29,9 @@ The view of an entry is the `template` of the collection, or the `template` fiel
 
 `page.permalink` is the path of the page in the application, such as `/blog/hello-world/`. Write links with it; the build adds the deployment prefix. See [Links and URLs](/docs/links/).
 
-`page.previous` and `page.next` follow the order of the whole collection, across listing pages. Entries appear newest first, then undated entries. Equal dates sort by slug. Each neighbor has only `title`, `slug` and `permalink`. The first entry has no previous link. The last has no next link.
+`page.previous` and `page.next` follow the same newest-first order as the listing, across all pages. **For posts with different dates, `previous` is newer and `next` is older.** For example, on the February post, `previous` links to March and `next` links to January. Undated entries come last. Entries with equal dates or no date sort by slug.
+
+Each neighbor has only `title`, `slug` and `permalink`. The first entry has no previous link. The last has no next link.
 
 ```html
 {% if page.previous %}

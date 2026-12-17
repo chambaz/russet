@@ -6,6 +6,7 @@
 - Search preserves word and punctuation boundaries across inline Markdown. Thanks to Mark Mayo for [#49](https://github.com/chambaz/russet/pull/49).
 - Relative Markdown links to a unique visible `.md` source now use its published permalink. To link to a download with the same name, use a path starting with `/`.
 - Link checks, sitemap generation and SEO checks now ignore IDs and document metadata inside inert templates. Thanks to Mark Mayo for [#50](https://github.com/chambaz/russet/pull/50).
+- Find entries with `ContentRepository::by_path` and `by_permalink`. Navigate in collection order with `previous` and `next`, also available as `page.previous` and `page.next` in MiniJinja and Inertia entry pages.
 - **Breaking:** Russet no longer bundles Giallo. Remove the `highlighting` Cargo feature, `Highlighting` imports, `syntax_highlighting` and `get_highlighting` calls, and links to `/giallo-light.css` and `/giallo-dark.css`. Code fences keep their escaped text, `language-*` classes, keyboard focus and captions. Style them in your application or run a highlighter after export. Sites that already use plain code blocks need no changes.
 
 ## 0.2.0
