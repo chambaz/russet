@@ -65,7 +65,7 @@ deployment commands. To upgrade an existing site, follow the
 Install the [Russet skill](https://github.com/chambaz/russet/tree/main/skills/russet) from your application directory:
 
 ```sh
-npx skills add chambaz/russet --skill russet
+npx skills add chambaz/russet
 ```
 
 Try asking: “Check why the links work locally but break when I publish under `/notes/`.”

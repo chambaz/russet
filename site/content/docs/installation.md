@@ -33,7 +33,7 @@ Change the title in `content/posts/hello.md`, run `cargo run --locked -- russet:
 From your application directory, run:
 
 ```sh
-npx skills add chambaz/russet --skill russet
+npx skills add chambaz/russet
 ```
 
 Select your coding agent when prompted. The [skill](https://github.com/chambaz/russet/tree/main/skills/russet) includes guides for route export, Markdown, templates, Inertia and deployment. Try asking your agent to add a draft to a collection and verify that it stays out of the public build.
