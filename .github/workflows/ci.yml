@@ -26,7 +26,7 @@ jobs:
       - name: Follow the tutorials with published packages
         if: ${{ !startsWith(github.base_ref, 'release-') }}
         run: |
-          cargo install russet --version '=0.2.0' --locked --no-default-features
+          cargo install russet --version '=0.3.0' --locked
           python3 scripts/verify_tutorials.py
       - name: Test staged documentation against the release archives
         if: startsWith(github.base_ref, 'release-')

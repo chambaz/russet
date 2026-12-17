@@ -10,7 +10,7 @@ Choose **one** path. For a new site, install the standalone CLI below. If you ha
 You need Rust 1.99 or later, Cargo and Git. Run these commands in a directory where you want to create `notes/`:
 
 ```sh
-cargo install russet --version '=0.2.0' --locked --no-default-features
+cargo install russet --version '=0.3.0' --locked
 ```
 
 If you came from a tutorial, return to it now. To try the default starter, run:
@@ -46,18 +46,23 @@ Select your coding agent when prompted. The [skill](https://github.com/chambaz/r
 
 Russet does not need Node.js, a database or Redis. If your application uses Vite, Node.js builds the assets, as it does without Russet.
 
-## Upgrade from 0.1
+## Upgrade to 0.3
 
-Keep your existing application. Cargo treats 0.1 and 0.2 as separate ranges. Change the `russet` version in `Cargo.toml` to `=0.2.0`, keep your feature flags and run `cargo check`. For React, also run `npm install --save-exact russet-inertia@0.2.0`. Commit the updated lockfiles. Reinstall the CLI above to generate new projects.
+Change the `russet` version in `Cargo.toml` to `=0.3.0`. For React, also run `npm install --save-exact russet-inertia@0.3.0`. Reinstall the CLI above to generate new projects.
 
-Run `cargo run --locked -- russet:check --seo` or use the [Inertia wrapper](/docs/commands/#check-an-inertia-export). Headings such as `{.note #intro}` and `{ #intro}` now reserve `intro`. Give duplicate explicit IDs distinct names. Review generated anchors and incoming links. Relative links use the first HTML `<base href>` outside template content. Check pages with multiple base elements, then rebuild.
+- Remove the `highlighting` feature, `Highlighting` imports, `syntax_highlighting` and `get_highlighting` calls, and links to the Giallo stylesheets. Choose how to [style code blocks](/docs/markdown/#syntax-highlighting) in your application.
+- Review existing `aliases` in front matter. They now generate [redirect pages](/docs/collections/). Rename the field if you use it for custom data.
+- Relative links to a unique visible Markdown source now use its permalink. Use a path starting with `/` for a Markdown download.
+- If you use 0.1, also review the [0.2 changes to heading IDs and relative links](https://github.com/chambaz/russet/blob/v0.3.0/CHANGELOG.md#020).
+
+Run `cargo check`, then `cargo run --locked -- russet:check --seo` or use the [Inertia wrapper](/docs/commands/#check-an-inertia-export). Commit the updated lockfiles.
 
 ## Add the package
 
 Add Russet to your Laravel Rust application:
 
 ```shell
-cargo add russet@=0.2.0 --no-default-features
+cargo add russet@=0.3.0
 ```
 
 ## Register the service provider
@@ -106,7 +111,7 @@ This serves `_site/` on `http://127.0.0.1:8080`. To work on the site, run the ap
 
 ## Optional React edition
 
-Follow [Build your first Inertia site](/docs/inertia/) for the dependencies, middleware, Vite configuration and npm scripts. The guide uses Russet `0.2.0`, `russet-inertia` `0.2.0` and Inertia `3.8`.
+Follow [Build your first Inertia site](/docs/inertia/) for the dependencies, middleware, Vite configuration and npm scripts. The guide uses Russet `0.3.0`, `russet-inertia` `0.3.0` and Inertia `3.8`.
 
 ## Next steps
 
