@@ -79,4 +79,6 @@ Each renderer can be selected independently. Register each component name in you
 
 These pages also receive `collection`, `current` (application path) and `site` (application name). Use `published` with application permalinks in React. `.inertia_fields()` selects **extra** front matter for `page.data` and listing summaries. Each selected field includes all its nested values. This filter does not apply to props you return from your own controllers.
 
+On entry pages, `page.previous` and `page.next` follow [collection order](/docs/templates/#entry-pages). Each is `null` at the corresponding boundary or an object with `title`, `slug` and `permalink`. Use `published` for the URL. For a neighbor rendered by a regular template, use an ordinary anchor.
+
 Dedicated feed and bundle file routes skip the web group. With a `{path}` wildcard, entries and downloads share a route and its middleware. Make sure that middleware also accepts file responses.

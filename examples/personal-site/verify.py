@@ -59,6 +59,9 @@ for mount in ["", "portfolio", "preview", "blog"]:
         assert fields == actual[1][path], (path, fields, actual[1][path])
     files = list((site / "_russet/inertia").rglob("*.json"))
     assert len(files) == 14
+    post = json.loads((site / "_russet/inertia/blog/second-post/index.json").read_text())["props"]["page"]
+    assert post["previous"] == {"title": "Field notes", "slug": "field-notes", "permalink": "/blog/field-notes/"}
+    assert post["next"] == {"title": "Hello, Russet", "slug": "hello-world", "permalink": "/blog/hello-world/"}
     for file in files:
         page = json.loads(file.read_text())
         assert "upcoming" not in file.read_text()

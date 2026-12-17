@@ -29,6 +29,19 @@ The view of an entry is the `template` of the collection, or the `template` fiel
 
 `page.permalink` is the path of the page in the application, such as `/blog/hello-world/`. Write links with it; the build adds the deployment prefix. See [Links and URLs](/docs/links/).
 
+`page.previous` and `page.next` follow the same newest-first order as the listing, across all pages. **For posts with different dates, `previous` is newer and `next` is older.** For example, on the February post, `previous` links to March and `next` links to January. Undated entries come last. Entries with equal dates or no date sort by slug.
+
+Each neighbor has only `title`, `slug` and `permalink`. The first entry has no previous link. The last has no next link.
+
+```html
+{% if page.previous %}
+  <a rel="prev" href="{{ page.previous.permalink }}">{{ page.previous.title }}</a>
+{% endif %}
+{% if page.next %}
+  <a rel="next" href="{{ page.next.permalink }}">{{ page.next.title }}</a>
+{% endif %}
+```
+
 For JavaScript, put `<html data-base-path="{{ site.base_path }}">` in the shared layout. The value is `/` at the domain root or `/nyc/` for `APP_URL=https://example.org/nyc`. Build browser URLs from that value. Do not add it to `href` or `src` values that Russet rewrites.
 
 ```js
@@ -106,6 +119,10 @@ pub async fn home(content: Inject<ContentRepository>) -> View {
 |---|---|
 | `entries(collection)` | The entries of a collection, newest first. |
 | `find(collection, slug)` | One entry. |
+| `by_path(collection, path)` | One entry by source path relative to its collection directory, before slug changes. |
+| `by_permalink(path)` | One entry by its exact application path, such as `/blog/hello/`, without the deployment prefix. |
+| `previous(entry)` | The preceding entry in the same collection, or `None` at the start. |
+| `next(entry)` | The following entry in the same collection, or `None` at the end. |
 | `tagged(collection, tag)` | The entries with a tag, newest first. |
 | `terms(collection, taxonomy)` | The terms of a taxonomy, sorted by name, such as for a tag cloud. |
 | `term_entries(collection, taxonomy, slug)` | The entries with a term, newest first. |
@@ -113,6 +130,8 @@ pub async fn home(content: Inject<ContentRepository>) -> View {
 | `collections()` | The names of the collections. |
 
 The snapshot indexes slugs, tags, terms and files once. Listings read only the requested page from the ordered index. During a build, every request receives the same content, with drafts if the build includes them. In the server, the content reloads when a file changes in debug mode. See [Development](/docs/development/).
+
+For example, `content.by_path("docs", "guides/install")` matches `guides/install.md` or `guides/install/index.md`. If both exist, give the full filename. Use `/` between folders, and `index.md` or `""` for a root bundle. These lookups read the current snapshot, not the filesystem.
 
 `entry.markdown` is the Markdown source of the body, for example to publish each page as Markdown for AI agents.
 

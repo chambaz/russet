@@ -79,17 +79,47 @@ pub(super) fn find<'a>(
         .ok_or_else(|| laravel::abort(404))
 }
 
+/// Keep adjacent links shallow and independent of private front matter.
+#[derive(Serialize)]
+struct Neighbor<'a> {
+    title: &'a str,
+    slug: &'a str,
+    permalink: &'a str,
+}
+
+impl<'a> From<&'a ContentEntry> for Neighbor<'a> {
+    fn from(entry: &'a ContentEntry) -> Self {
+        Self {
+            title: &entry.title,
+            slug: &entry.slug,
+            permalink: &entry.permalink,
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct EntryPage<'a> {
+    #[serde(flatten)]
+    entry: &'a ContentEntry,
+    previous: Option<Neighbor<'a>>,
+    next: Option<Neighbor<'a>>,
+}
+
 pub(super) fn entry(
     collection: &MarkdownCollection,
     repository: &ContentRepository,
     page: &ContentEntry,
 ) -> laravel::Result<Response> {
+    let previous = repository.previous(page).map(Neighbor::from);
+    let next = repository.next(page).map(Neighbor::from);
     #[cfg(feature = "inertia")]
     if let Some(name) = &collection.entry_component
         && (!collection.selected_entries_only || &page.template == name)
     {
         let mut public = summary(page, collection);
         public["toc"] = serde_json::json!(page.toc);
+        public["previous"] = serde_json::json!(previous);
+        public["next"] = serde_json::json!(next);
         if let Some(description) = &page.description {
             laravel::head::merge(laravel::head::Head::new().description(description));
         }
@@ -114,8 +144,13 @@ pub(super) fn entry(
         Some(&collection.name),
         None,
     );
+    let entry = EntryPage {
+        entry: page,
+        previous,
+        next,
+    };
     let data =
-        data! { page => page, collection => &collection.name, site => site_data(repository) };
+        data! { page => entry, collection => &collection.name, site => site_data(repository) };
     Ok(page.source().mark(render_view(
         view(&page.template, data).with_html("content", Html::raw(page.body_html.clone())),
     )?))
