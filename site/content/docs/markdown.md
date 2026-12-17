@@ -37,8 +37,6 @@ A fence can have a title, such as `` ```rust title="src/lib.rs" ``. Russet wraps
 
 Style `pre` and `pre > code` in your CSS. For syntax colors, run a highlighter in your application. This site runs [Shiki](https://shiki.style/) after `russet:build`, before deployment. Its [build script](https://github.com/chambaz/russet/blob/main/site/scripts/highlight.mjs) reads the language class and replaces only the text inside `<code>` with colored spans. Unknown languages stay plain. The browser does not load a highlighter.
 
-On Russet 0.2.0, set `default-features = false` on the `russet` dependency to omit the bundled highlighter. The starter already does this.
-
 ## Headings
 
 Each heading gets an `id`, as GitHub makes it: `## Getting started` gets `id="getting-started"`. A second heading with the same text gets `-1`. To set the `id`, write `## Getting started {#start}`. Classes, such as `{.lead}`, are kept. Other heading attributes are dropped.
