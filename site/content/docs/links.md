@@ -13,6 +13,20 @@ This rule also applies to absolute links to the same site. For example, the appl
 
 `russet:build` warns if `APP_URL` is a local address, such as `http://localhost:3000`.
 
+## Link to a Markdown file
+
+In collection Markdown, link to another source file relative to the file you are editing:
+
+```markdown
+[Install](./installation.md)
+[Routes](../reference/configuration.md#routes)
+[Example](../examples/first/index.md)
+```
+
+Russet looks up the file in the current content snapshot and uses its published permalink. This works across collections, even if a custom slug or permalink changes the URL. Queries and fragments stay on the link. The export adds the deployment prefix and checks the fragment.
+
+Use the exact filename, including `.md` or `index.md`. A root `_index.md` can link to a collection listing when one is configured. If no visible source matches, or more than one collection publishes that file, Russet treats the link as an ordinary URL. This allows links to Markdown downloads. A link to a draft normally fails production link checks. Images, raw HTML, absolute URLs and paths starting with `/` keep their usual behavior.
+
 ## Rewritten links
 
 Each link of a published page to the site is rewritten to the URL that the published site uses:
