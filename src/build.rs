@@ -549,6 +549,8 @@ async fn render_pages(
                         ))
                         .map(|(_, file)| Work::Copy(file))
                         .ok_or_else(|| BuildError::MissingOutput(target.canonical_path.clone()))?
+                } else if let ExportSource::CollectionAlias { permalink, .. } = &target.source {
+                    Work::Response(Rendered::Redirect(permalink.clone()))
                 } else {
                     Work::Response(
                         export::render(app, site, &target, config, content)

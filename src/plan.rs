@@ -94,6 +94,13 @@ pub enum ExportSource {
         /// The slug of the entry.
         slug: String,
     },
+    /// A static redirect from an entry's front matter.
+    CollectionAlias {
+        /// The name of the collection.
+        collection: String,
+        /// The entry's application path, without the deployment prefix.
+        permalink: String,
+    },
     /// A file of a page bundle, such as an image next to `index.md`.
     BundleFile {
         /// The name of the collection.
@@ -159,6 +166,7 @@ impl fmt::Display for ExportSource {
             Self::Registered => f.write_str("registered"),
             Self::CollectionIndex { collection } => write!(f, "collection:{collection}"),
             Self::CollectionEntry { collection, .. } => write!(f, "markdown:{collection}"),
+            Self::CollectionAlias { collection, .. } => write!(f, "alias:{collection}"),
             Self::BundleFile { collection, .. } => write!(f, "file:{collection}"),
             Self::Feed { collection } => write!(f, "feed:{collection}"),
             Self::Taxonomy {
@@ -306,6 +314,19 @@ impl Plan {
             }
         }
 
+        // Add aliases after route discovery so an alias cannot suppress a registered route.
+        for entry in content.all() {
+            for alias in &entry.aliases {
+                candidates.push((
+                    alias.clone(),
+                    ExportSource::CollectionAlias {
+                        collection: entry.collection.clone(),
+                        permalink: entry.permalink.clone(),
+                    },
+                ));
+            }
+        }
+
         let mut outputs = OutputPaths::default();
         #[cfg(feature = "inertia")]
         if config.inertia {
@@ -428,19 +449,28 @@ impl OutputPaths {
         self.files.keys().cloned().collect()
     }
 
-    fn insert(&mut self, path: &Path, origin: impl Into<String>) -> Result<()> {
-        ensure_relative(path)?;
+    /// Return the origin of a conflicting output without reserving another file.
+    pub(crate) fn conflicting_origin(&self, path: &Path) -> Option<&str> {
         let key = PathBuf::from(path.to_string_lossy().to_ascii_lowercase());
-        let existing = if self.files.contains_key(&key) {
-            Some(key.as_path())
-        } else if let Some(file) = self.directories.get(&key) {
+        self.files.get(self.conflict_key(&key)?).map(String::as_str)
+    }
+
+    fn conflict_key<'a>(&'a self, key: &'a Path) -> Option<&'a Path> {
+        if self.files.contains_key(key) {
+            Some(key)
+        } else if let Some(file) = self.directories.get(key) {
             Some(file.as_path())
         } else {
             key.ancestors()
                 .skip(1)
                 .find(|ancestor| self.files.contains_key(*ancestor))
-        };
-        if let Some(existing) = existing {
+        }
+    }
+
+    pub(crate) fn insert(&mut self, path: &Path, origin: impl Into<String>) -> Result<()> {
+        ensure_relative(path)?;
+        let key = PathBuf::from(path.to_string_lossy().to_ascii_lowercase());
+        if let Some(existing) = self.conflict_key(&key) {
             return Err(BuildError::Collision {
                 path: path.to_owned(),
                 origin: origin.into(),

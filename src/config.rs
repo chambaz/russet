@@ -560,7 +560,7 @@ impl MarkdownCollection {
     /// match it.
     ///
     /// `T` receives every field except the ones that Russet reads: `title`,
-    /// `description`, `date`, `updated`, `slug`, `draft`, `search`, `tags` and `template`. Read the value
+    /// `description`, `date`, `updated`, `slug`, `aliases`, `draft`, `search`, `tags` and `template`. Read the value
     /// with [`ContentEntry::data`](crate::ContentEntry::data). Templates receive it as `page.data`. Without this call, the
     /// data is a [`Metadata`](crate::Metadata) map.
     ///

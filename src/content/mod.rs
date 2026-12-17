@@ -43,6 +43,9 @@ pub struct ContentEntry {
     pub description: Option<String>,
     /// The URL path of the entry in the application, such as `/blog/hello/`.
     pub permalink: String,
+    /// Former application paths that redirect to this entry in a static export.
+    #[serde(skip)]
+    pub aliases: Vec<String>,
     /// The publication date. Entries are sorted by it, newest first.
     pub date: Option<Date>,
     /// The date of the last change, for the sitemap and Atom feeds.
@@ -304,6 +307,12 @@ impl ContentRepository {
                         front_matter::parse(&text).map_err(|e| BuildError::content(path, e))?;
                     if matter.title.trim().is_empty() {
                         return Err(BuildError::content(path, "empty section title"));
+                    }
+                    if !matter.aliases.is_empty() {
+                        return Err(BuildError::content(
+                            path,
+                            "aliases require a collection entry, not _index.md",
+                        ));
                     }
                     if drafts || !(matter.draft || matter.date.is_some_and(|d| d > today)) {
                         let permalink = collection.page_path(1);
@@ -570,6 +579,7 @@ fn read_entry(
         updated: matter.updated,
         draft,
         searchable: matter.search.unwrap_or(true),
+        aliases: matter.aliases,
         tags: matter.tags,
         data,
         template: matter
