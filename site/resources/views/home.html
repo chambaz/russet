@@ -43,7 +43,8 @@ sitemap.xml'),
     );',
        'index.html
 posts/hello/index.html
-posts/second/index.html
+posts/first-light/index.html
+posts/field-notes/index.html
 rss.xml
 sitemap.xml'),
       ("inertia", "Inertia + React", "/docs/inertia/", "Build a React site",
@@ -67,9 +68,12 @@ sitemap.xml')
     {% endfor %}
     {% for id, label, href, action, code, output in examples %}
     <div id="panel-{{ id }}" class="mt-5 hidden text-left">
-      <div class="prose prose-site grid max-w-none gap-4 lg:grid-cols-5 [&_figure]:my-0 [&_pre]:mb-0">
-        <div class="min-w-0 lg:col-span-3">{{ ('```rust title="src/lib.rs"\n' ~ code ~ '\n```') | markdown }}</div>
-        <div class="min-w-0 lg:col-span-2">{{ ('```text title="Generated files · _site/"\n' ~ output ~ '\n```') | markdown }}</div>
+      <div class="prose prose-site grid max-w-none gap-4 {{ 'lg:grid-cols-[3fr_5fr_4fr]' if id == 'markdown' else 'lg:grid-cols-[3fr_2fr]' }} [&_figure]:my-0 [&_pre]:mb-0">
+        {% if id == "markdown" %}
+        <div class="min-w-0">{{ ('```text title="content/posts/"\nhello.md\nfirst-light.md\nfield-notes.md\n```') | markdown }}</div>
+        {% endif %}
+        <div class="min-w-0">{{ ('```rust title="src/lib.rs"\n' ~ code ~ '\n```') | markdown }}</div>
+        <div class="min-w-0">{{ ('```text title="Generated files · _site/"\n' ~ output ~ '\n```') | markdown }}</div>
       </div>
       <a href="{{ href }}" class="mt-4 inline-flex items-center gap-1 text-sm font-medium underline-offset-4 hover:underline">{{ action }} {{ icon("arrow-right", "size-4") }}</a>
     </div>
