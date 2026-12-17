@@ -144,6 +144,13 @@ sitemap.xml')
         </div>
         {% endfor %}
       </div>
+      <div class="mt-10 grid items-center gap-x-8 border-t pt-8 lg:grid-cols-2">
+        <div>
+          <h3 class="text-xl font-semibold">Using a coding agent?</h3>
+          <p class="mt-2 text-pretty text-muted-foreground">Install the <a href="/docs/installation/#optional-agent-skill" class="text-foreground underline underline-offset-4">Russet skill</a> to guide your agent through building and publishing your site.</p>
+        </div>
+        <div class="prose prose-site min-w-0 max-w-none [&_pre]:pr-12 [&_code]:whitespace-pre-wrap [&_code]:wrap-anywhere [&_button]:opacity-100">{{ '```sh\nnpx skills add chambaz/russet\n```' | markdown }}</div>
+      </div>
     </div>
   </section>
 </main>
