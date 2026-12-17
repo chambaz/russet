@@ -21,7 +21,7 @@ Russet publishes a [Laravel Rust](https://laravel.com/rust) application as a sta
 
 | Russet | Laravel Rust | Minimum Rust |
 |---|---|---|
-| 0.2.0 | 0.3.0 | 1.99 |
+| 0.3.0 | 0.3.0 | 1.99 |
 
 Try the [personal site](https://github.com/chambaz/russet/tree/main/examples/personal-site) with Cargo, or
 follow the [portfolio tutorial](https://www.russet.site/docs/tutorial/).
@@ -29,14 +29,14 @@ follow the [portfolio tutorial](https://www.russet.site/docs/tutorial/).
 Follow the [React and Inertia tutorial](https://www.russet.site/docs/inertia/) to add interactive pages.
 It renders public pages during the build and publishes HTML and navigation JSON
 for a static host. Pair the `inertia` feature with `russet-inertia`
-`0.2.0` and Inertia `3.8`. The portfolio uses the local browser package.
+`0.3.0` and Inertia `3.8`. The portfolio uses the local browser package.
 Builds fail on broken internal links by default. Use
 `fail_on_broken_links(false)` to publish with warnings.
 
 ## Quick start
 
 ```sh
-cargo install russet --version '=0.2.0' --locked --no-default-features
+cargo install russet --version '=0.3.0' --locked
 russet new notes
 cd notes
 cargo run -- russet:build
@@ -58,7 +58,7 @@ includes two React pages with a shared layout and a Markdown post rendered
 with MiniJinja. In `reader/`, run `cargo generate-lockfile`, `npm install`
 and `npm run export` with Node 24. See the generated README for preview and
 deployment commands. To upgrade an existing site, follow the
-[0.2.0 migration notes](https://github.com/chambaz/russet/blob/v0.2.0/CHANGELOG.md#020).
+[0.3.0 migration notes](https://github.com/chambaz/russet/blob/v0.3.0/CHANGELOG.md#030).
 
 ## Agent skill
 
@@ -75,7 +75,7 @@ Try asking: “Check why the links work locally but break when I publish under `
 Skip this section if you used `russet new`. Otherwise, add the package:
 
 ```sh
-cargo add russet@=0.2.0 --no-default-features
+cargo add russet@=0.3.0
 ```
 
 Register the service provider and select a public page:
@@ -143,5 +143,4 @@ Report security issues [privately](https://github.com/chambaz/russet/security/ad
 ## License
 
 Russet is [MIT licensed](https://github.com/chambaz/russet/blob/main/LICENSE).
-Dependencies retain their own licenses. For the published 0.2.0 release, the
-commands above disable default features to omit Giallo (EUPL-1.2).
+Dependencies retain their own licenses.

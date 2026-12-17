@@ -1,13 +1,26 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
-- **Migration:** Existing `aliases` lists, including those from Zola, now generate redirect pages. Invalid paths and output collisions fail the build. Check old URLs before upgrading, or rename the field to keep it as custom data.
-- Search preserves word and punctuation boundaries across inline Markdown. Thanks to Mark Mayo for [#49](https://github.com/chambaz/russet/pull/49).
-- Relative Markdown links to a unique visible `.md` source now use its published permalink. To link to a download with the same name, use a path starting with `/`.
-- Link checks, sitemap generation and SEO checks now ignore IDs and document metadata inside inert templates. Thanks to Mark Mayo for [#50](https://github.com/chambaz/russet/pull/50).
-- Find entries with `ContentRepository::by_path` and `by_permalink`. Navigate in collection order with `previous` and `next`, also available as `page.previous` and `page.next` in MiniJinja and Inertia entry pages.
+### Upgrade from 0.2
+
+Update `russet` to `0.3.0`. For Inertia sites, also run `npm install --save-exact russet-inertia@0.3.0`. Rebuild the site and run `russet:check` before publishing.
+
 - **Breaking:** Russet no longer bundles Giallo. Remove the `highlighting` Cargo feature, `Highlighting` imports, `syntax_highlighting` and `get_highlighting` calls, and links to `/giallo-light.css` and `/giallo-dark.css`. Code fences keep their escaped text, `language-*` classes, keyboard focus and captions. Style them in your application or run a highlighter after export. Sites that already use plain code blocks need no changes.
+- **Migration:** Existing `aliases` lists, including those from Zola, now generate redirect pages. Invalid paths and output collisions fail the build. Check old URLs before upgrading, or rename the field to keep it as custom data.
+- Relative Markdown links to a unique visible `.md` source now use its published permalink. To link to a download with the same name, use a path starting with `/`.
+
+### Collections and authoring
+
+- Link to a post with `[Guide](guide.md#install)`. Russet follows slug changes and preserves queries and fragments.
+- Set `aliases: ["/old-guide/"]` in an entry's front matter to publish a static redirect. `russet:make` checks for conflicts with other entries and aliases in the collection.
+- Find entries with `ContentRepository::by_path` and `by_permalink`. Navigate in collection order with `previous` and `next`, also available as `page.previous` and `page.next` in MiniJinja and Inertia entry pages.
+- Install the Russet agent skill with `npx skills add chambaz/russet`.
+
+### Fixes
+
+- Search preserves word and punctuation boundaries across inline Markdown. Thanks to Mark Mayo for [#49](https://github.com/chambaz/russet/pull/49).
+- Link checks, sitemap generation and SEO checks now ignore IDs and document metadata inside inert templates. Thanks to Mark Mayo for [#50](https://github.com/chambaz/russet/pull/50).
 
 ## 0.2.0
 
