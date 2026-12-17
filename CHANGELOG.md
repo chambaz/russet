@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- List old URLs in an entry's `aliases` front matter to export redirect pages. `aliases` is now reserved. Rename any custom field with that name before upgrading.
+- **Migration:** Existing `aliases` lists, including those from Zola, now generate redirect pages. Invalid paths and output collisions fail the build. Check old URLs before upgrading, or rename the field to keep it as custom data.
 - Search preserves word and punctuation boundaries across inline Markdown. Thanks to Mark Mayo for [#49](https://github.com/chambaz/russet/pull/49).
 - Relative Markdown links to a unique visible `.md` source now use its published permalink. To link to a download with the same name, use a path starting with `/`.
 - Link checks, sitemap generation and SEO checks now ignore IDs and document metadata inside inert templates. Thanks to Mark Mayo for [#50](https://github.com/chambaz/russet/pull/50).

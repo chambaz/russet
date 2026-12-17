@@ -449,19 +449,28 @@ impl OutputPaths {
         self.files.keys().cloned().collect()
     }
 
-    fn insert(&mut self, path: &Path, origin: impl Into<String>) -> Result<()> {
-        ensure_relative(path)?;
+    /// Return the origin of a conflicting output without reserving another file.
+    pub(crate) fn conflicting_origin(&self, path: &Path) -> Option<&str> {
         let key = PathBuf::from(path.to_string_lossy().to_ascii_lowercase());
-        let existing = if self.files.contains_key(&key) {
-            Some(key.as_path())
-        } else if let Some(file) = self.directories.get(&key) {
+        self.files.get(self.conflict_key(&key)?).map(String::as_str)
+    }
+
+    fn conflict_key<'a>(&'a self, key: &'a Path) -> Option<&'a Path> {
+        if self.files.contains_key(key) {
+            Some(key)
+        } else if let Some(file) = self.directories.get(key) {
             Some(file.as_path())
         } else {
             key.ancestors()
                 .skip(1)
                 .find(|ancestor| self.files.contains_key(*ancestor))
-        };
-        if let Some(existing) = existing {
+        }
+    }
+
+    pub(crate) fn insert(&mut self, path: &Path, origin: impl Into<String>) -> Result<()> {
+        ensure_relative(path)?;
+        let key = PathBuf::from(path.to_string_lossy().to_ascii_lowercase());
+        if let Some(existing) = self.conflict_key(&key) {
             return Err(BuildError::Collision {
                 path: path.to_owned(),
                 origin: origin.into(),

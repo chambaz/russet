@@ -99,7 +99,12 @@ impl Make {
         let (url, output) = output_path(&collection.entry_path(&slug))?;
         let dest = base.join(&path);
         let parent = dest.parent().expect("entry has a file name");
-        let source = self.source(base, collection, &path, title, &slug)?;
+        let (source, aliases) = self.source(base, collection, &path, title, &slug)?;
+        let mut proposed = crate::plan::OutputPaths::default();
+        proposed.insert(&output, &url)?;
+        for alias in aliases {
+            proposed.insert(&output_path(&alias)?.1, format!("alias {alias}"))?;
+        }
         // Different folders and flat/bundle pairs can share a URL. Keep the
         // collection locked from the conflict scan through installation.
         let root = base.canonicalize()?.join(&collection.directory);
@@ -108,7 +113,7 @@ impl Make {
         if self.bundle && parent.try_exists()? && fs::read_dir(parent)?.next().is_some() {
             return Err(BuildError::content(&path, "bundle directory is not empty"));
         }
-        check_conflicts(base, collection, &path, &output)?;
+        check_conflicts(base, collection, &path, &proposed)?;
         fs::create_dir_all(parent).map_err(|e| BuildError::file(&path, e))?;
         // Never expose a partial entry to discovery or replace a competing writer.
         let builder = &mut tempfile::Builder::new();
@@ -132,7 +137,7 @@ impl Make {
         path: &Path,
         title: &str,
         slug: &str,
-    ) -> Result<String> {
+    ) -> Result<(String, Vec<String>)> {
         let date = ZonedDateTime::now().date();
         let draft = !self.publish;
         let stub = Path::new("resources/stubs/russet").join(format!("{}.md", collection.name));
@@ -180,7 +185,7 @@ impl Make {
                 format!("{e}. Check the fields in {}", stub.display()),
             )
         })?;
-        Ok(source)
+        Ok((source, matter.aliases))
     }
 
     fn destination(&self, collection: &MarkdownCollection, title: &str) -> Result<PathBuf> {
@@ -302,7 +307,7 @@ fn check_conflicts(
     base: &Path,
     collection: &MarkdownCollection,
     path: &Path,
-    output: &Path,
+    proposed: &crate::plan::OutputPaths,
 ) -> Result<()> {
     let root = base.join(&collection.directory);
     if !root.try_exists()? {
@@ -330,19 +335,22 @@ fn check_conflicts(
             .slug
             .unwrap_or_else(|| source_slug(&root, other, collection));
         let (_, existing) = output_path(&collection.entry_path(&slug))?;
-        if existing
-            .as_os_str()
-            .eq_ignore_ascii_case(output.as_os_str())
-            || existing.starts_with(output)
-            || output.starts_with(&existing)
-        {
+        let owner = other.strip_prefix(base).unwrap_or(other).display();
+        if let Some(origin) = proposed.conflicting_origin(&existing) {
             return Err(BuildError::content(
                 path,
                 format!(
-                    "slug {slug:?} already belongs to {}. Choose another title or pass --slug",
-                    other.strip_prefix(base).unwrap_or(other).display()
+                    "{origin} conflicts with slug {slug:?} in {owner}. Choose another slug or change the alias"
                 ),
             ));
+        }
+        for alias in matter.aliases {
+            if let Some(origin) = proposed.conflicting_origin(&output_path(&alias)?.1) {
+                return Err(BuildError::content(
+                    path,
+                    format!("{origin} conflicts with alias {alias:?} in {owner}"),
+                ));
+            }
         }
     }
     Ok(())
@@ -506,6 +514,44 @@ mod tests {
             assert!(make(temp.path(), &c, &[title]).is_err(), "{title}");
         }
         assert!(!temp.path().join("content").exists());
+    }
+
+    #[test]
+    fn aliases_reserve_paths_before_writing_a_new_entry() {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path();
+        let c = MarkdownCollection::new("posts");
+        let (path, _) = make(base, &c, &["First"]).unwrap();
+        fs::write(
+            base.join(path),
+            "---\ntitle: First\ndraft: true\naliases: [/posts/OLD/, /posts/%61rchive/]\n---\n",
+        )
+        .unwrap();
+        for title in ["Old", "Archive"] {
+            let error = make(base, &c, &[title, "--publish"])
+                .unwrap_err()
+                .to_string();
+            assert!(
+                error.contains("first.md") && error.contains("alias"),
+                "{error}"
+            );
+        }
+        assert_eq!(fs::read_dir(base.join("content/posts")).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn stub_aliases_cannot_replace_existing_or_new_outputs() {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path();
+        let c = MarkdownCollection::new("posts");
+        make(base, &c, &["First"]).unwrap();
+        let stub = base.join("resources/stubs/russet/posts.md");
+        fs::create_dir_all(stub.parent().unwrap()).unwrap();
+        for aliases in ["/posts/first/", "/posts/new/", "/old/, /old/index.html"] {
+            fs::write(&stub, format!("---\ntitle: {{{{ title }}}}\ndate: {{{{ date }}}}\ndraft: {{{{ draft }}}}\naliases: [{aliases}]\n---\n")).unwrap();
+            assert!(make(base, &c, &["New"]).is_err(), "{aliases}");
+            assert!(!base.join("content/posts/new.md").exists());
+        }
     }
 
     #[test]

@@ -115,7 +115,7 @@ In TOML, use `aliases = ["/quickstart/", "/docs/intro.html"]`. Omit the deployme
 
 Each alias produces a [redirect page](/docs/routes/#what-a-route-can-return) that points directly to the entry. Its script preserves the visitor's query and fragment. Aliases do not create Laravel routes. Test them with `russet:serve` after a build. They follow the entry's draft visibility and do not create extra search results, feed entries or sitemap URLs.
 
-`aliases` is now a reserved field on entries. Rename any custom field with that name before upgrading. A listing introduction (`_index.md`) cannot declare aliases.
+**Upgrading or migrating from Zola:** Russet now reads existing `aliases` values as redirects instead of custom data. Review those paths before publishing. Run `russet:list` to see the generated redirects. Rename the field if you want to keep it as custom data. A listing introduction (`_index.md`) cannot declare aliases.
 
 ## Drafts
 

@@ -85,5 +85,5 @@ Use each placeholder once, as the complete unquoted value of its own top-level f
 
 - **Unknown collection:** use its registered name, not its directory or URL. The portfolio tutorial registers `blog` instead of `posts`.
 - **Invalid filename:** keep the original title and pass an explicit slug such as `--slug cafe`. Use lowercase ASCII letters, digits and single hyphens between words. Avoid reserved names, hidden folders, symlinks and `..`. Use `--bundle` for `index.md`.
-- **Duplicate slug:** check drafts, scheduled posts, bundles and explicit front matter slugs. Choose another slug. Russet never overwrites a file. Run `russet:check` to detect conflicts with application routes.
+- **URL conflict:** `russet:make` checks the new entry and its aliases against slugs and aliases in the same collection, including drafts and scheduled posts. Choose another slug or update the aliases. Russet never overwrites a file. Run `russet:check` to detect conflicts with other collections, assets and application routes.
 - **Missing field:** add the field to the collection stub or write the entry [by hand](/docs/collections/#front-matter). Fix an invalid stub before trying again.
