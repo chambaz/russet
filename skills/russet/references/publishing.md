@@ -1,16 +1,14 @@
 # Validation and deployment
 
-Use the actual public URL, including its mount. For example, for a template site at `https://example.org/notes`:
+Build the project's assets first. For Inertia, run `russet:list`, `russet:check` and `russet:build` through the renderer wrapper. For MiniJinja, use the following commands with the actual public URL, including its mount:
 
 ```sh
-export APP_URL=https://example.org/notes
-cargo run --locked -- russet:list
-cargo run --locked -- russet:check --seo --json
-cargo run --locked -- russet:build --timings
+export APP_URL=https://example.org/notes &&
+cargo run --locked -- russet:list &&
+cargo run --locked -- russet:check --seo --json &&
+cargo run --locked -- russet:build --timings &&
 cargo run --locked -- russet:serve --port 4400
 ```
-
-Run the project's asset build first. For Inertia use the renderer wrapper. Stop on a failed check and inspect the error before building.
 
 ## Read the results
 

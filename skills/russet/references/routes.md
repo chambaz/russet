@@ -2,7 +2,7 @@
 
 ## New project
 
-Use the requested published version of the standalone CLI. `russet new` pins the starter to the CLI version. For the latest published version:
+`russet new` pins the starter to the CLI version, so install the version you want. This example uses the latest release:
 
 ```sh
 cargo install russet --locked --no-default-features
@@ -31,7 +31,7 @@ Register the corresponding public GET handler in Laravel. `.route("/about")` sel
 
 ## A route works in development but is missing from the export
 
-1. Run `cargo run --locked -- russet:list` and look for the concrete path.
+1. Look for the concrete path in `cargo run --locked -- russet:list`. For the Inertia starter, use `npm run render -- cargo run --release --locked -- russet:list` instead. Use the same wrapper for checks and builds.
 2. For a fixed set of parameter values, use `.routes_from("/projects/{slug}", ["rust", "laravel"])`. For data-driven paths, implement `RouteProvider::paths` and register the provider with `.route_provider(...)`. Return concrete application paths without the deployment prefix.
 3. Check the handler response. A sign-in redirect can become a public redirect page. Keep authenticated pages and request-time mutations on a live server.
 4. Recheck the list and build. Inspect the generated page, including its title and destination links.
