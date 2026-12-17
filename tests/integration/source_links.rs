@@ -1,6 +1,28 @@
 use super::*;
 
 #[tokio::test]
+async fn email_autolinks_are_not_source_links_even_when_a_filename_matches() {
+    let tmp = tempfile::tempdir().unwrap();
+    write_files(
+        tmp.path(),
+        &[
+            (
+                "content/blog/start.md",
+                "---\ntitle: Start\n---\n<team@example.md> [Team](team@example.md)",
+            ),
+            (
+                "content/blog/team@example.md",
+                "---\ntitle: Team\nslug: team\n---\n",
+            ),
+        ],
+    );
+    build(&application(tmp.path(), &[], true)).await.unwrap();
+    let html = read(tmp.path(), "_site/blog/start/index.html");
+    assert!(html.contains(r#"href="mailto:team@example.md""#), "{html}");
+    assert!(html.contains(r#"href="/blog/team/""#), "{html}");
+}
+
+#[tokio::test]
 async fn source_links_follow_permalinks_before_mount_and_feed_rewriting() {
     let tmp = tempfile::tempdir().unwrap();
     write_files(

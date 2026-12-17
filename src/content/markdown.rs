@@ -1,6 +1,6 @@
 //! Markdown to HTML conversion.
 use crate::Result;
-use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd, html};
+use pulldown_cmark::{CodeBlockKind, Event, LinkType, Options, Parser, Tag, TagEnd, html};
 use serde::Serialize;
 use std::collections::{HashMap, hash_map::Entry};
 
@@ -68,7 +68,12 @@ impl Markdown {
         options.set(Options::ENABLE_SMART_PUNCTUATION, self.smart_punctuation);
         let mut events = Parser::new_ext(markdown, options).map(|event| {
             let mut event = self.sanitize(event);
-            if let Event::Start(Tag::Link { dest_url, .. }) = &mut event
+            if let Event::Start(Tag::Link {
+                link_type,
+                dest_url,
+                ..
+            }) = &mut event
+                && !matches!(link_type, LinkType::Email | LinkType::Autolink)
                 && let Some(url) = resolve(dest_url)
             {
                 *dest_url = url.into();
