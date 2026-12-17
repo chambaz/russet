@@ -60,6 +60,16 @@ and `npm run export` with Node 24. See the generated README for preview and
 deployment commands. To upgrade an existing site, follow the
 [0.2.0 migration notes](https://github.com/chambaz/russet/blob/v0.2.0/CHANGELOG.md#020).
 
+## Agent skill
+
+Install the [Russet skill](https://github.com/chambaz/russet/tree/main/skills/russet) from your application directory:
+
+```sh
+npx skills add chambaz/russet
+```
+
+Try asking: “Check why the links work locally but break when I publish under `/notes/`.”
+
 ## Existing Laravel Rust application
 
 Skip this section if you used `russet new`. Otherwise, add the package:

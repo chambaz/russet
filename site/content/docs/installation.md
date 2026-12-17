@@ -26,7 +26,17 @@ Open [the first post](http://127.0.0.1:4400/posts/hello/). You should see **Firs
 
 Next, [create and preview a Markdown draft](/docs/creating-content/).
 
-Change the title in `content/posts/hello.md`, run `cargo run --locked -- russet:build` and preview again. Check both the home page and the post. Continue to [Project structure](/docs/structure/). The rest of this page covers existing applications.
+Change the title in `content/posts/hello.md`, run `cargo run --locked -- russet:build` and preview again. Check both the home page and the post. Continue to [Project structure](/docs/structure/).
+
+## Optional agent skill
+
+You can install the skill in a new or existing project. The `npx` installer requires Node.js and npm. From your application directory, run:
+
+```sh
+npx skills add chambaz/russet
+```
+
+Select your coding agent when prompted. The [skill](https://github.com/chambaz/russet/tree/main/skills/russet) includes guides for route export, Markdown, templates, Inertia and deployment. Try asking your agent to add a draft to a collection and verify that it stays out of the public build.
 
 ## Requirements
 
