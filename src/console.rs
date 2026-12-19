@@ -313,10 +313,7 @@ pub async fn serve(
     config.validate()?;
     let root = app.config().app.base_path.join(config.output_for(drafts));
     if !root.join(MANIFEST).is_file() {
-        return Err(laravel::Error::msg(format!(
-            "{} has no build. Run russet:build first",
-            root.display()
-        )));
+        return Err(laravel::Error::msg(no_build(&root, drafts)));
     }
     let site = SiteUrl::parse(&app.config().app.url)?;
     let router = preview(&root, site.prefix());
@@ -335,6 +332,15 @@ pub async fn serve(
         })
         .await?;
     Ok(())
+}
+
+/// Names the build command that writes the missing output directory.
+fn no_build(root: &std::path::Path, drafts: bool) -> String {
+    let flag = if drafts { " --drafts" } else { "" };
+    format!(
+        "{} has no build. Run russet:build{flag} first",
+        root.display()
+    )
 }
 
 fn preview(root: &std::path::Path, prefix: &str) -> axum::Router {
@@ -386,6 +392,20 @@ mod tests {
                 "Missing"
             );
         }
+    }
+
+    #[test]
+    fn missing_build_names_the_build_command() {
+        use std::path::Path;
+
+        assert_eq!(
+            no_build(Path::new("_site"), false),
+            "_site has no build. Run russet:build first"
+        );
+        assert_eq!(
+            no_build(Path::new("_site-drafts"), true),
+            "_site-drafts has no build. Run russet:build --drafts first"
+        );
     }
 
     #[test]
