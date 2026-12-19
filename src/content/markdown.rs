@@ -45,6 +45,14 @@ pub(crate) struct Markdown {
 }
 
 impl Markdown {
+    /// The extensions for pages and search. Smart punctuation is a separate site setting.
+    pub(crate) const OPTIONS: Options = Options::ENABLE_TABLES
+        .union(Options::ENABLE_STRIKETHROUGH)
+        .union(Options::ENABLE_TASKLISTS)
+        .union(Options::ENABLE_FOOTNOTES)
+        .union(Options::ENABLE_HEADING_ATTRIBUTES)
+        .union(Options::ENABLE_GFM);
+
     /// Converts Markdown to HTML.
     ///
     /// Each heading gets an `id` from its text, unless it has one, such as `## Install {#setup}`.
@@ -59,12 +67,7 @@ impl Markdown {
         markdown: &str,
         resolve: impl Fn(&str) -> Option<String>,
     ) -> Result<Document> {
-        let mut options = Options::ENABLE_TABLES
-            | Options::ENABLE_STRIKETHROUGH
-            | Options::ENABLE_TASKLISTS
-            | Options::ENABLE_FOOTNOTES
-            | Options::ENABLE_HEADING_ATTRIBUTES
-            | Options::ENABLE_GFM;
+        let mut options = Self::OPTIONS;
         options.set(Options::ENABLE_SMART_PUNCTUATION, self.smart_punctuation);
         let mut events = Parser::new_ext(markdown, options).map(|event| {
             let mut event = self.sanitize(event);

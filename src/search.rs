@@ -1,6 +1,6 @@
 //! A static JSON document list for client-side search.
 use crate::{BuildError, ContentRepository, Result, RussetConfig, site::SiteUrl};
-use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 use std::{collections::BTreeSet, fmt, sync::Arc};
 
 /// One public result in the search index.
@@ -178,13 +178,9 @@ impl Search {
 }
 
 fn plain_text(markdown: &str) -> String {
-    let options = Options::ENABLE_TABLES
-        | Options::ENABLE_HEADING_ATTRIBUTES
-        | Options::ENABLE_FOOTNOTES
-        | Options::ENABLE_STRIKETHROUGH;
     let mut text = String::new();
     let mut separator = Separator::None;
-    for event in Parser::new_ext(markdown, options) {
+    for event in Parser::new_ext(markdown, crate::content::Markdown::OPTIONS) {
         match event {
             Event::Text(value) | Event::Code(value) => {
                 push_text(&mut text, &mut separator, &value);
@@ -331,5 +327,20 @@ mod tests {
             plain_text("Intro\n\n```rust\nlet x = 1;\n```\n\nOutro"),
             "Intro let x = 1; Outro"
         );
+    }
+
+    #[test]
+    fn indexes_rendered_extensions_as_plain_text() {
+        assert_eq!(
+            plain_text("- [x] Ship it\n- [ ] Test it"),
+            "Ship it Test it"
+        );
+        assert_eq!(plain_text("> [!NOTE]\n> Read this."), "Read this.");
+    }
+
+    #[test]
+    fn keeps_typed_quotes_dashes_and_ellipses() {
+        let text = r#"It's "quoted" -- and more..."#;
+        assert_eq!(plain_text(text), text);
     }
 }
