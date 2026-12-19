@@ -157,7 +157,7 @@ MarkdownCollection::new("blog")
     .taxonomy(Taxonomy::new("categories").path("/topics/").views("blog.topics", "blog.topic"))
 ```
 
-The URL of a term is its name in lowercase, with `-` for spaces: `Laravel Rust` is `/tags/laravel-rust/`. Two spellings with the same URL, such as `Rust` and `rust`, fail the build; use one spelling.
+The URL of a term is its name in lowercase, with `-` for spaces: `Laravel Rust` is `/tags/laravel-rust/`. Two spellings with the same URL, such as `Rust` and `rust`, fail the build; use one spelling. A term that cannot be a file name, such as `CI/CD` or `*nix`, fails the build; rename it.
 
 Term pages have pages of the size that `.paginate()` sets: page 2 of `rust` is `/tags/rust/page/2/`. Even in previews, only published entries contribute to taxonomy pages, counts and links. Drafts and future entries retain their raw `page.tags` and custom data, but each list in `page.terms` is empty. See [Templates](/docs/templates/#taxonomy-pages) for the variables.
 
