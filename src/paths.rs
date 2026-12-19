@@ -1,5 +1,6 @@
 //! Validation and mapping of URL paths and filesystem paths.
 use crate::{BuildError, Result};
+use laravel::str::Str;
 use std::{
     fs,
     path::{Component, Path, PathBuf},
@@ -176,6 +177,16 @@ pub(crate) fn valid_slug(value: &str) -> bool {
         && value
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// Returns a hint for a value that is not a valid slug, such as `Try "my-post"` for `My Post`.
+pub(crate) fn slug_hint(value: &str) -> String {
+    let slug = value.slug();
+    if valid_slug(&slug) {
+        format!("Try {slug:?}")
+    } else {
+        "Use lowercase ASCII letters, numbers or hyphens".into()
+    }
 }
 
 #[cfg(test)]

@@ -2,7 +2,7 @@
 use super::{front_matter, source_slug};
 use crate::{
     BuildError, MarkdownCollection, Result, RussetConfig,
-    paths::{ensure_no_symlink, ensure_relative, output_path, valid_slug},
+    paths::{ensure_no_symlink, ensure_relative, output_path, slug_hint, valid_slug},
     site::SiteUrl,
 };
 use jiff::{ZonedDateTime, civil::Date};
@@ -278,7 +278,11 @@ fn fill(
             };
             output.push_str(&line.replacen(&token, &replacement, 1));
         } else if line.contains("{{") {
-            return Err(format!("unsupported placeholder: {}", line.trim()));
+            return Err(format!(
+                "unsupported placeholder: {}. Only these top-level fields take placeholders: {}",
+                line.trim(),
+                fields.map(|(name, _)| name).join(", ")
+            ));
         } else {
             output.push_str(line);
         }
@@ -287,15 +291,10 @@ fn fill(
 }
 
 fn validate_segment(value: &str, flag: &str) -> Result<()> {
-    let normalized = value.slug();
-    if !valid_slug(value) || normalized != value {
-        let help = if valid_slug(&normalized) {
-            format!("Try {normalized:?}")
-        } else {
-            format!("Use {flag} with lowercase ASCII letters, numbers or hyphens")
-        };
+    if !valid_slug(value) || value.slug() != value {
         return Err(BuildError::InvalidArgument(format!(
-            "invalid {flag} segment {value:?}. {help}"
+            "invalid {flag} segment {value:?}. {}",
+            slug_hint(value)
         )));
     }
     Ok(())
@@ -392,6 +391,13 @@ mod tests {
             fs::write(&stub, bad).unwrap();
             assert!(make(base, &c, &args).is_err());
         }
+        fs::write(
+            &stub,
+            template.replace("servings: 4", "author: {{ author }}"),
+        )
+        .unwrap();
+        let error = make(base, &c, &args).unwrap_err().to_string();
+        assert!(error.contains("title, date, draft"), "{error}");
         fs::write(&stub, template).unwrap();
         assert!(make(base, &c, &["Bread", "--format", "toml"]).is_err());
         assert!(!base.join("content").exists());
@@ -512,6 +518,13 @@ mod tests {
         }
         for title in ["", "x\ny", "Index", "!!!", "NUL"] {
             assert!(make(temp.path(), &c, &[title]).is_err(), "{title}");
+        }
+        for (slug, hint) in [
+            ("Not_Canonical", r#"Try "not-canonical""#),
+            ("!!!", "Use lowercase ASCII letters, numbers or hyphens"),
+        ] {
+            let error = make(temp.path(), &c, &["Hello", "--slug", slug]).unwrap_err();
+            assert!(error.to_string().contains(hint), "{error}");
         }
         assert!(!temp.path().join("content").exists());
     }

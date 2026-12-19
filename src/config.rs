@@ -2,7 +2,7 @@
 use crate::{
     BuildError, BuildTask, Feed, Metadata, Result, RouteProvider, Taxonomy,
     content::DataType,
-    paths::{ensure_relative, valid_slug, validate_url_path},
+    paths::{ensure_relative, slug_hint, valid_slug, validate_url_path},
 };
 use serde::{Serialize, de::DeserializeOwned};
 use std::{
@@ -303,8 +303,10 @@ impl RussetConfig {
         for value in values {
             let value = value.as_ref();
             if !valid_slug(value) {
-                self.invalid
-                    .push(format!("routes_from value {value:?} is not a valid slug"));
+                self.invalid.push(format!(
+                    "routes_from value {value:?} is not a valid slug. {}",
+                    slug_hint(value)
+                ));
             }
             self.routes.push(pattern.replace("{slug}", value));
         }
@@ -690,7 +692,8 @@ impl MarkdownCollection {
         }
         if !valid_slug(name) {
             return Err(BuildError::config(format!(
-                "invalid collection name {name:?}"
+                "invalid collection name {name:?}. {}",
+                slug_hint(name)
             )));
         }
         ensure_relative(&self.directory)?;
@@ -818,6 +821,10 @@ mod tests {
             c.routes_from("/projects/{slug}", ["a/b"]);
         });
         assert!(value.contains("a/b"), "{value}");
+        let hint = error(|c| {
+            c.routes_from("/projects/{slug}", ["My Project"]);
+        });
+        assert!(hint.contains(r#"Try "my-project""#), "{hint}");
     }
 
     #[test]
@@ -924,6 +931,10 @@ mod tests {
             duplicate.contains("duplicate collection blog"),
             "{duplicate}"
         );
+        let name = error(|c| {
+            c.collection(MarkdownCollection::new("My Posts"));
+        });
+        assert!(name.contains(r#"Try "my-posts""#), "{name}");
     }
 
     #[test]
