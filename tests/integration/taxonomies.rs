@@ -192,3 +192,18 @@ async fn two_spellings_of_one_term_fail_the_build() {
         "{message}"
     );
 }
+
+#[tokio::test]
+async fn terms_that_cannot_be_file_names_fail_the_build() {
+    let t = tempfile::tempdir().unwrap();
+    write_post(t.path(), "one.md", "title: One\ntags: [CI/CD]");
+    let error = BuildService
+        .check(&tagged_blog(t.path(), 10), &BuildOptions::default())
+        .await
+        .unwrap_err();
+    let message = error.to_string();
+    assert!(
+        message.contains("one.md") && message.contains("\"CI/CD\"") && message.contains("tags"),
+        "{message}"
+    );
+}

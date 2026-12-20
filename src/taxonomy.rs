@@ -139,7 +139,12 @@ impl Taxonomy {
                 continue;
             }
             let permalink = self.term_path(&slug);
-            validate_url_path(&permalink)?;
+            validate_url_path(&permalink).map_err(|_| {
+                BuildError::Other(format!(
+                    "the term {name:?} of {} has the invalid export path {permalink}; rename the term",
+                    self.name
+                ))
+            })?;
             if names.len() > 1 {
                 seen.insert(slug.clone(), links.len());
             }
@@ -204,7 +209,26 @@ mod tests {
         assert_eq!(paths, ["/tags/rust/", "/tags/axum/"]);
         let error = tags.links(&names(&["Rust", "rust"])).unwrap_err();
         assert!(error.to_string().contains("/tags/rust/"), "{error}");
-        assert!(tags.links(&names(&["a/b"])).is_err());
+    }
+
+    #[test]
+    fn terms_that_cannot_be_file_names_fail() {
+        let tags = Taxonomy::new("tags");
+        let topics = Taxonomy::new("categories").path("/topics/");
+        for (taxonomy, term, url) in [
+            (&tags, "CI/CD", "/tags/ci%2Fcd/"),
+            (&tags, "*nix", "/tags/%2Anix/"),
+            (&topics, "CI/CD", "/topics/ci%2Fcd/"),
+        ] {
+            let error = taxonomy.links(&[term.to_owned()]).unwrap_err().to_string();
+            let named = format!("{term:?} of {}", taxonomy.name);
+            assert!(
+                error.contains(&named) && error.contains(url) && error.contains("rename"),
+                "{error}"
+            );
+        }
+        let links = tags.links(&["C#".to_owned()]).unwrap();
+        assert_eq!(links[0].permalink, "/tags/c%23/");
     }
 
     #[test]
