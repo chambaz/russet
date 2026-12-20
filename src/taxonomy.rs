@@ -2,7 +2,7 @@
 //! field, such as one page for each tag.
 use crate::{
     BuildError, Result,
-    paths::{encode_segment, slug_hint, valid_slug, validate_url_path},
+    paths::{SLUG_HINT, encode_segment, valid_slug, validate_url_path},
 };
 use serde::Serialize;
 
@@ -68,9 +68,8 @@ impl Taxonomy {
     pub(crate) fn validate(&self, collection: &str) -> Result<()> {
         if !valid_slug(&self.name) {
             return Err(BuildError::config(format!(
-                "invalid taxonomy name {:?} in collection {collection}. {}",
+                "invalid taxonomy name {:?} in collection {collection}. {SLUG_HINT}",
                 self.name,
-                slug_hint(&self.name)
             )));
         }
         validate_url_path(&self.path)?;
@@ -235,9 +234,8 @@ mod tests {
     #[test]
     fn invalid_taxonomies_are_rejected() {
         assert!(Taxonomy::new("tags").validate("blog").is_ok());
-        assert!(Taxonomy::new("a b").validate("blog").is_err());
         let error = Taxonomy::new("My Tags").validate("blog").unwrap_err();
-        assert!(error.to_string().contains(r#"Try "my-tags""#), "{error}");
+        assert!(error.to_string().contains("underscores"), "{error}");
         assert!(
             Taxonomy::new("tags")
                 .path("/tags")

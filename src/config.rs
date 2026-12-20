@@ -2,7 +2,7 @@
 use crate::{
     BuildError, BuildTask, Feed, Metadata, Result, RouteProvider, Taxonomy,
     content::DataType,
-    paths::{ensure_relative, slug_hint, valid_slug, validate_url_path},
+    paths::{SLUG_HINT, ensure_relative, valid_slug, validate_url_path},
 };
 use serde::{Serialize, de::DeserializeOwned};
 use std::{
@@ -304,8 +304,7 @@ impl RussetConfig {
             let value = value.as_ref();
             if !valid_slug(value) {
                 self.invalid.push(format!(
-                    "routes_from value {value:?} is not a valid slug. {}",
-                    slug_hint(value)
+                    "routes_from value {value:?} is not a valid slug. {SLUG_HINT}"
                 ));
             }
             self.routes.push(pattern.replace("{slug}", value));
@@ -692,8 +691,7 @@ impl MarkdownCollection {
         }
         if !valid_slug(name) {
             return Err(BuildError::config(format!(
-                "invalid collection name {name:?}. {}",
-                slug_hint(name)
+                "invalid collection name {name:?}. {SLUG_HINT}"
             )));
         }
         ensure_relative(&self.directory)?;
@@ -822,9 +820,12 @@ mod tests {
         });
         assert!(value.contains("a/b"), "{value}");
         let hint = error(|c| {
-            c.routes_from("/projects/{slug}", ["My Project"]);
+            c.routes_from("/releases/{slug}", ["v1.2"]);
         });
-        assert!(hint.contains(r#"Try "my-project""#), "{hint}");
+        assert!(
+            hint.contains("v1.2") && hint.contains("ASCII letters") && !hint.contains("v12"),
+            "{hint}"
+        );
     }
 
     #[test]
@@ -934,7 +935,10 @@ mod tests {
         let name = error(|c| {
             c.collection(MarkdownCollection::new("My Posts"));
         });
-        assert!(name.contains(r#"Try "my-posts""#), "{name}");
+        assert!(
+            name.contains("My Posts") && name.contains("underscores"),
+            "{name}"
+        );
     }
 
     #[test]
