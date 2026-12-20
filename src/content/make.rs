@@ -278,7 +278,11 @@ fn fill(
             };
             output.push_str(&line.replacen(&token, &replacement, 1));
         } else if line.contains("{{") {
-            return Err(format!("unsupported placeholder: {}", line.trim()));
+            return Err(format!(
+                "unsupported placeholder: {}. Only these top-level fields take placeholders: {}",
+                line.trim(),
+                fields.map(|(name, _)| name).join(", ")
+            ));
         } else {
             output.push_str(line);
         }
@@ -392,6 +396,13 @@ mod tests {
             fs::write(&stub, bad).unwrap();
             assert!(make(base, &c, &args).is_err());
         }
+        fs::write(
+            &stub,
+            template.replace("servings: 4", "author: {{ author }}"),
+        )
+        .unwrap();
+        let error = make(base, &c, &args).unwrap_err().to_string();
+        assert!(error.contains("title, date, draft"), "{error}");
         fs::write(&stub, template).unwrap();
         assert!(make(base, &c, &["Bread", "--format", "toml"]).is_err());
         assert!(!base.join("content").exists());

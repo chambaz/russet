@@ -178,6 +178,8 @@ pub(crate) fn valid_slug(value: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
+pub(crate) const SLUG_HINT: &str = "Use ASCII letters, digits, hyphens or underscores";
+
 #[cfg(test)]
 mod tests {
     use super::*;
