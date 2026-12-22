@@ -84,7 +84,16 @@ impl RevalidationCache {
     ///
     /// Invalidation is process-local. A deploy spanning multiple instances
     /// must use a shared cache and distributed invalidation mechanism.
-    pub fn invalidate(&self, key: &str) -> bool {
+    pub async fn invalidate(&self, key: &str) -> bool {
+        let lock = {
+            let mut locks = self.locks.lock().unwrap_or_else(|e| e.into_inner());
+            locks.entry(key.to_owned())
+                .or_insert_with(|| Arc::new(AsyncMutex::new(())))
+                .clone()
+        };
+        // Wait for an in-flight regeneration before invalidating so it cannot
+        // reinsert an obsolete snapshot after this method returns.
+        let _guard = lock.lock().await;
         self.entries.lock().unwrap_or_else(|e| e.into_inner()).remove(key).is_some()
     }
 
@@ -138,8 +147,8 @@ mod tests {
                 Ok::<_, ()>(page(key))
             }).await.unwrap();
         }
-        assert!(cache.invalidate("/a/"));
-        assert!(!cache.invalidate("/a/"));
+        assert!(cache.invalidate("/a/").await);
+        assert!(!cache.invalidate("/a/").await);
         assert!(cache.fresh("/a/").is_none());
         assert!(cache.fresh("/b/").is_some());
     }
