@@ -17,7 +17,9 @@ use tokio::sync::Mutex as AsyncMutex;
 /// Never cache private or user-specific page data.
 #[derive(Debug, Clone)]
 pub struct PageSnapshot {
+    /// Complete public HTML response bytes. Never include per-user data.
     pub html: Vec<u8>,
+    /// Matching, public Inertia navigation JSON, if the page uses Inertia.
     pub inertia_json: Option<Vec<u8>>,
 }
 
@@ -37,6 +39,7 @@ struct Entry {
 }
 
 impl RevalidationCache {
+    /// Create an empty in-memory cache for a bounded set of public routes.
     pub fn new() -> Self {
         Self::default()
     }
