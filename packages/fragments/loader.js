@@ -36,12 +36,12 @@ export function mountFragments(root = document, { base = document.documentElemen
   const finished = Promise.all([...nodes].map(async (element) => {
     if (loaded.has(element)) return
     loaded.add(element)
-    const original = element.textContent
     try {
       const url = destination(element.dataset.russetFragment, base)
       const response = await fetch(url, {
         method: 'GET',
         credentials: 'same-origin',
+        cache: 'no-store',
         redirect: 'error',
         signal: controller.signal,
         headers: { Accept: 'text/html', 'X-Russet-Fragment': '1' },
@@ -51,17 +51,20 @@ export function mountFragments(root = document, { base = document.documentElemen
       }
       // Only insert HTML from your trusted Laravel endpoint. Never use this
       // loader to display user-supplied or third-party raw HTML.
+      const html = await response.text()
+      if (html.length > 262144) throw new Error('Fragment exceeds 256 KiB character limit')
       const template = document.createElement('template')
-      template.innerHTML = await response.text()
+      template.innerHTML = html
       if (controller.signal.aborted) return
       element.replaceChildren(template.content.cloneNode(true))
+      delete element.dataset.russetFragmentError
       element.removeAttribute('aria-busy')
       element.dispatchEvent(new CustomEvent('russet:fragment-loaded', { bubbles: true }))
     } catch (error) {
       if (controller.signal.aborted) return
       element.removeAttribute('aria-busy')
       element.dataset.russetFragmentError = 'true'
-      element.textContent = original
+      loaded.delete(element)
       element.dispatchEvent(new CustomEvent('russet:fragment-error', { bubbles: true, detail: error }))
     }
   }))
