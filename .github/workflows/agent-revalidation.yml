@@ -24,5 +24,6 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add src/revalidation.rs src/lib.rs Cargo.toml
             git commit -m "Format revalidation implementation"
-            git push
+            git pull --rebase origin agent/selective-revalidation
+            git push origin HEAD:refs/heads/agent/selective-revalidation
           fi
