@@ -57,7 +57,7 @@ test('mounts only explicitly marked, same-origin fragments', async () => {
 })
 
 test('invalid paths cannot trigger a network request', async () => {
-  const { element, calls, root } = harness('//external.example/leak')
+  const { element, calls, root } = harness('/account/%2e%2e/private')
   await mountFragments(root).finished
   assert(!calls.some(x => x.url))
   assert.equal(element.dataset.russetFragmentError, 'true')
