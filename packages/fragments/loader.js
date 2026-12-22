@@ -24,16 +24,16 @@ function destination(path, base) {
 }
 
 /**
- * Enhance inert fragment placeholders, returning an AbortController.
+ * Enhance inert fragment placeholders, returning an abort handle and completion promise.
  * Call again after client-side navigation; previously loaded nodes are skipped.
  *
  * The live endpoint MUST respond with trusted HTML and set
  * Cache-Control: private, no-store for personalized content.
  */
-export async function mountFragments(root = document, { base = document.documentElement.dataset.basePath || '/' } = {}) {
+export function mountFragments(root = document, { base = document.documentElement.dataset.basePath || '/' } = {}) {
   const controller = new AbortController()
   const nodes = root.querySelectorAll('[data-russet-fragment]')
-  await Promise.all([...nodes].map(async (element) => {
+  const finished = Promise.all([...nodes].map(async (element) => {
     if (loaded.has(element)) return
     loaded.add(element)
     const original = element.textContent
@@ -65,7 +65,7 @@ export async function mountFragments(root = document, { base = document.document
       element.dispatchEvent(new CustomEvent('russet:fragment-error', { bubbles: true, detail: error }))
     }
   }))
-  return controller
+  return { abort: () => controller.abort(), finished }
 }
 
 // Applications can call mountFragments() after each Inertia page navigation.
