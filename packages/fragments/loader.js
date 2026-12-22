@@ -9,7 +9,7 @@ const loaded = new WeakSet()
 
 function destination(path, base) {
   if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//') ||
-      /[?#\\]/.test(path) || /(?:^|\/)\.\.?\//.test(path) || path.includes('//')) {
+      path.includes('%') || /[?#\\]/.test(path) || /(?:^|\/)\.\.?\//.test(path) || path.includes('//')) {
     throw new Error('Fragment URL must be an absolute application path')
   }
   if (!base.startsWith('/') || !base.endsWith('/') || base.startsWith('//') ||
