@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright'
+
+const base = process.argv[2]
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+try {
+  const page = await browser.newPage()
+  page.setDefaultTimeout(5000)
+  const errors = []
+  const requests = []
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('request', request => requests.push(request))
+  const link = name => page.getByRole('link', { name, exact: true })
+  const large = page.getByRole('button', { name: 'Large text' })
+  const welcome = page.getByText('Welcome, Ada')
+  await page.goto(base + '?first=1#intro')
+  await page.waitForFunction(() => history.state?.page)
+  assert.equal(page.url(), base + '?first=1#intro')
+  await large.click()
+  await link('Account').click()
+  await page.waitForURL(base + 'account/start')
+  const submit = page.getByText('Start reading')
+  await submit.click()
+  await page.getByRole('alert').waitFor()
+  await page.getByLabel('Name').fill('Ada')
+  await submit.click()
+  await welcome.waitFor()
+  const json = base + '_russet/inertia/about/index.json'
+  const prefetch = page.waitForResponse(json)
+  await link('About').hover()
+  await prefetch
+  await link('About').click()
+  await page.waitForURL(base + 'about/')
+  assert.equal(await large.getAttribute('aria-pressed'), 'true')
+  await page.goBack()
+  await welcome.waitFor()
+  await page.goForward()
+  await page.waitForURL(base + 'about/')
+  await link('Account').click()
+  await welcome.waitFor()
+  await page.reload()
+  await welcome.waitFor()
+  await large.click()
+  await link('Blog').click()
+  await page.waitForURL(base + 'blog/')
+  assert.equal(await large.getAttribute('aria-pressed'), 'true')
+  const snapshots = requests.filter(r => r.url().includes('/_russet/inertia/'))
+  assert(snapshots.length >= 2)
+  for (const request of snapshots) {
+    assert.equal(await request.headerValue('cookie'), null)
+    assert(!request.url().includes('/account'))
+  }
+  const post = requests.find(r => r.method() === 'POST')
+  assert(await post.headerValue('cookie'))
+  assert.equal(await post.headerValue('x-inertia'), 'true')
+  await link('Account').click()
+  await welcome.waitFor()
+  const external = 'https://example.org/account'
+  await page.route(external, route => route.fulfill({ contentType: 'text/html', body: 'Directory' }))
+  const navigation = page.waitForRequest(external)
+  await link('Reader directory').click()
+  assert.equal((await navigation).resourceType(), 'document')
+  await page.waitForURL(external)
+  await page.context().clearCookies()
+  await page.goto(base)
+  await page.waitForFunction(() => history.state?.page)
+  await large.click()
+  await link('Account').click()
+  await page.waitForURL(base + 'account/start')
+  await page.route('**/_russet/inertia/projects/rust/index.json', async route => {
+    const response = await route.fetch()
+    await route.fulfill({ json: { ...await response.json(), version: 'old' } })
+  })
+  await link('Projects').click()
+  await page.waitForURL(base + 'projects/rust/')
+  assert.equal(await large.getAttribute('aria-pressed'), 'false')
+  assert.deepEqual(errors, [])
+} finally {
+  await browser.close()
+}

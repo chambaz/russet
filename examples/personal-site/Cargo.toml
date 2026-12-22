@@ -12,6 +12,10 @@ doc = false
 [features]
 inertia = ["russet/inertia", "laravel-rust/inertia"]
 
+[[example]]
+name = "hybrid"
+required-features = ["inertia"]
+
 [dependencies]
 russet = { path = "../..", default-features = false }
 laravel-rust = { version = "=0.3.0", default-features = false, features = ["minijinja"] }

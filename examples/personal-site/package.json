@@ -4,7 +4,7 @@
   "scripts": {
     "build:ssr": "vite build && vite build --ssr",
     "export": "node node_modules/russet-inertia/export.mjs --features inertia",
-    "test": "tsc --noEmit --strict --skipLibCheck --target esnext --moduleResolution bundler --jsx react-jsx resources/js/app.tsx && node --test transport.test.mjs && python3 verify.py",
+    "test": "tsc --noEmit --strict --skipLibCheck --target esnext --module esnext --moduleResolution bundler --jsx react-jsx resources/js/app.tsx && node --test transport.test.mjs && python3 verify.py && python3 hybrid.py",
     "dev": "vite"
   },
   "dependencies": {

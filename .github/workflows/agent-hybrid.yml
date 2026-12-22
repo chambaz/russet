@@ -13,9 +13,15 @@ jobs:
         with:
           node-version: 24
       - run: node --check packages/inertia/index.js
-      - run: node --test packages/inertia/tests/hybrid.test.mjs
       - run: node --check packages/inertia/export.mjs
       - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - working-directory: examples/personal-site
+        run: |
+          cp .env.example .env
+          npm ci
+          npx playwright install --with-deps chromium
+          npm test
       - run: cargo fmt --all --check
       - run: cargo test --locked -p russet --no-default-features --features inertia
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings

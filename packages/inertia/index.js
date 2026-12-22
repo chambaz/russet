@@ -5,13 +5,16 @@ export function published(base, path) {
   return base + path.slice(1)
 }
 
-function target(url, base) {
+function applicationPath(url, base) {
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password ||
       /%2f|%5c|%(?![\da-f]{2})|\/\//i.test(url.pathname)) {
     throw new Error('Invalid static visit URL')
   }
   if (url.origin !== location.origin || !url.pathname.startsWith(base)) return null
-  const path = url.pathname.slice(base.length)
+  return '/' + url.pathname.slice(base.length)
+}
+
+function target(path, base) {
   const file = path.endsWith('.html') ? path : `${path}${path && !path.endsWith('/') ? '/' : ''}index.html`
   return {
     json: `${base}_russet/inertia/${file.slice(0, -5)}.json`,
@@ -31,34 +34,26 @@ export function staticOptions(id = 'app') {
   // Inertia restores the hash itself, but replaces the initial history entry
   // with the exported URL before the application can read its query.
   page.url += location.search
-  return { page, http: client(page) }
+  return { page, http: client(page, page.props.russet.base) }
 }
 
-/**
- * Opt-in static/live Inertia navigation for an application that serves exported pages
- * beside its live Laravel routes on the same origin.
- *
- * Explicit live paths are always handled by Inertia's original HTTP client.
- * Everything else retains Russet's fail-closed, credential-free static client,
- * including full-document fallback for missing or stale exports.
- *
- * Call when configuring createInertiaApp, before Inertia installs the returned
- * client. This captures the original HTTP client instead of recursing.
- */
+function validPath(path) {
+  return typeof path === 'string' && path.startsWith('/') &&
+    !/[?#\\%]|\/\/|\/\.{1,2}(?:\/|$)/.test(path) &&
+    new URL(path, location.origin).pathname === path
+}
+
 export function hybridOptions({ id = 'app', base = '/', livePaths = [] } = {}) {
   if (typeof document === 'undefined') return {}
-  if (!base.startsWith('/') || !base.endsWith('/') || base.startsWith('//') ||
-      /[?#\\]/.test(base) || /(?:^|\/)\.\.?\//.test(base)) {
+  if (!validPath(base) || !base.endsWith('/')) {
     throw new Error('Expected a canonical, slash-terminated application base')
   }
   const paths = livePaths.map((path) => {
-    if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//') ||
-        /[?#\\]/.test(path) || /(?:^|\/)\.\.?\//.test(path)) {
-      throw new Error('Expected an absolute application path for each live route')
+    if (!validPath(path) || path === '/') {
+      throw new Error('Expected a live application path below the root')
     }
-    return path.replace(/\/$/, '') || '/'
+    return path.replace(/\/$/, '')
   })
-  const live = http.getClient()
   const page = getInitialPageFromDOM(id)
   if (!page) throw new Error(`Missing Inertia page for ${id}`)
   const staticPage = !!document.querySelector('meta[name="russet-static"][content="1"]')
@@ -68,26 +63,8 @@ export function hybridOptions({ id = 'app', base = '/', livePaths = [] } = {}) {
     }
     page.url += location.search
   }
-  const staticHttp = client(page, base)
-  return {
-    page,
-    http: {
-      request(config) {
-        const url = new URL(config.url, location.href)
-        if (url.origin !== location.origin || !url.pathname.startsWith(base)) {
-          return Promise.resolve(documentVisit(url))
-        }
-        const path = '/' + url.pathname.slice(base.length)
-        if (paths.some((prefix) => path === prefix || (prefix !== '/' && path.startsWith(prefix + '/')) ||
-            prefix === '/')) {
-          // Live visits require the normal Inertia protocol, including sessions,
-          // version checks, redirects, partial reloads and non-GET methods.
-          return live.request(config)
-        }
-        return staticHttp.request(config)
-      },
-    },
-  }
+  // Capture the client before createInertiaApp installs our adapter.
+  return { page, http: client(page, base, paths, http.getClient()) }
 }
 
 export function staticClient() {
@@ -96,19 +73,22 @@ export function staticClient() {
   return staticOptions(id || 'app').http
 }
 
-function client(initial, baseOverride) {
-  const base = baseOverride ?? initial.props.russet.base
+function client(initial, base, paths = [], live) {
   return {
-    async request({ method, url, headers, signal }) {
+    async request(config) {
+      const { method, url, headers, signal } = config
+      if (signal?.aborted) throw new HttpCancelledError()
+      const visit = new URL(url, location.href)
+      const path = applicationPath(visit, base)
+      if (path && paths.some(prefix => path === prefix || path.startsWith(prefix + '/'))) {
+        return live.request({ ...config, url: visit.href })
+      }
       const h = new Headers(headers)
       if (method !== 'get' || h.has('x-inertia-partial-component') || !h.has('x-inertia')) {
         throw new Error('Static Inertia supports full GET visits only. Use a separate client for live APIs.')
       }
-      const visit = new URL(url, location.href)
-      if (signal?.aborted) throw new HttpCancelledError()
-      const destination = target(visit, base)
-      if (!destination) return documentVisit(visit)
-      const { json, canonical } = destination
+      if (!path) return documentVisit(visit)
+      const { json, canonical } = target(path.slice(1), base)
       try {
         const response = await fetch(json, { signal, credentials: 'omit', redirect: 'error' })
         if (response.status !== 200 || !/^application\/json\b/i.test(response.headers.get('content-type'))) {
