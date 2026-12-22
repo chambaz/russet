@@ -14,6 +14,7 @@ mod export;
 mod feed;
 #[cfg(feature = "inertia")]
 pub mod inertia;
+pub mod fragments;
 mod links;
 mod paths;
 mod plan;
