@@ -1,0 +1,33 @@
+name: Verify dynamic fragment branch
+on:
+  push:
+    branches: [agent/dynamic-fragments]
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --check packages/fragments/loader.js
+      - run: node --test packages/fragments/tests/loader.test.mjs
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - run: cargo fmt --all
+      - run: cargo test --locked -p russet --no-default-features
+      - run: cargo test --locked -p russet --all-features
+      - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+      - name: Persist formatting after passing tests
+        if: success()
+        run: |
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add src/fragments.rs src/lib.rs
+            git commit -m "Format dynamic fragments implementation"
+            git push
+          fi
