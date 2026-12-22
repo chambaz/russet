@@ -49,6 +49,7 @@ test('mounts only explicitly marked, same-origin fragments', async () => {
   await task.finished
   assert.equal(calls[0].url, 'https://example.com/demo/account/menu')
   assert.equal(calls[0].options.credentials, 'same-origin')
+  assert.equal(calls[0].options.cache, 'no-store')
   assert.equal(calls[0].options.redirect, 'error')
   assert(!element.attrs.includes('aria-busy'))
   assert.equal(element.nodes.value, 'trusted fragment')
