@@ -24,7 +24,7 @@ fn validate(path: &str) -> Result<()> {
     if !path.starts_with('/')
         || path.starts_with("//")
         || path.chars().any(char::is_control)
-        || path.contains(['?', '#', '\\'])
+        || path.chars().any(|ch| matches!(ch, '?' | '#' | '\\'))
         || path.split('/').any(|part| part == "." || part == "..")
         || path[1..].contains("//")
     {
