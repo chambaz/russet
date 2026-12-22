@@ -126,7 +126,7 @@ mod tests {
             renders += 1;
             Ok::<_, ()>(page("one"))
         }).await.unwrap();
-        let second = cache.get_or_render("/article/", Duration::from_secs(30), || async {
+        let second = cache.get_or_render::<(), _, _>("/article/", Duration::from_secs(30), || async {
             panic!("still fresh")
         }).await.unwrap();
         assert!(Arc::ptr_eq(&first, &second));
