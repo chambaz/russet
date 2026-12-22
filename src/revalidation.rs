@@ -119,8 +119,6 @@ mod tests {
         }).await.unwrap();
         let second = cache.get_or_render("/article/", Duration::from_secs(30), || async {
             panic!("still fresh")
-            #[allow(unreachable_code)]
-            Ok::<_, ()>(page("two"))
         }).await.unwrap();
         assert!(Arc::ptr_eq(&first, &second));
         assert_eq!(renders, 1);
