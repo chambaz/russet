@@ -34,7 +34,8 @@ fn validate(path: &str) -> Result<()> {
 }
 
 fn escape(value: &str) -> String {
-    value.replace('&', "&amp;")
+    value
+        .replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('"', "&quot;")
@@ -57,9 +58,16 @@ mod tests {
     fn accepts_unicode_paths_but_rejects_unsafe_destinations() {
         assert!(placeholder("/menu/été", "Loading…").is_ok());
         for invalid in [
-            "", "https://example.org/menu", "//example.org/menu",
-            "/foo/../admin", "/foo/./bar", "/foo//bar", "/menu?token=secret",
-            "/menu#fragment", "/menu\\admin", "/menu\nadmin"
+            "",
+            "https://example.org/menu",
+            "//example.org/menu",
+            "/foo/../admin",
+            "/foo/./bar",
+            "/foo//bar",
+            "/menu?token=secret",
+            "/menu#fragment",
+            "/menu\\admin",
+            "/menu\nadmin",
         ] {
             assert!(placeholder(invalid, "Loading…").is_err(), "{invalid:?}");
         }
