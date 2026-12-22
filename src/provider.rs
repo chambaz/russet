@@ -53,6 +53,7 @@ impl ServiceProvider for RussetServiceProvider {
         let base = app.config().app.base_path.clone();
         app.views().minijinja(move |environment| {
             context::register(environment);
+            environment.add_function("fragment", crate::fragments::fragment);
             #[cfg(feature = "images")]
             environment.add_function("resize_image", images::resize);
             environment.add_filter("markdown", move |text: &str, options: Kwargs| {

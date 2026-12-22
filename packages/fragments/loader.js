@@ -1,75 +1,79 @@
-/**
- * Opt-in browser enhancement for static pages with live Laravel fragments.
- *
- * This client deliberately does not discover or prerender a route. Only
- * data-russet-fragment placeholders are fetched, from the same origin, through
- * ordinary GET requests with same-origin cookies.
- */
-const loaded = new WeakSet()
+const owners = new WeakMap()
 
-function destination(path, base) {
-  if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//') ||
-      path.includes('%') || /[?#\\]/.test(path) || /(?:^|\/)\.\.?\//.test(path) || path.includes('//')) {
-    throw new Error('Fragment URL must be an absolute application path')
-  }
-  if (!base.startsWith('/') || !base.endsWith('/') || base.startsWith('//') ||
-      /[?#\\]/.test(base)) {
-    throw new Error('Invalid site base path')
-  }
-  const url = new URL(base + path.slice(1), location.origin)
-  if (url.origin !== location.origin || !url.pathname.startsWith(base)) {
-    throw new Error('Fragment must stay within the published site origin and mount')
-  }
-  return url
+function validPath(path) {
+  return path.startsWith('/') && !/[\p{Cc} ?#%\\]|\/\/|\/\.{1,2}(?:\/|$)/u.test(path)
 }
 
-/**
- * Enhance inert fragment placeholders, returning an abort handle and completion promise.
- * Call again after client-side navigation; previously loaded nodes are skipped.
- *
- * The live endpoint MUST respond with trusted HTML and set
- * Cache-Control: private, no-store for personalized content.
- */
+async function readFragment(response) {
+  const type = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
+  if (response.status !== 200 || type !== 'text/html' ||
+      response.headers.get('x-russet-fragment') !== '1' || !response.body) {
+    await response.body?.cancel()
+    throw new Error('Expected an HTML fragment')
+  }
+  // Limit decoded response bytes even for compressed or chunked responses.
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder('utf-8', { fatal: true })
+  let remaining = 256 * 1024
+  let html = ''
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) return html + decoder.decode()
+      remaining -= value.byteLength
+      if (remaining < 0) throw new Error('Fragment exceeds 256 KiB')
+      html += decoder.decode(value, { stream: true })
+    }
+  } finally {
+    await reader.cancel()
+  }
+}
+
+/** Load trusted Laravel HTML once per node. Abort on unmount or session change. */
 export function mountFragments(root = document, { base = document.documentElement.dataset.basePath || '/' } = {}) {
+  if (!validPath(base) || !base.endsWith('/')) throw new Error('Invalid fragment mount')
   const controller = new AbortController()
+  const { signal } = controller
   const nodes = root.querySelectorAll('[data-russet-fragment]')
-  const finished = Promise.all([...nodes].map(async (element) => {
-    if (loaded.has(element)) return
-    loaded.add(element)
+  const finished = Promise.all([...nodes].map(async element => {
+    if (owners.has(element)) return
+    const path = element.dataset.russetFragment
+    owners.set(element, signal)
+    element.setAttribute('aria-busy', 'true')
+    delete element.dataset.russetFragmentError
+    let fallback
+    function reset() {
+      if (owners.get(element) !== signal) return
+      owners.delete(element)
+      element.removeAttribute('aria-busy')
+      if (fallback) element.replaceChildren(...fallback)
+    }
+    signal.addEventListener('abort', reset, { once: true })
     try {
-      const url = destination(element.dataset.russetFragment, base)
-      const response = await fetch(url, {
-        method: 'GET',
+      if (!validPath(path)) throw new Error('Invalid fragment path')
+      const url = new URL(base + path.slice(1), location.origin)
+      const html = await readFragment(await fetch(url, {
         credentials: 'same-origin',
         cache: 'no-store',
         redirect: 'error',
-        signal: controller.signal,
+        signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
         headers: { Accept: 'text/html', 'X-Russet-Fragment': '1' },
-      })
-      if (!response.ok || !/^text\/html\b/i.test(response.headers.get('content-type') || '')) {
-        throw new Error('Fragment endpoint returned no HTML')
-      }
-      // Only insert HTML from your trusted Laravel endpoint. Never use this
-      // loader to display user-supplied or third-party raw HTML.
-      const html = await response.text()
-      if (html.length > 262144) throw new Error('Fragment exceeds 256 KiB character limit')
+      }))
+      if (signal.aborted) return
+      if (!element.isConnected || element.dataset.russetFragment !== path) return reset()
       const template = document.createElement('template')
       template.innerHTML = html
-      if (controller.signal.aborted) return
-      element.replaceChildren(template.content.cloneNode(true))
-      delete element.dataset.russetFragmentError
+      fallback = [...element.childNodes]
+      element.replaceChildren(template.content)
       element.removeAttribute('aria-busy')
       element.dispatchEvent(new CustomEvent('russet:fragment-loaded', { bubbles: true }))
     } catch (error) {
-      if (controller.signal.aborted) return
-      element.removeAttribute('aria-busy')
+      if (signal.aborted) return
+      reset()
+      if (!element.isConnected || element.dataset.russetFragment !== path) return
       element.dataset.russetFragmentError = 'true'
-      loaded.delete(element)
       element.dispatchEvent(new CustomEvent('russet:fragment-error', { bubbles: true, detail: error }))
     }
   }))
   return { abort: () => controller.abort(), finished }
 }
-
-// Applications can call mountFragments() after each Inertia page navigation.
-// The library installs no global watchers and has no side effects on import.

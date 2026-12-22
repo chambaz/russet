@@ -1,8 +1,16 @@
-//! Explicitly opt-in live HTML fragments inside an otherwise static page.
-//!
-//! This module emits inert HTML markers. Their frontend enhancement and
-//! live endpoint are intentionally application-owned, not implicit prerendering.
+//! Load trusted live HTML into selected regions of a static page.
 use crate::{BuildError, Result};
+use laravel::view::minijinja::{Error, ErrorKind, Value};
+use pulldown_cmark_escape::escape_html;
+
+/// Browser ES module. Serve it as JavaScript and call `mountFragments()` to opt in.
+pub const LOADER: &str = include_str!("../packages/fragments/loader.js");
+
+pub(crate) fn fragment(path: &str, fallback: &str) -> std::result::Result<Value, Error> {
+    placeholder(path, fallback)
+        .map(Value::from_safe_string)
+        .map_err(|e| Error::new(ErrorKind::InvalidOperation, e.to_string()))
+}
 
 /// A safe, inert placeholder for a public page that fetches a live fragment.
 ///
@@ -12,35 +20,20 @@ use crate::{BuildError, Result};
 /// The application must serve trusted HTML with `Cache-Control: private, no-store`
 /// for personalized fragment responses.
 pub fn placeholder(path: &str, fallback: &str) -> Result<String> {
-    validate(path)?;
-    Ok(format!(
-        "<div data-russet-fragment=\"{}\" aria-busy=\"true\">{}</div>",
-        escape(path),
-        escape(fallback),
-    ))
-}
-
-fn validate(path: &str) -> Result<()> {
     if !path.starts_with('/')
-        || path.starts_with("//")
+        || path.contains("//")
+        || path.contains(['%', '?', '#', '\\', ' '])
         || path.chars().any(char::is_control)
-        || path.contains('%')
-        || path.chars().any(|ch| matches!(ch, '?' | '#' | '\\'))
-        || path.split('/').any(|part| part == "." || part == "..")
-        || path[1..].contains("//")
+        || path.split('/').any(|part| matches!(part, "." | ".."))
     {
         return Err(BuildError::InvalidPath(path.into()));
     }
-    Ok(())
-}
-
-fn escape(value: &str) -> String {
-    value
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&#39;")
+    let mut html = String::from("<div data-russet-fragment=\"");
+    escape_html(&mut html, path).unwrap_or_default();
+    html.push_str("\">");
+    escape_html(&mut html, fallback).unwrap_or_default();
+    html.push_str("</div>");
+    Ok(html)
 }
 
 #[cfg(test)]
@@ -51,7 +44,7 @@ mod tests {
     fn emits_inert_markup_and_escapes_all_untrusted_fallback_content() {
         assert_eq!(
             placeholder("/account/menu", "<script>alert('x')</script>").unwrap(),
-            "<div data-russet-fragment=\"/account/menu\" aria-busy=\"true\">&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt;</div>"
+            "<div data-russet-fragment=\"/account/menu\">&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt;</div>"
         );
     }
 
@@ -65,6 +58,10 @@ mod tests {
             "/foo/../admin",
             "/foo/./bar",
             "/foo//bar",
+            "/foo/.",
+            "/foo/..",
+            "/foo/%2f",
+            "/foo bar",
             "/menu?token=secret",
             "/menu#fragment",
             "/menu\\admin",

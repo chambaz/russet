@@ -1,66 +1,76 @@
-# Experimental hybrid fragments
+# Live HTML fragments
 
-This branch explores **explicit, live HTML fragments inside a static Laravel
-Rust page**. It does not attempt to cache authenticated content, implement React
-islands, or silently change route rendering.
-
-## Static page
-
-Use `russet::fragments::placeholder("/account/menu", "Account menu unavailable")`
-to generate a safely escaped, inert placeholder. Render its returned HTML as
-trusted application markup in a MiniJinja view or Laravel handler.
-
-The produced markup is equivalent to:
+Publish the page and its fallback as static HTML. Send only the request for
+the live region to Laravel. For example, a reading list can show saved posts
+from the current session without putting them in the export.
 
 ```html
-<div data-russet-fragment="/account/menu" aria-busy="true">Account menu unavailable</div>
+<html lang="en" data-base-path="{{ site.base_path }}">
+  <head><script type="module" src="/reading.js"></script></head>
+  <body>
+    <section aria-label="Saved posts" aria-live="polite">
+      {{ fragment("/account/list", "Your saved posts are unavailable.") }}
+    </section>
+    <a href="/blog/">Browse all posts</a>
+  </body>
+</html>
 ```
 
-A page remains useful with JavaScript disabled. The fetch target is an unprefixed
-application path; the browser loader applies the published site's mount.
+The MiniJinja helper calls `russet::fragments::placeholder`. Both arguments
+are plain text. Use a literal application path without the mount, percent
+escapes, spaces, dot segments, query or hash. Reserve enough space for the
+result. The fallback stays readable without JavaScript or a live server.
 
-## Live Laravel handler
+## Serve the loader
 
-Register **a separate GET handler** for `/account/menu` that returns a trusted
-HTML fragment rather than a whole document. Ensure that it:
-
-- authenticates and authorizes every request independently;
-- never changes state in response to a GET request;
-- emits `Content-Type: text/html; charset=utf-8`;
-- sets `Cache-Control: private, no-store` for user-specific output;
-- applies the application's normal output escaping and CSP policy;
-- is NOT selected for static export.
-
-Do not rely on `ignore_link` for access control. Configure the hybrid host so
-this route reaches the live Laravel handler.
-
-## Browser enhancement
-
-Load `packages/fragments/loader.js` as a browser module (copy or bundle it
-with the application):
+The crate includes the ES module as `russet::fragments::LOADER`. Serve it at
+`/fragments.js` with `Content-Type: text/javascript`. Export that route and
+your entry point `/reading.js` with `site.route(...)`. In `reading.js`:
 
 ```js
-import { mountFragments } from './fragments/loader.js'
-const task = mountFragments()
-await task.finished
-// On navigation away before completion: task.abort()
+import { mountFragments } from './fragments.js'
+
+let task = mountFragments()
+window.addEventListener('pagehide', () => task.abort())
+window.addEventListener('pageshow', event => {
+  if (event.persisted) task = mountFragments()
+})
 ```
 
-The loader fetches only explicitly marked same-origin GET routes, includes
-same-origin cookies, disallows redirects, requires HTML and leaves fallback
-content intact on failure. It does not modify the document on import. Call it
-again after an Inertia navigation for the new page's markers.
+`mountFragments(root, { base })` scans descendants once. The defaults are
+`document` and the `data-base-path` above (or `/`). The base must start and
+end with `/`. The loader skips busy and loaded nodes. `task.finished` settles
+after all attempts. `task.abort()` cancels pending work, restores fallbacks
+and permits a fresh mount. Call it before a session change or component
+unmount. For Inertia, mount in a page effect and return `task.abort` for
+cleanup. Give the loader its own container outside React-managed children.
 
-The server endpoint must return **trusted, escaped HTML**; the loader is not an
-HTML sanitizer. Do not point it at third-party HTML or user-controlled markup.
+## Serve the live response
 
-## Known limits
+Route the mounted `/account/list` to a live `web` GET handler. Keep it out
+of the export and any shared cache. Authorize each request, read the session
+without changing it, and render an escaped partial. Return 401 or 403 when
+access ends. `ignore_link` does not enforce access control.
 
-- This is a narrow **HTML fragment** primitive, not SSR/streaming, a React
-  component framework or server-side partial prerendering.
-- The placeholder alone is not automatically registered as a MiniJinja helper.
-- Live fragments are fetched after the initial static HTML loads, so layout
-  shifts and progressive enhancement must be considered by the application.
-- The first implementation has no configurable batching, retry or polling.
-- A browser test with an actual Laravel live handler and deployed mount is still
-  required before publishing this as a supported Russet feature.
+Return HTTP 200 with these headers:
+
+```http
+Content-Type: text/html; charset=utf-8
+X-Russet-Fragment: 1
+Cache-Control: private, no-store
+```
+
+The marker distinguishes a fragment from a login page or a host fallback.
+Only use trusted templates and trusted marker paths. The loader inserts
+HTML without sanitizing it. Apply your normal CSP, allow same-origin scripts
+and connections, and limit the number of markers in each page.
+
+Each request sends same-origin cookies, bypasses the HTTP cache and rejects
+redirects. A timeout (10 seconds), invalid UTF-8, a body over 256 KiB or
+another failure leaves the fallback in place. Listen for the bubbling
+`russet:fragment-loaded` and `russet:fragment-error` events. Call
+`mountFragments` again to retry failed nodes.
+
+See `examples/personal-site/examples/fragments.rs`. From `examples/personal-site`,
+copy `.env.example` to `.env`, run `npm ci` and `npx playwright install chromium`,
+then run `python3 fragments.py` to test a mounted export and a live session.
