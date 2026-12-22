@@ -25,6 +25,9 @@ mod links;
 mod navigation;
 #[path = "integration/publishing.rs"]
 mod publishing;
+#[cfg(target_os = "linux")]
+#[path = "integration/revalidation.rs"]
+mod revalidation;
 #[path = "integration/routing.rs"]
 mod routing;
 #[path = "integration/source_links.rs"]

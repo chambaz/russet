@@ -1,29 +1,28 @@
-name: Verify revalidation research branch
+name: Selective publication
 on:
   push:
     branches: [agent/selective-revalidation]
+  pull_request:
+    paths: ['src/revalidation.rs', 'src/build.rs', 'src/publish.rs', 'src/inertia/**', 'examples/personal-site/**', '.github/workflows/agent-revalidation.yml']
 permissions:
-  contents: write
+  contents: read
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy, rustfmt
-      - run: cargo fmt --all
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
       - run: cargo test --locked -p russet --no-default-features
       - run: cargo test --locked -p russet --all-features
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
-      - name: Push verified formatting back to branch
-        if: success()
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - working-directory: examples/personal-site
         run: |
-          if ! git diff --quiet; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add src/revalidation.rs src/lib.rs Cargo.toml
-            git commit -m "Format revalidation implementation"
-            git pull --rebase origin agent/selective-revalidation
-            git push origin HEAD:refs/heads/agent/selective-revalidation
-          fi
+          cp .env.example .env
+          npm ci
+          APP_URL=https://example.org/demo/ node node_modules/russet-inertia/export.mjs python3 revalidate.py

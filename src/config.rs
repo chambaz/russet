@@ -47,6 +47,7 @@ pub struct RussetConfig {
     pub(crate) assets: Vec<PathBuf>,
     /// The URL paths to export.
     pub(crate) routes: Vec<String>,
+    pub(crate) revalidation: Option<crate::revalidation::Policy>,
     /// The Markdown collections.
     pub(crate) collections: Vec<MarkdownCollection>,
     /// Whether to write `sitemap.xml`. The default is true.
@@ -91,6 +92,7 @@ impl Default for RussetConfig {
             output: "_site".into(),
             assets: vec!["public".into()],
             routes: vec![],
+            revalidation: None,
             collections: vec![],
             sitemap: true,
             crawl: false,
@@ -389,11 +391,32 @@ impl RussetConfig {
         }
     }
 
+    /// Opt independent public HTML routes into on-demand publication on Linux.
+    ///
+    /// Use exact canonical paths, such as `/products/1/`, already selected with
+    /// `route` or `routes_from`. Changing one must not affect any other listed
+    /// route. All unlisted outputs are rebuilt. Change `release` and run a full
+    /// build when code, templates, shared data or configuration change.
+    pub fn revalidation(
+        &mut self,
+        release: impl Into<String>,
+        paths: impl IntoIterator<Item = impl Into<String>>,
+    ) -> &mut Self {
+        self.revalidation = Some(crate::revalidation::Policy {
+            release: release.into(),
+            paths: paths.into_iter().map(Into::into).collect(),
+        });
+        self
+    }
+
     pub(crate) fn validate(&self) -> Result<()> {
         if let Some(message) = self.invalid.first() {
             return Err(BuildError::config(message.clone()));
         }
         self.validate_limits()?;
+        if let Some(policy) = &self.revalidation {
+            policy.validate(self)?;
+        }
         self.validate_collections()?;
         if let Some(index) = &self.search {
             index.validate(self)?;

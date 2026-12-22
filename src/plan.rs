@@ -198,6 +198,8 @@ pub(crate) struct Asset {
 }
 
 pub(crate) struct Plan {
+    /// Keep the writer lock from discovery through publication.
+    pub lock: Option<std::fs::File>,
     pub targets: Vec<ExportTarget>,
     pub content: ContentRepository,
     pub assets: Vec<Asset>,
@@ -212,8 +214,12 @@ pub(crate) struct Plan {
 impl Plan {
     /// Boots the application, reads the content, and validates every output of the build.
     ///
-    /// This does not render pages and does not write files.
-    pub(crate) async fn create(app: &Application, options: &BuildOptions) -> Result<Self> {
+    /// A publisher holds the output lock before it takes its content snapshot.
+    pub(crate) async fn create(
+        app: &Application,
+        options: &BuildOptions,
+        publishing: bool,
+    ) -> Result<Self> {
         // The provider checks the same things when the application boots. Check them first, so a
         // build reports them with their own error types.
         let config = app.config().section::<RussetConfig>();
@@ -230,6 +236,10 @@ impl Plan {
         for path in sources.chain([&output]) {
             ensure_no_symlink(base, path)?;
         }
+        let output = base.join(output);
+        let lock = publishing
+            .then(|| crate::publish::lock(&output))
+            .transpose()?;
         let started = std::time::Instant::now();
         let content = ContentRepository::discover(base, config, options.drafts)?;
 
@@ -346,11 +356,12 @@ impl Plan {
         }
         let assets = discover_assets(base, &config.assets, &mut outputs)?;
         Ok(Self {
+            lock,
             targets,
             content,
             assets,
             site,
-            output: base.join(output),
+            output,
             outputs,
             discovery,
         })

@@ -1,243 +1,251 @@
-//! Experimental on-demand in-process snapshot cache for live Laravel routes.
-//!
-//! This deliberately does **not** modify Russet's immutable static export.
-//! Use it around explicitly public, deterministic routes while a full
-//! deployment/edge-aware regeneration system is being designed.
-use std::{
-    collections::HashMap,
-    future::Future,
-    sync::{Arc, Mutex},
-    time::{Duration, Instant},
+//! Reuse only independent public routes. Unknown dependencies always render.
+use crate::{
+    BuildError, ExportTarget, Result, RussetConfig,
+    paths::{is_page, output_path, published_path},
+    plan::{Asset, Plan},
+    publish::{self, MANIFEST},
 };
-use tokio::sync::Mutex as AsyncMutex;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::Path,
+};
 
-/// Immutable, internally consistent bytes of a rendered public page.
-///
-/// If the page uses static Inertia, cache HTML and navigation JSON together.
-/// Never cache private or user-specific page data.
-#[derive(Debug, Clone)]
-pub struct PageSnapshot {
-    /// Complete public HTML response bytes. Never include per-user data.
-    pub html: Vec<u8>,
-    /// Matching, public Inertia navigation JSON, if the page uses Inertia.
-    pub inertia_json: Option<Vec<u8>>,
+#[derive(Clone)]
+pub(crate) struct Policy {
+    pub release: String,
+    pub paths: BTreeSet<String>,
 }
 
-/// Single-process cache of successful page renders, with per-route deduplication.
-///
-/// This is a building block for live routes, **not** persistent ISR. It does
-/// not coordinate multiple app instances, CDN caches or static artifacts.
-#[derive(Default)]
-pub struct RevalidationCache {
-    entries: Mutex<HashMap<String, Entry>>,
-    locks: Mutex<HashMap<String, Arc<AsyncMutex<()>>>>,
+impl Policy {
+    pub fn validate(&self, config: &RussetConfig) -> Result<()> {
+        if self.release.trim().is_empty() || self.paths.is_empty() {
+            return Err(BuildError::config(
+                "revalidation needs a release ID and public routes",
+            ));
+        }
+        if config.crawl || !config.tasks.is_empty() || !config.fail_on_broken_links {
+            return Err(BuildError::config(
+                "revalidation requires strict link checks, no crawling and no build tasks",
+            ));
+        }
+        let routes: BTreeSet<_> = config.routes.iter().map(|p| published_path(p)).collect();
+        for path in &self.paths {
+            if !routes.contains(path) || !is_page(&output_path(path)?.1) || path == "/404.html" {
+                return Err(BuildError::config(format!(
+                    "revalidation needs an explicit HTML route at its canonical path: {path}"
+                )));
+            }
+        }
+        Ok(())
+    }
 }
 
-struct Entry {
-    snapshot: Arc<PageSnapshot>,
-    expires_at: Instant,
+/// Expected work for an exact-path refresh. Assets and the sitemap are rebuilt.
+#[derive(Debug, Serialize)]
+pub struct RevalidationPlan {
+    /// Canonical paths to rebuild, including all potential dependents.
+    pub rebuild: Vec<String>,
+    /// Independent pages to copy from the current generation.
+    pub reuse: Vec<String>,
 }
 
-impl RevalidationCache {
-    /// Create an empty in-memory cache for a bounded set of public routes.
-    pub fn new() -> Self {
-        Self::default()
+#[derive(Serialize, Deserialize, PartialEq)]
+struct Snapshot {
+    html: String,
+    json: Option<String>,
+}
+
+/// File names come from the newly validated plan, never from the manifest.
+#[derive(Serialize, Deserialize)]
+pub(crate) struct Generation {
+    release: String,
+    assets: String,
+    pages: BTreeMap<String, Snapshot>,
+    inertia_version: Option<String>,
+}
+
+fn hex(bytes: [u8; 32]) -> String {
+    use std::fmt::Write;
+    let mut result = String::with_capacity(64);
+    for byte in bytes {
+        write!(result, "{byte:02x}").unwrap();
+    }
+    result
+}
+
+fn rebuild(reason: &str) -> BuildError {
+    BuildError::Publish(format!("{reason}; run russet:build"))
+}
+
+impl Generation {
+    pub fn load(plan: &Plan, config: &RussetConfig, selected: &str) -> Result<Self> {
+        if !cfg!(target_os = "linux") {
+            return Err(rebuild("selective publication requires Linux"));
+        }
+        let Some(policy) = &config.revalidation else {
+            return Err(BuildError::config(
+                "configure revalidation before refreshing routes",
+            ));
+        };
+        if !policy.paths.contains(selected) {
+            return Err(BuildError::config(format!(
+                "not a revalidation path: {selected}"
+            )));
+        }
+        if !plan.output.is_dir() {
+            return Err(rebuild("no published generation"));
+        }
+        publish::reject_symlinks(&plan.output)?;
+        #[derive(Deserialize)]
+        struct Manifest {
+            generator: String,
+            schema_version: u64,
+            site_url: String,
+            version: String,
+            revalidation: Generation,
+        }
+        let bytes =
+            fs::read(plan.output.join(MANIFEST)).map_err(|_| rebuild("no published generation"))?;
+        let manifest: Manifest = serde_json::from_slice(&bytes)
+            .map_err(|_| rebuild("missing or invalid revalidation metadata"))?;
+        let previous = manifest.revalidation;
+        if manifest.generator != publish::GENERATOR
+            || manifest.schema_version != publish::SCHEMA_VERSION
+            || manifest.site_url != plan.site.as_str()
+            || manifest.version != env!("CARGO_PKG_VERSION")
+            || previous.release != policy.release
+            || !previous.pages.keys().eq(policy.paths.iter())
+        {
+            return Err(rebuild("site, release or revalidation paths changed"));
+        }
+        #[cfg(feature = "inertia")]
+        let inertia = config.inertia;
+        #[cfg(not(feature = "inertia"))]
+        let inertia = false;
+        if !inertia && previous.inertia_version.is_some() {
+            return Err(rebuild("Inertia is no longer enabled"));
+        }
+        Ok(previous)
     }
 
-    /// Return a fresh snapshot or render it once per path.
-    ///
-    /// Failed renders leave the previous snapshot intact; errors are returned
-    /// instead of silently serving stale content. The caller must ensure that
-    /// different variants (locale, tenant, authentication state) never share
-    /// a key. Do not use this for private or personalized responses.
-    pub async fn get_or_render<E, F, Fut>(
+    pub fn reuse(&self, path: &str, selected: &str) -> bool {
+        path != selected && self.pages.contains_key(path)
+    }
+
+    pub fn impact(&self, targets: &[ExportTarget], selected: &str) -> RevalidationPlan {
+        let (reuse, rebuild) = targets
+            .iter()
+            .map(|t| t.canonical_path.clone())
+            .partition(|path| self.reuse(path, selected));
+        RevalidationPlan { rebuild, reuse }
+    }
+
+    pub fn copy(
         &self,
-        key: &str,
-        ttl: Duration,
-        render: F,
-    ) -> Result<Arc<PageSnapshot>, E>
-    where
-        F: FnOnce() -> Fut,
-        Fut: Future<Output = Result<PageSnapshot, E>>,
-    {
-        if let Some(snapshot) = self.fresh(key) {
-            return Ok(snapshot);
+        output: &Path,
+        staging: &Path,
+        target: &ExportTarget,
+        #[cfg(feature = "inertia")] pages: &mut crate::inertia::Pages,
+    ) -> Result<()> {
+        publish::copy_new(
+            staging,
+            &target.output_path,
+            &output.join(&target.output_path),
+        )?;
+        #[cfg(feature = "inertia")]
+        if self.pages[&target.canonical_path].json.is_some() {
+            let version = self
+                .inertia_version
+                .as_ref()
+                .ok_or_else(|| rebuild("missing Inertia version"))?;
+            pages.copy(output, staging, target, version)?;
         }
-        // A separate async lock per route means unrelated pages can rebuild
-        // concurrently, while a burst of requests cannot stampede one route.
-        let lock = {
-            let mut locks = self.locks.lock().unwrap_or_else(|e| e.into_inner());
-            locks
-                .entry(key.to_owned())
-                .or_insert_with(|| Arc::new(AsyncMutex::new(())))
-                .clone()
-        };
-        let _guard = lock.lock().await;
-        if let Some(snapshot) = self.fresh(key) {
-            return Ok(snapshot);
+        Ok(())
+    }
+
+    pub fn capture(
+        policy: &Policy,
+        staging: &Path,
+        targets: &[ExportTarget],
+        assets: &[Asset],
+        #[cfg(feature = "inertia")] inertia: &crate::inertia::Pages,
+    ) -> Result<Self> {
+        let mut pages = BTreeMap::new();
+        for target in targets
+            .iter()
+            .filter(|t| policy.paths.contains(&t.canonical_path))
+        {
+            if target.redirect.is_some() {
+                return Err(BuildError::config(format!(
+                    "revalidation cannot reuse a redirect: {}",
+                    target.canonical_path
+                )));
+            }
+            #[cfg(feature = "inertia")]
+            if let Some((html, json)) = inertia.digests(target) {
+                pages.insert(
+                    target.canonical_path.clone(),
+                    Snapshot {
+                        html: hex(html),
+                        json: Some(hex(json)),
+                    },
+                );
+                continue;
+            };
+            let html = hex(publish::digest(&staging.join(&target.output_path))?);
+            pages.insert(target.canonical_path.clone(), Snapshot { html, json: None });
         }
-        let snapshot = Arc::new(render().await?);
-        self.entries
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(
-                key.to_owned(),
-                Entry {
-                    snapshot: snapshot.clone(),
-                    expires_at: Instant::now() + ttl,
-                },
-            );
-        Ok(snapshot)
+        let mut hash = Sha256::new();
+        for asset in assets {
+            hash.update(asset.output_path.as_os_str().as_encoded_bytes());
+            hash.update([0]);
+            hash.update(publish::digest(&staging.join(&asset.output_path))?);
+        }
+        Ok(Self {
+            release: policy.release.clone(),
+            pages,
+            #[cfg(feature = "inertia")]
+            inertia_version: inertia.version(),
+            #[cfg(not(feature = "inertia"))]
+            inertia_version: None,
+            assets: hex(hash.finalize().into()),
+        })
     }
 
-    /// Invalidate a public route so its next request regenerates it.
-    ///
-    /// Invalidation is process-local. A deploy spanning multiple instances
-    /// must use a shared cache and distributed invalidation mechanism.
-    pub async fn invalidate(&self, key: &str) -> bool {
-        let lock = {
-            let mut locks = self.locks.lock().unwrap_or_else(|e| e.into_inner());
-            locks
-                .entry(key.to_owned())
-                .or_insert_with(|| Arc::new(AsyncMutex::new(())))
-                .clone()
-        };
-        // Wait for an in-flight regeneration before invalidating so it cannot
-        // reinsert an obsolete snapshot after this method returns.
-        let _guard = lock.lock().await;
-        self.entries
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(key)
-            .is_some()
-    }
-
-    /// Remove every cached response, for example after a configuration change.
-    pub fn clear(&self) {
-        self.entries
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clear();
-    }
-
-    fn fresh(&self, key: &str) -> Option<Arc<PageSnapshot>> {
-        let entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
-        entries
-            .get(key)
-            .filter(|entry| Instant::now() < entry.expires_at)
-            .map(|entry| entry.snapshot.clone())
+    pub fn verify(&self, next: &Self, selected: &str) -> Result<()> {
+        if self.assets != next.assets || self.inertia_version != next.inertia_version {
+            return Err(rebuild("assets or Inertia version changed"));
+        }
+        for (path, old) in &self.pages {
+            let current = next
+                .pages
+                .get(path)
+                .ok_or_else(|| rebuild("missing page"))?;
+            if old.json.is_some() != current.json.is_some() || (path != selected && old != current)
+            {
+                return Err(rebuild(&format!("inconsistent published page: {path}")));
+            }
+        }
+        Ok(())
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
-    fn page(name: &str) -> PageSnapshot {
-        PageSnapshot {
-            html: name.as_bytes().to_vec(),
-            inertia_json: Some(format!("{{\"page\":\"{name}\"}}").into_bytes()),
-        }
+/// A single directory exchange is the commit point. The temporary directory
+/// owns the old generation after the exchange, even if cleanup is interrupted.
+pub(crate) fn exchange(stage: tempfile::TempDir, output: &Path) -> Result<()> {
+    #[cfg(target_os = "linux")]
+    {
+        use rustix::fs::{CWD, RenameFlags, renameat_with};
+        publish::reject_symlinks(stage.path())?;
+        renameat_with(CWD, stage.path(), CWD, output, RenameFlags::EXCHANGE)
+            .map_err(|e| BuildError::file(output, e.into()))
     }
-
-    #[tokio::test]
-    async fn caches_matching_html_and_json_and_expires() {
-        let cache = RevalidationCache::new();
-        let mut renders = 0;
-        let first = cache
-            .get_or_render("/article/", Duration::from_millis(20), || async {
-                renders += 1;
-                Ok::<_, ()>(page("one"))
-            })
-            .await
-            .unwrap();
-        let second = cache
-            .get_or_render::<(), _, _>("/article/", Duration::from_secs(30), || async {
-                panic!("still fresh")
-            })
-            .await
-            .unwrap();
-        assert!(Arc::ptr_eq(&first, &second));
-        assert_eq!(renders, 1);
-        tokio::time::sleep(Duration::from_millis(30)).await;
-        let third = cache
-            .get_or_render("/article/", Duration::from_secs(30), || async {
-                Ok::<_, ()>(page("three"))
-            })
-            .await
-            .unwrap();
-        assert_eq!(third.html, b"three");
-        assert_eq!(
-            third.inertia_json.as_deref(),
-            Some(&b"{\"page\":\"three\"}"[..])
-        );
-    }
-
-    #[tokio::test]
-    async fn invalidation_is_scoped_to_one_route() {
-        let cache = RevalidationCache::new();
-        for key in ["/a/", "/b/"] {
-            cache
-                .get_or_render(key, Duration::from_secs(60), || async {
-                    Ok::<_, ()>(page(key))
-                })
-                .await
-                .unwrap();
-        }
-        assert!(cache.invalidate("/a/").await);
-        assert!(!cache.invalidate("/a/").await);
-        assert!(cache.fresh("/a/").is_none());
-        assert!(cache.fresh("/b/").is_some());
-    }
-
-    #[tokio::test]
-    async fn failed_regeneration_does_not_replace_last_success() {
-        let cache = RevalidationCache::new();
-        cache
-            .get_or_render("/a/", Duration::ZERO, || async {
-                Ok::<_, &str>(page("old"))
-            })
-            .await
-            .unwrap();
-        let error = cache
-            .get_or_render("/a/", Duration::from_secs(30), || async {
-                Err::<PageSnapshot, _>("render failed")
-            })
-            .await
-            .unwrap_err();
-        assert_eq!(error, "render failed");
-        let repaired = cache
-            .get_or_render("/a/", Duration::from_secs(30), || async {
-                Ok::<_, &str>(page("new"))
-            })
-            .await
-            .unwrap();
-        assert_eq!(repaired.html, b"new");
-    }
-
-    #[tokio::test]
-    async fn concurrent_misses_do_not_duplicate_work() {
-        let cache = Arc::new(RevalidationCache::new());
-        let renders = Arc::new(AtomicUsize::new(0));
-        let mut tasks = Vec::new();
-        for _ in 0..12 {
-            let cache = cache.clone();
-            let renders = renders.clone();
-            tasks.push(tokio::spawn(async move {
-                cache
-                    .get_or_render("/same/", Duration::from_secs(60), || async {
-                        renders.fetch_add(1, Ordering::SeqCst);
-                        tokio::task::yield_now().await;
-                        Ok::<_, ()>(page("one"))
-                    })
-                    .await
-                    .unwrap()
-            }));
-        }
-        for task in tasks {
-            assert_eq!(task.await.unwrap().html, b"one");
-        }
-        assert_eq!(renders.load(Ordering::SeqCst), 1);
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (stage, output);
+        Err(rebuild("selective publication requires Linux"))
     }
 }

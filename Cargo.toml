@@ -24,7 +24,7 @@ laravel-rust = { version = "=0.3.0", default-features = false, features = ["mini
 axum = "0.8"
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.7", features = ["fs"] }
-tokio = { version = "1", features = ["rt", "net", "time", "signal", "sync"] }
+tokio = { version = "1", features = ["rt", "net", "time", "signal"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "1"
@@ -43,6 +43,9 @@ percent-encoding = "2"
 jiff = { version = "1.1.1", features = ["serde"] }
 serde-saphyr = "3.0.0"
 htmlize = { version = "1.1", features = ["unescape"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1", features = ["fs"] }
 
 [workspace]
 members = ["examples/personal-site", "examples/documentation", "examples/publication", "site"]

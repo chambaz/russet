@@ -144,6 +144,27 @@ fn report_broken_links(console: &mut Console, links: &[BrokenLink]) {
     }
 }
 
+/// Refresh one opted-in public page, or list affected paths with --dry-run.
+#[command("russet:revalidate")]
+pub async fn revalidate(
+    app: &Application,
+    console: &mut Console,
+    path: String,
+    #[arg(long)] dry_run: bool,
+) -> laravel::Result<()> {
+    if dry_run {
+        let plan = BuildService.impact(app, &path).await?;
+        console.line(serde_json::to_string_pretty(&plan)?);
+    } else {
+        BuildService
+            .revalidate(app, &path)
+            .await
+            .map_err(|e| report_error(console, e, false))?;
+        console.success(format!("Refreshed {path} and dependent outputs"));
+    }
+    Ok(())
+}
+
 /// Build the static site.
 #[command("russet:build")]
 pub async fn build(
