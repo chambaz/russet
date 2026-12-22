@@ -67,7 +67,8 @@ impl RevalidationCache {
         // concurrently, while a burst of requests cannot stampede one route.
         let lock = {
             let mut locks = self.locks.lock().unwrap_or_else(|e| e.into_inner());
-            locks.entry(key.to_owned())
+            locks
+                .entry(key.to_owned())
                 .or_insert_with(|| Arc::new(AsyncMutex::new(())))
                 .clone()
         };
@@ -76,10 +77,16 @@ impl RevalidationCache {
             return Ok(snapshot);
         }
         let snapshot = Arc::new(render().await?);
-        self.entries.lock().unwrap_or_else(|e| e.into_inner()).insert(
-            key.to_owned(),
-            Entry { snapshot: snapshot.clone(), expires_at: Instant::now() + ttl },
-        );
+        self.entries
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(
+                key.to_owned(),
+                Entry {
+                    snapshot: snapshot.clone(),
+                    expires_at: Instant::now() + ttl,
+                },
+            );
         Ok(snapshot)
     }
 
@@ -90,24 +97,34 @@ impl RevalidationCache {
     pub async fn invalidate(&self, key: &str) -> bool {
         let lock = {
             let mut locks = self.locks.lock().unwrap_or_else(|e| e.into_inner());
-            locks.entry(key.to_owned())
+            locks
+                .entry(key.to_owned())
                 .or_insert_with(|| Arc::new(AsyncMutex::new(())))
                 .clone()
         };
         // Wait for an in-flight regeneration before invalidating so it cannot
         // reinsert an obsolete snapshot after this method returns.
         let _guard = lock.lock().await;
-        self.entries.lock().unwrap_or_else(|e| e.into_inner()).remove(key).is_some()
+        self.entries
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(key)
+            .is_some()
     }
 
     /// Remove every cached response, for example after a configuration change.
     pub fn clear(&self) {
-        self.entries.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.entries
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
     }
 
     fn fresh(&self, key: &str) -> Option<Arc<PageSnapshot>> {
         let entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
-        entries.get(key).filter(|entry| Instant::now() < entry.expires_at)
+        entries
+            .get(key)
+            .filter(|entry| Instant::now() < entry.expires_at)
             .map(|entry| entry.snapshot.clone())
     }
 }
@@ -118,37 +135,55 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     fn page(name: &str) -> PageSnapshot {
-        PageSnapshot { html: name.as_bytes().to_vec(), inertia_json: Some(format!("{{\"page\":\"{name}\"}}").into_bytes()) }
+        PageSnapshot {
+            html: name.as_bytes().to_vec(),
+            inertia_json: Some(format!("{{\"page\":\"{name}\"}}").into_bytes()),
+        }
     }
 
     #[tokio::test]
     async fn caches_matching_html_and_json_and_expires() {
         let cache = RevalidationCache::new();
         let mut renders = 0;
-        let first = cache.get_or_render("/article/", Duration::from_millis(20), || async {
-            renders += 1;
-            Ok::<_, ()>(page("one"))
-        }).await.unwrap();
-        let second = cache.get_or_render::<(), _, _>("/article/", Duration::from_secs(30), || async {
-            panic!("still fresh")
-        }).await.unwrap();
+        let first = cache
+            .get_or_render("/article/", Duration::from_millis(20), || async {
+                renders += 1;
+                Ok::<_, ()>(page("one"))
+            })
+            .await
+            .unwrap();
+        let second = cache
+            .get_or_render::<(), _, _>("/article/", Duration::from_secs(30), || async {
+                panic!("still fresh")
+            })
+            .await
+            .unwrap();
         assert!(Arc::ptr_eq(&first, &second));
         assert_eq!(renders, 1);
         tokio::time::sleep(Duration::from_millis(30)).await;
-        let third = cache.get_or_render("/article/", Duration::from_secs(30), || async {
-            Ok::<_, ()>(page("three"))
-        }).await.unwrap();
+        let third = cache
+            .get_or_render("/article/", Duration::from_secs(30), || async {
+                Ok::<_, ()>(page("three"))
+            })
+            .await
+            .unwrap();
         assert_eq!(third.html, b"three");
-        assert_eq!(third.inertia_json.as_deref(), Some(&b"{\"page\":\"three\"}"[..]));
+        assert_eq!(
+            third.inertia_json.as_deref(),
+            Some(&b"{\"page\":\"three\"}"[..])
+        );
     }
 
     #[tokio::test]
     async fn invalidation_is_scoped_to_one_route() {
         let cache = RevalidationCache::new();
         for key in ["/a/", "/b/"] {
-            cache.get_or_render(key, Duration::from_secs(60), || async {
-                Ok::<_, ()>(page(key))
-            }).await.unwrap();
+            cache
+                .get_or_render(key, Duration::from_secs(60), || async {
+                    Ok::<_, ()>(page(key))
+                })
+                .await
+                .unwrap();
         }
         assert!(cache.invalidate("/a/").await);
         assert!(!cache.invalidate("/a/").await);
@@ -159,16 +194,25 @@ mod tests {
     #[tokio::test]
     async fn failed_regeneration_does_not_replace_last_success() {
         let cache = RevalidationCache::new();
-        cache.get_or_render("/a/", Duration::ZERO, || async {
-            Ok::<_, &str>(page("old"))
-        }).await.unwrap();
-        let error = cache.get_or_render("/a/", Duration::from_secs(30), || async {
-            Err::<PageSnapshot, _>("render failed")
-        }).await.unwrap_err();
+        cache
+            .get_or_render("/a/", Duration::ZERO, || async {
+                Ok::<_, &str>(page("old"))
+            })
+            .await
+            .unwrap();
+        let error = cache
+            .get_or_render("/a/", Duration::from_secs(30), || async {
+                Err::<PageSnapshot, _>("render failed")
+            })
+            .await
+            .unwrap_err();
         assert_eq!(error, "render failed");
-        let repaired = cache.get_or_render("/a/", Duration::from_secs(30), || async {
-            Ok::<_, &str>(page("new"))
-        }).await.unwrap();
+        let repaired = cache
+            .get_or_render("/a/", Duration::from_secs(30), || async {
+                Ok::<_, &str>(page("new"))
+            })
+            .await
+            .unwrap();
         assert_eq!(repaired.html, b"new");
     }
 
@@ -181,11 +225,14 @@ mod tests {
             let cache = cache.clone();
             let renders = renders.clone();
             tasks.push(tokio::spawn(async move {
-                cache.get_or_render("/same/", Duration::from_secs(60), || async {
-                    renders.fetch_add(1, Ordering::SeqCst);
-                    tokio::task::yield_now().await;
-                    Ok::<_, ()>(page("one"))
-                }).await.unwrap()
+                cache
+                    .get_or_render("/same/", Duration::from_secs(60), || async {
+                        renders.fetch_add(1, Ordering::SeqCst);
+                        tokio::task::yield_now().await;
+                        Ok::<_, ()>(page("one"))
+                    })
+                    .await
+                    .unwrap()
             }));
         }
         for task in tasks {

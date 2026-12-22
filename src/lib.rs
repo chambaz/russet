@@ -14,12 +14,12 @@ mod export;
 mod feed;
 #[cfg(feature = "inertia")]
 pub mod inertia;
-pub mod revalidation;
 mod links;
 mod paths;
 mod plan;
 mod provider;
 mod publish;
+pub mod revalidation;
 mod search;
 mod site;
 mod suggest;
