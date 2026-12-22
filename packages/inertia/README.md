@@ -51,6 +51,40 @@ readers need. Do not share sessions, CSRF tokens, secrets or private records.
 Use eager or resolved lazy values. Optional props omitted on the first request
 are unavailable. Use ordinary links to live routes and a separate client for APIs.
 
+## Hybrid static/live Inertia navigation (experimental)
+
+For applications that serve static exports alongside live Laravel Inertia routes on
+one origin, opt in to a single hybrid transport on **both** kinds of page:
+
+```tsx
+import { hybridOptions } from 'russet-inertia'
+
+createInertiaApp({
+  serverHead: true,
+  ...hybridOptions({ base: '/', livePaths: ['/account', '/dashboard'] }),
+  resolve: (name) => pages[name],
+})
+```
+
+The exported part of the application still uses Russet's pre-rendered HTML and
+credential-free JSON files. Live route prefixes delegate to the original Inertia
+HTTP client, preserving session credentials, partial reloads, redirects, version
+checks and form writes. Unknown paths remain static and use a full document visit
+when no export exists. For a mounted site, pass `base: '/demo/'`; `livePaths`
+remain Laravel application paths without the mount.
+
+Use this adapter only when the **same component resolver and asset build** work
+on both kinds of page. Set it up before Inertia installs the HTTP client. Static
+navigation validates the asset version against the initial page; if the live and
+static deployments have different asset versions, it falls back to a document
+navigation. Live routes must provide full Inertia documents for direct visits.
+Ensure the routing proxy sends those paths to Laravel before the static fallback.
+
+This is an opt-in feature, not a fallback to an arbitrary live route: listing a
+live prefix grants it ordinary authenticated Inertia requests. Keep the list
+small, do not include static routes under a live prefix, and never include a
+private route in Russet's exported targets.
+
 ## Browser and deployment
 
 Use `...staticOptions()` in `createInertiaApp` instead of `http: staticClient()`.
