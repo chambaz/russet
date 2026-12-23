@@ -38,6 +38,33 @@ Use `useRemember` from `@inertiajs/react` for state that belongs to a particular
 
 Read `base` from `usePage<{ russet?: { base: string } }>().props.russet?.base ?? '/'`. Pass an application path to `published` even when its first segment matches the mount. With a base of `/reader/`, `/reader/help/` becomes `/reader/reader/help/`. Russet does not edit the links inside your browser bundle.
 
+## Visit live Inertia pages
+
+If static and live pages share one origin, component resolver and asset
+build, replace `staticOptions()` on both kinds of page:
+
+```tsx
+import { hybridOptions } from 'russet-inertia'
+
+createInertiaApp({
+  serverHead: true,
+  ...hybridOptions({ base: '/reader/', livePaths: ['/account'] }),
+  resolve: name => pages[name],
+})
+```
+
+Route `/reader/account` and its children to Laravel. Return mounted URLs
+and serve full documents on direct visits. The original Inertia client
+handles sessions, forms and partial reloads there. `/reader/accounting/`
+still uses public JSON without cookies. A missing snapshot opens the
+document. It never adds a route to the live list.
+
+Keep private routes out of the export. Establish a live session before
+submitting a protected form. For logout to a static page, return
+`inertia::location("/reader/")` after invalidating the session. This sends
+409 with `X-Inertia-Location` so the browser loads the document. An ordinary
+302 would return static HTML to an Inertia request.
+
 ## What stays static
 
 Queries and fragments change what a visitor sees, not which snapshot gets loaded. For `/archive/?q=Yosemite`, build one archive page, then read `q` in the browser to filter the records. Read browser-only values after hydration so the first render matches the HTML.

@@ -66,33 +66,20 @@ createInertiaApp({
 })
 ```
 
-The exported part of the application still uses Russet's pre-rendered HTML and
-credential-free JSON files. Live route prefixes delegate to the original Inertia
-HTTP client, preserving session credentials, partial reloads, redirects, version
-checks and form writes. Unknown paths remain static and use a full document visit
-when no export exists. For a mounted site, pass `base: '/demo/'`; `livePaths`
-remain Laravel application paths without the mount.
-
-Use this adapter only when the **same component resolver and asset build** work
-on both kinds of page. Set it up before Inertia installs the HTTP client. Static
-navigation validates the asset version against the initial page; if the live and
-static deployments have different asset versions, it falls back to a document
-navigation. Live routes must provide full Inertia documents for direct visits.
-Ensure the routing proxy sends those paths to Laravel before the static fallback.
-Use plain, unencoded prefixes below `/`. `/account` includes `/account/edit`
-but excludes `/accounting`. Only send writes and partial reloads to live paths.
-Use ordinary links for external sites. Live redirects should end on live routes.
-On a mounted site, return mounted URLs in live responses and redirects, and
-serve the same Vite build at `/build/` for Laravel's live asset tags.
-
-This is an opt-in feature, not a fallback to an arbitrary live route: listing a
-live prefix grants it ordinary authenticated Inertia requests. Keep the list
-small, do not include static routes under a live prefix, and never include a
-private route in Russet's exported targets.
-Use `Cache-Control: private, no-store` for personalized responses. History
-and prefetch can retain page props in the browser. Use Inertia's history
-controls on logout and avoid prefetching private pages. If the first visit
-is static, load a live page to establish the session before a protected POST.
+- **Routing:** Use plain unprefixed live paths. `/account` includes
+  `/account/edit` but excludes `/accounting`. Route those paths to Laravel
+  first. Serve a full document for direct visits. Other visits use JSON
+  without credentials and open the document if the snapshot is stale or missing.
+- **Deployment:** Share the resolver and asset build. For `base: '/demo/'`,
+  return mounted URLs and redirects. Serve the same build at `/build/` for
+  Laravel's live Vite tags. Use ordinary links for other origins.
+- **Sessions:** Never export private routes. Avoid private prefetches and use
+  `Cache-Control: private, no-store`. Establish a live session before protected
+  writes. Only live paths support writes and partial reloads.
+- **Logout:** Invalidate the session and use Inertia's history controls.
+  To leave a live area for static HTML, return `inertia::location("/demo/")`
+  (409 with `X-Inertia-Location`). A normal redirect follows the request
+  to HTML instead of returning an Inertia response.
 
 See `examples/personal-site/examples/hybrid.rs` for a session-backed reader
 profile. `python3 hybrid.py` in the example builds a mounted site and checks

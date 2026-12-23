@@ -77,6 +77,7 @@ function Portfolio({ slug, page, posts, pagination, term, terms, content, reader
         <>
           <h1>Welcome, {reader}</h1>
           <Link href="https://example.org/account">Reader directory</Link>
+          <Link method="post" href={path('/account/logout')}>Sign out</Link>
         </>
       )}
       {component === 'Home' && (

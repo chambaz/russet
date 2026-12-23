@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `hybridOptions` keeps the Inertia layout mounted between public snapshots and explicitly listed live Laravel routes.
+
 ## 0.3.0
 
 ### Upgrade from 0.2

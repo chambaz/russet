@@ -10,6 +10,7 @@ fn main() -> std::process::ExitCode {
                     routes.get("/account", account);
                     routes.get("/account/start", start);
                     routes.post("/account/start", store);
+                    routes.post("/account/logout", logout);
                 });
             });
         })
@@ -34,6 +35,14 @@ async fn account(session: Session) -> impl IntoResponse {
 
 async fn start() -> impl IntoResponse {
     inertia::render("Start", inertia::props! {})
+}
+
+async fn logout(session: Session) -> laravel::Result<inertia::HttpResponse> {
+    session.invalidate()?;
+    inertia::location(format!(
+        "{}/",
+        laravel::config().app.url.trim_end_matches('/')
+    ))
 }
 
 #[laravel::input]

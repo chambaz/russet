@@ -45,9 +45,12 @@ function validPath(path) {
 
 export function hybridOptions({ id = 'app', base = '/', livePaths = [] } = {}) {
   if (typeof document === 'undefined') return {}
-  if (!validPath(base) || !base.endsWith('/')) {
+  if (typeof base !== 'string' || !base.startsWith('/') || !base.endsWith('/') ||
+      /[?#\\\p{Cc}]|\/\/|%2f|%5c/iu.test(base) ||
+      /[\p{Cc}]|\/\.{1,2}\//u.test(decodeURIComponent(base))) {
     throw new Error('Expected a canonical, slash-terminated application base')
   }
+  base = new URL(base, location.origin).pathname
   const paths = livePaths.map((path) => {
     if (!validPath(path) || path === '/') {
       throw new Error('Expected a live application path below the root')
