@@ -31,9 +31,11 @@ async function readFragment(response) {
 
 /** Load trusted Laravel HTML once per node. Abort on unmount or session change. */
 export function mountFragments(root = document, { base = document.documentElement.dataset.basePath || '/' } = {}) {
-  if (typeof base !== 'string' || !base.startsWith('/') || !base.endsWith('/') ||
+  let decoded
+  try { decoded = decodeURIComponent(base) } catch { decoded = null }
+  if (!decoded || typeof base !== 'string' || !base.startsWith('/') || !base.endsWith('/') ||
       /[?#\\\p{Cc}]|\/\/|%2f|%5c/iu.test(base) ||
-      /[\p{Cc}]|\/\.{1,2}\//u.test(decodeURIComponent(base))) {
+      /[\p{Cc}]|\/\.{1,2}\//u.test(decoded)) {
     throw new Error('Invalid fragment mount')
   }
   base = new URL(base, location.origin).pathname

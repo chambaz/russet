@@ -57,7 +57,7 @@ try {
     const el = document.querySelector('[data-russet-fragment]')
     for (const base of ['/a%2fb/', '/a%5cb/', '/%2e./', '/./', '/%ff/', '/bad%/']) {
       let rejected = false
-      try { mountFragments(document, { base }) } catch { rejected = true }
+      try { mountFragments(document, { base }) } catch (error) { rejected = error.message === 'Invalid fragment mount' }
       if (!rejected) throw new Error(`Accepted unsafe base: ${base}`)
     }
     window.calls = []

@@ -46,8 +46,11 @@ on `<html>`. Serve `russet::fragments::LOADER` as `/fragments.js` with
 ```js
 import { mountFragments } from './fragments.js'
 
-const task = mountFragments()
+let task = mountFragments()
 window.addEventListener('pagehide', () => task.abort())
+window.addEventListener('pageshow', event => {
+  if (event.persisted) task = mountFragments()
+})
 ```
 
 Keep `/account/list` live. Authenticate each GET and send only trusted,
