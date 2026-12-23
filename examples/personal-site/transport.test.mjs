@@ -44,7 +44,7 @@ test('hybrid routing checks the mount and delegates only explicit live paths', a
   }
   assert.throws(() => hybridOptions({ base: '/wrong/' }), /mount/)
   for (const invalid of ['/a%2fb/', '/a%5cb/', '/%2e./', '/./', '/%ff/', '/bad%/']) {
-    assert.throws(() => hybridOptions({ base: invalid }), error => !error.message.includes('match'))
+    assert.throws(() => hybridOptions({ base: invalid }), /canonical, slash-terminated application base/)
   }
   page.props.russet.base = '/caf%C3%A9/'
   for (const base of ['/café/', '/caf%C3%A9/']) assert(hybridOptions({ base }).http)

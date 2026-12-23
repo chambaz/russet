@@ -76,7 +76,8 @@ createInertiaApp({
 - **Sessions:** Never export private routes. Avoid private prefetches and use
   `Cache-Control: private, no-store`. Establish a live session before protected
   writes. Only live paths support writes and partial reloads.
-- **Logout:** Invalidate the session and use Inertia's history controls.
+- **Logout:** Set `.encrypt_history(true)` on private responses. Call
+  `router.clearHistory()` before posting logout and invalidate the server session.
   To leave a live area for static HTML, return `inertia::location("/demo/")`
   (409 with `X-Inertia-Location`). A normal redirect follows the request
   to HTML instead of returning an Inertia response.

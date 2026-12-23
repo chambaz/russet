@@ -29,6 +29,7 @@ async fn account(session: Session) -> impl IntoResponse {
         return redirect("/account/start").into_response();
     };
     inertia::render("Account", inertia::props! { reader => reader })
+        .encrypt_history(true)
         .with_header("cache-control", "private, no-store")
         .into_response()
 }

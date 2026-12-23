@@ -60,7 +60,9 @@ still uses public JSON without cookies. A missing snapshot opens the
 document. It never adds a route to the live list.
 
 Keep private routes out of the export. Establish a live session before
-submitting a protected form. For logout to a static page, return
+submitting a protected form. Set `.encrypt_history(true)` on private
+Inertia responses. Call `router.clearHistory()` in the logout link's
+`onBefore` handler so Back cannot restore private props. For logout to a static page, return
 `inertia::location("/reader/")` after invalidating the session. This sends
 409 with `X-Inertia-Location` so the browser loads the document. An ordinary
 302 would return static HTML to an Inertia request.

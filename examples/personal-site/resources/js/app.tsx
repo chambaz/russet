@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { createInertiaApp, Head, Link, useForm, usePage } from '@inertiajs/react'
+import { createInertiaApp, Head, Link, router, useForm, usePage } from '@inertiajs/react'
 import { hybridOptions, published, staticOptions } from 'russet-inertia'
 import { useState, type ReactNode } from 'react'
 
@@ -77,7 +77,7 @@ function Portfolio({ slug, page, posts, pagination, term, terms, content, reader
         <>
           <h1>Welcome, {reader}</h1>
           <Link href="https://example.org/account">Reader directory</Link>
-          <Link method="post" href={path('/account/logout')}>Sign out</Link>
+          <Link method="post" href={path('/account/logout')} onBefore={() => router.clearHistory()}>Sign out</Link>
         </>
       )}
       {component === 'Home' && (
