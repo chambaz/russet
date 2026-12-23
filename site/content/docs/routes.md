@@ -111,3 +111,61 @@ A redirect page has a meta refresh, a canonical link and a script that keeps the
 ## Requests
 
 Russet sends each `GET` directly to the application router. It uses the scheme, host and port from `APP_URL`, without the deployment prefix. The request comes from `127.0.0.1`, with `Accept: text/html` for a page. It has no cookies or session from earlier requests.
+
+## Refresh an independent page
+
+On a single Linux host, you can refresh a public page without rendering
+other independent pages. For example, suppose each product page shows only
+its own price. The home page lists both prices.
+
+```rust
+config.section_mut::<RussetConfig>()
+    .route("/")
+    .routes_from("/products/{slug}", ["red", "blue"])
+    .revalidation("catalog-v1", ["/products/red/", "/products/blue/"]);
+```
+
+Run a full build first. After the red price changes, inspect the work, then
+publish it. Use the exact canonical path, including its final slash and
+without the deployment prefix.
+
+```sh
+laravel russet:build
+laravel russet:revalidate /products/red/ --dry-run
+laravel russet:revalidate /products/red/
+```
+
+Russet renders red and the home page. It copies blue from the last build
+and checks its digest. It also copies and checks the generated image variants
+that blue requested, including lazy images. For Inertia it includes the matching navigation JSON
+and checks the asset version. All unlisted targets, including collection
+pages, feeds and search indexes, go through the normal build. Russet copies
+assets, rebuilds the sitemap and checks links across the complete result.
+This saves handler and SSR work. It still needs space for a second site.
+
+Only list public HTML routes selected with `route` or `routes_from`.
+The list is a promise: a change to one page cannot affect another listed
+page. If blue shows red's price, leave blue out. Use a consistent public
+data snapshot during the build. Change the release ID and run a full build
+when shared data, code, templates, routes, configuration or assets change.
+Use a full build for redirects, crawling, custom build tasks or sites that
+allow broken links. Keep strict link checks on.
+
+In Rust, call `BuildService.impact(&app, path).await` to inspect the two
+lists, or `BuildService.revalidate(&app, path).await` to publish. The preview
+does not render pages or check their bytes. A refresh plans again under the
+build lock. Run it from a trusted job with the same output and temporary
+directory as the full build. A concurrent writer gets a lock error.
+
+The host must serve the managed output directory by path and support Linux
+`RENAME_EXCHANGE`. One directory exchange installs all files. A failed
+render, check or exchange leaves the old site in place. After a process
+exit, a sibling `.russet-staging-*` directory can remain. Remove it only
+when no build is active. Keep the manifest private and retain your own
+release backups for rollback after a successful refresh.
+
+The exchange covers the local directory. Separate HTTP requests can cross
+the switch. Revalidate HTML and JSON on each request or purge both together
+after publication. For multiple hosts, publish one complete generation
+through your deployment system. Russet does not coordinate replicas, purge
+a CDN, schedule refreshes or expose an HTTP endpoint.

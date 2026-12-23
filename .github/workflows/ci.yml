@@ -23,6 +23,9 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
           npm test
+      - name: Refresh a mounted Inertia page with the same asset build
+        working-directory: examples/personal-site
+        run: APP_URL=https://example.org/demo/ node node_modules/russet-inertia/export.mjs python3 revalidate.py
       - name: Follow the tutorials with published packages
         if: ${{ !startsWith(github.base_ref, 'release-') }}
         run: |

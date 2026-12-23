@@ -44,6 +44,9 @@ jiff = { version = "1.1.1", features = ["serde"] }
 serde-saphyr = "3.0.0"
 htmlize = { version = "1.1", features = ["unescape"] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1", features = ["fs"] }
+
 [workspace]
 members = ["examples/personal-site", "examples/documentation", "examples/publication", "site"]
 resolver = "2"

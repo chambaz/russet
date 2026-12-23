@@ -15,3 +15,7 @@ inertia = ["russet/inertia", "laravel-rust/inertia"]
 [dependencies]
 russet = { path = "../..", default-features = false }
 laravel-rust = { version = "=0.3.0", default-features = false, features = ["minijinja"] }
+
+[[example]]
+name = "revalidate"
+required-features = ["inertia"]

@@ -6,6 +6,7 @@ use crate::{
     links::{self, Linker},
     plan::{OutputPaths, Plan},
     publish::{self, GENERATOR, MANIFEST, SCHEMA_VERSION},
+    revalidation::{self, Generation, RevalidationPlan},
     site::SiteUrl,
 };
 use laravel::Application;
@@ -158,6 +159,8 @@ impl PageWriterReport {
 #[derive(Debug, Clone, Serialize)]
 #[non_exhaustive]
 pub struct BuildReport {
+    /// Directory kept for inspection if a refresh could not verify the old output after publication.
+    pub retained_output: Option<PathBuf>,
     /// Configured limit on concurrent handler requests.
     pub render_concurrency: usize,
     /// Page writer selected for this run.
@@ -267,20 +270,53 @@ impl BuildService {
     /// Every page is rendered and every build task runs, so the report is the same as the report
     /// of a build. The output directory is not changed.
     pub async fn check(&self, app: &Application, options: &BuildOptions) -> Result<BuildReport> {
-        run(app, options, false).await
+        run(app, options, Mode::Check).await
     }
 
     /// Builds the site and replaces the output directory.
     ///
     /// If the build fails, the previous output is not changed.
     pub async fn build(&self, app: &Application, options: &BuildOptions) -> Result<BuildReport> {
-        run(app, options, true).await
+        run(app, options, Mode::Build).await
+    }
+
+    /// List affected paths without rendering or publishing. The next refresh
+    /// computes its own plan under the publication lock.
+    pub async fn impact(&self, app: &Application, path: &str) -> Result<RevalidationPlan> {
+        let plan = Plan::create(app, &BuildOptions::default(), false).await?;
+        let (previous, _) = Generation::load(&plan, app.config().section::<RussetConfig>(), path)?;
+        Ok(previous.impact(&plan.targets, path))
+    }
+
+    /// Refresh one independent public route and all potential dependents.
+    /// Requires a previous build with [`RussetConfig::revalidation`] and a
+    /// Linux filesystem that supports atomic directory exchange.
+    pub async fn revalidate(&self, app: &Application, path: &str) -> Result<BuildReport> {
+        run(app, &BuildOptions::default(), Mode::Refresh(path)).await
     }
 }
 
-async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result<BuildReport> {
+enum Mode<'a> {
+    Check,
+    Build,
+    Refresh(&'a str),
+}
+
+async fn run(app: &Application, options: &BuildOptions, mode: Mode<'_>) -> Result<BuildReport> {
     let started = Instant::now();
+    let config = app.config().section::<RussetConfig>();
+    let base = app.config().app.base_path.as_path();
+    let publish = !matches!(mode, Mode::Check);
+    let plan = Plan::create(app, options, publish).await?;
+    let refresh = match mode {
+        Mode::Refresh(path) => {
+            let (previous, destination) = Generation::load(&plan, config, path)?;
+            Some((previous, destination, path))
+        }
+        _ => None,
+    };
     let Plan {
+        lock: _lock,
         targets,
         content,
         assets,
@@ -288,21 +324,18 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
         output,
         mut outputs,
         discovery,
-    } = Plan::create(app, options).await?;
+    } = plan;
     let mut timings = BuildTimings {
         planning: started.elapsed().saturating_sub(discovery),
         discovery: discovery.saturating_sub(content.markdown_time()),
         markdown: content.markdown_time(),
         ..Default::default()
     };
-    let config = app.config().section::<RussetConfig>();
-    let base = app.config().app.base_path.as_path();
-    let (_lock, stage) = if publish {
-        let lock = publish::lock(&output)?;
+    let stage = if publish {
         publish::ensure_managed(&output)?;
-        (Some(lock), publish::stage(&output)?)
+        publish::stage(&output)?
     } else {
-        (None, publish::scratch()?)
+        publish::scratch()?
     };
     let staging = stage.path();
     let run_tasks = async |stage, targets: &[ExportTarget]| {
@@ -330,6 +363,27 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
     let start = Instant::now();
     #[cfg(feature = "inertia")]
     let mut pages = crate::inertia::Pages::default();
+    let (targets, reused) = if let Some((previous, _, selected)) = &refresh {
+        let (reuse, render): (Vec<_>, Vec<_>) = targets
+            .into_iter()
+            .partition(|t| previous.reuse(&t.canonical_path, selected));
+        for target in &reuse {
+            previous.copy(
+                &output,
+                staging,
+                target,
+                #[cfg(feature = "images")]
+                &content,
+                #[cfg(feature = "inertia")]
+                &mut pages,
+            )?;
+        }
+        (render, reuse)
+    } else {
+        (targets, Vec::new())
+    };
+    timings.writing += start.elapsed();
+    let start = Instant::now();
     // A static plan no longer needs collision bookkeeping during rendering.
     let files = if config.crawl {
         outputs.files()
@@ -360,7 +414,12 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
     let (mut targets, mut links, writing) = rendered?;
     let writing = writing + drain.elapsed();
     timings.rendering = start.elapsed().saturating_sub(writing);
-    timings.writing = writing;
+    timings.writing += writing;
+    let has_reuse = !reused.is_empty();
+    if has_reuse {
+        targets.extend(reused);
+        targets.sort_by(|a, b| a.canonical_path.cmp(&b.canonical_path));
+    }
 
     timings.tasks += run_tasks(BuildStage::AfterRender, &targets).await?;
 
@@ -384,7 +443,7 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
         .tasks
         .iter()
         .filter(|t| t.stage() != BuildStage::BeforePublish);
-    if copied_html || before_sitemap.clone().any(|t| t.modifies_html()) {
+    if has_reuse || copied_html || before_sitemap.clone().any(|t| t.modifies_html()) {
         links = SiteLinks::from_staging(staging, &site, &mut targets, false)?;
     } else if before_sitemap.count() != 0 {
         validation::check_outputs(staging, &targets)?;
@@ -424,10 +483,33 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
         return Err(BuildError::BrokenLinks(broken_links));
     }
     let start = Instant::now();
-    write_manifest(staging, &site, &targets)?;
-    if publish {
-        publish::publish(stage, &output)?;
-    }
+    let generation = if let Some(policy) = &config.revalidation {
+        let next = Generation::capture(
+            policy,
+            staging,
+            &targets,
+            &assets,
+            #[cfg(feature = "images")]
+            &content,
+            #[cfg(feature = "inertia")]
+            &pages,
+        )?;
+        if let Some((previous, _, selected)) = &refresh {
+            previous.verify(&next, selected)?;
+        }
+        Some(next)
+    } else {
+        None
+    };
+    write_manifest(staging, &site, &targets, generation)?;
+    let retained_output = if let Some((_, destination, _)) = refresh {
+        revalidation::exchange(stage, &output, destination)?
+    } else {
+        if publish {
+            publish::publish(stage, &output)?;
+        }
+        None
+    };
 
     timings.writing += start.elapsed();
     #[cfg(feature = "images")]
@@ -435,6 +517,7 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
     #[cfg(not(feature = "images"))]
     let generated_assets = 0;
     Ok(BuildReport {
+        retained_output,
         render_concurrency: config.concurrency,
         page_writer,
         timings,
@@ -452,7 +535,12 @@ async fn run(app: &Application, options: &BuildOptions, publish: bool) -> Result
     })
 }
 
-fn write_manifest(staging: &Path, site: &SiteUrl, targets: &[ExportTarget]) -> Result<()> {
+fn write_manifest(
+    staging: &Path,
+    site: &SiteUrl,
+    targets: &[ExportTarget],
+    revalidation: Option<Generation>,
+) -> Result<()> {
     // Borrow targets while serializing. Avoid constructing a second tree of JSON values.
     #[derive(Serialize)]
     struct Manifest<'a> {
@@ -461,6 +549,8 @@ fn write_manifest(staging: &Path, site: &SiteUrl, targets: &[ExportTarget]) -> R
         schema_version: u64,
         site_url: &'a str,
         version: &'a str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        revalidation: Option<Generation>,
     }
     let manifest = Manifest {
         generator: GENERATOR,
@@ -468,6 +558,7 @@ fn write_manifest(staging: &Path, site: &SiteUrl, targets: &[ExportTarget]) -> R
         schema_version: SCHEMA_VERSION,
         site_url: site.as_str(),
         version: env!("CARGO_PKG_VERSION"),
+        revalidation,
     };
     let bytes =
         serde_json::to_vec_pretty(&manifest).map_err(|e| BuildError::Publish(e.to_string()))?;

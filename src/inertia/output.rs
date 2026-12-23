@@ -2,7 +2,6 @@ use super::*;
 use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
-    fs,
     path::{Path, PathBuf},
 };
 
@@ -16,6 +15,42 @@ pub(crate) struct Pages {
 }
 
 impl Pages {
+    fn path(target: &ExportTarget) -> PathBuf {
+        Path::new(ROOT)
+            .join(&target.output_path)
+            .with_extension("json")
+    }
+
+    pub(crate) fn version(&self) -> Option<String> {
+        self.version.clone()
+    }
+
+    pub(crate) fn digests(&self, target: &ExportTarget) -> Option<([u8; 32], [u8; 32])> {
+        Some((
+            *self.files.get(&target.output_path)?,
+            *self.files.get(&Self::path(target))?,
+        ))
+    }
+
+    // Reuse without loading a potentially damaged navigation file into memory.
+    pub(crate) fn copy(
+        &mut self,
+        output: &Path,
+        staging: &Path,
+        target: &ExportTarget,
+        version: &str,
+    ) -> Result<()> {
+        let json = Self::path(target);
+        crate::publish::copy_new(staging, &json, &output.join(&json))?;
+        self.version.get_or_insert_with(|| version.to_owned());
+        self.bytes += staging.join(&json).metadata()?.len() as usize;
+        for path in [target.output_path.clone(), json] {
+            let digest = crate::publish::digest(&staging.join(&path))?;
+            self.files.insert(path, digest);
+        }
+        Ok(())
+    }
+
     pub(crate) fn count(&self) -> usize {
         self.files.len() / 2
     }
@@ -35,9 +70,7 @@ impl Pages {
             )));
         }
         self.version = Some(version);
-        let path = Path::new(ROOT)
-            .join(&target.output_path)
-            .with_extension("json");
+        let path = Self::path(target);
         crate::publish::write_new(staging, &path, json)?;
         self.bytes += json.len();
         self.files.insert(path, Sha256::digest(json).into());
@@ -49,20 +82,7 @@ impl Pages {
     // Tasks may transform other output but must leave hydrated pages and props intact.
     pub(crate) fn verify(&self, staging: &Path) -> Result<()> {
         for (path, expected) in &self.files {
-            let file = fs::File::open(staging.join(path)).map_err(|e| BuildError::file(path, e))?;
-            let mut hash = Sha256::new();
-            let mut reader = std::io::BufReader::new(file);
-            loop {
-                use std::io::BufRead;
-                let bytes = reader.fill_buf()?;
-                if bytes.is_empty() {
-                    break;
-                }
-                hash.update(bytes);
-                let n = bytes.len();
-                reader.consume(n);
-            }
-            if hash.finalize().as_slice() != expected {
+            if &crate::publish::digest(&staging.join(path))? != expected {
                 return Err(BuildError::content(
                     path,
                     "a task changed a static Inertia file",

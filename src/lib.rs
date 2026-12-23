@@ -19,6 +19,8 @@ mod paths;
 mod plan;
 mod provider;
 mod publish;
+mod revalidation;
+pub use revalidation::RevalidationPlan;
 mod search;
 mod site;
 mod suggest;

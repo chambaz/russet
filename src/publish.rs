@@ -16,6 +16,24 @@ pub(crate) const MANIFEST: &str = ".russet-manifest.json";
 pub(crate) const GENERATOR: &str = "russet";
 pub(crate) const SCHEMA_VERSION: u64 = 1;
 
+pub(crate) fn digest(path: &Path) -> Result<[u8; 32]> {
+    use sha2::{Digest, Sha256};
+    use std::io::BufRead;
+    let file = File::open(path).map_err(|e| BuildError::file(path, e))?;
+    let mut hash = Sha256::new();
+    let mut reader = io::BufReader::new(file);
+    loop {
+        let bytes = reader.fill_buf()?;
+        if bytes.is_empty() {
+            break;
+        }
+        hash.update(bytes);
+        let n = bytes.len();
+        reader.consume(n);
+    }
+    Ok(hash.finalize().into())
+}
+
 /// Takes the build lock for an output directory. The lock is released when the file is dropped.
 ///
 /// The lock file is in the temporary directory of the system, so the project has no lock file to

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- On Linux, configure `RussetConfig::revalidation` and use `russet:revalidate` to refresh an independent public route. `BuildService::impact` previews the work and `BuildService::revalidate` publishes it. Builds now lock the output before content discovery.
+
 ## 0.3.0
 
 ### Upgrade from 0.2

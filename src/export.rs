@@ -141,6 +141,18 @@ pub(crate) async fn render(
             response.await
         }
     };
+    #[cfg(feature = "images")]
+    let response = async {
+        if config
+            .revalidation
+            .as_ref()
+            .is_some_and(|p| p.paths.contains(&target.canonical_path))
+        {
+            crate::provider::with_snapshot(content.for_page(&target.canonical_path), response).await
+        } else {
+            response.await
+        }
+    };
     tokio::time::timeout(config.timeout, response)
         .await
         .unwrap_or(Err(RenderFailure::Timeout(config.timeout)))
