@@ -107,7 +107,10 @@ impl ContentEntry {
 ///
 /// Inject it into a handler with `Inject<ContentRepository>`.
 #[derive(Debug, Clone, Default)]
-pub struct ContentRepository(Arc<RepositoryData>);
+pub struct ContentRepository(
+    Arc<RepositoryData>,
+    #[cfg(feature = "images")] Option<Arc<str>>,
+);
 
 #[derive(Debug, Default)]
 struct RepositoryData {
@@ -269,6 +272,22 @@ impl ContentRepository {
     }
 
     #[cfg(feature = "images")]
+    pub(crate) fn for_page(&self, path: &str) -> Self {
+        Self(self.0.clone(), Some(path.into()))
+    }
+
+    #[cfg(feature = "images")]
+    pub(crate) fn record_variant(&self, name: &str) {
+        // The injected repository travels with the handler into blocking tasks.
+        if let Some(page) = &self.1 {
+            self.variants()
+                .entry(page.to_string())
+                .or_default()
+                .insert(name.to_owned());
+        }
+    }
+
+    #[cfg(feature = "images")]
     pub(crate) fn variants(&self) -> std::sync::MutexGuard<'_, crate::revalidation::Variants> {
         self.0
             .variants
@@ -422,7 +441,11 @@ impl ContentRepository {
             ..Default::default()
         };
         data.index(base, config)?;
-        Ok(Self(Arc::new(data)))
+        Ok(Self(
+            Arc::new(data),
+            #[cfg(feature = "images")]
+            None,
+        ))
     }
 
     /// Site data keyed by directory and file stem.

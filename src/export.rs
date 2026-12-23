@@ -148,9 +148,7 @@ pub(crate) async fn render(
             .as_ref()
             .is_some_and(|p| p.paths.contains(&target.canonical_path))
         {
-            crate::revalidation::IMAGE_OWNER
-                .scope(target.canonical_path.clone(), response)
-                .await
+            crate::provider::with_snapshot(content.for_page(&target.canonical_path), response).await
         } else {
             response.await
         }

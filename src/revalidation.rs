@@ -53,11 +53,6 @@ pub struct RevalidationPlan {
 }
 
 #[cfg(feature = "images")]
-tokio::task_local! {
-    pub(crate) static IMAGE_OWNER: String;
-}
-
-#[cfg(feature = "images")]
 pub(crate) type Variants = BTreeMap<String, BTreeSet<String>>;
 
 #[derive(Serialize, Deserialize, PartialEq)]
@@ -218,6 +213,8 @@ impl Generation {
         let mut images = BTreeMap::new();
         #[cfg(feature = "images")]
         let mut variants = std::mem::take(&mut *content.variants());
+        #[cfg(feature = "images")]
+        let mut digests = BTreeMap::new();
         for target in targets
             .iter()
             .filter(|t| policy.paths.contains(&t.canonical_path))
@@ -233,8 +230,14 @@ impl Generation {
                 .or_insert_with(BTreeMap::new);
             #[cfg(feature = "images")]
             for name in variants.remove(&target.canonical_path).unwrap_or_default() {
-                let digest = publish::digest(&staging.join("_russet/images").join(&name))?;
-                dependencies.insert(name, hex(digest));
+                use std::collections::btree_map::Entry;
+                let digest = match digests.entry(name.clone()) {
+                    Entry::Occupied(entry) => entry.into_mut(),
+                    Entry::Vacant(entry) => entry.insert(hex(publish::digest(
+                        &staging.join("_russet/images").join(&name),
+                    )?)),
+                };
+                dependencies.insert(name, digest.clone());
             }
             #[cfg(not(feature = "images"))]
             let _ = dependencies;
@@ -312,7 +315,7 @@ pub(crate) fn exchange(
     stage: tempfile::TempDir,
     output: &Path,
     expected: Destination,
-) -> Result<()> {
+) -> Result<Option<std::path::PathBuf>> {
     #[cfg(target_os = "linux")]
     {
         use rustix::fs::{CWD, RenameFlags, renameat_with};
@@ -328,13 +331,9 @@ pub(crate) fn exchange(
         // A writer outside our lock could race the final check. Never let
         // TempDir delete a directory we cannot identify after the exchange.
         if !matches!(expected.matches(stage.path()), Ok(true)) {
-            let preserved = stage.keep();
-            eprintln!(
-                "Russet published the refresh but could not verify the previous directory. Inspect {}.",
-                preserved.display()
-            );
+            return Ok(Some(stage.keep()));
         }
-        Ok(())
+        Ok(None)
     }
     #[cfg(not(target_os = "linux"))]
     {

@@ -177,12 +177,7 @@ fn variant(
     }
     let (width, height) = image::image_dimensions(&output).map_err(invalid)?;
     let url = format!("/_russet/images/{name}");
-    let _ = crate::revalidation::IMAGE_OWNER.try_with(|page| {
-        repo.variants()
-            .entry(page.clone())
-            .or_default()
-            .insert(name.clone());
-    });
+    repo.record_variant(&name);
     repo.images().insert(name, output);
     Ok(Variant { url, width, height })
 }

@@ -90,7 +90,7 @@ async fn reused_pages_keep_both_visible_and_lazy_image_variants() {
         base,
         &[(
             "resources/views/gallery.html",
-            r#"<img src="{{ resize_image(path="/photo.png",width=8).url }}"><img data-src="{{ resize_image(path="/photo.png",width=3).url }}">"#,
+            r#"<img src="{{ resize_image(path="/photo.png",width=8,format="jpeg").url }}"><img data-src="{{ resize_image(path="/photo.png",width=3).url }}">"#,
         )],
     );
     fs::create_dir_all(base.join("public")).unwrap();
@@ -105,13 +105,26 @@ async fn reused_pages_keep_both_visible_and_lazy_image_variants() {
         })
         .with_config(|c, _| {
             c.section_mut::<RussetConfig>()
+                .render_concurrency(4)
                 .route("/gallery")
+                .route("/cards")
                 .route("/offer")
-                .revalidation("v1", ["/gallery/", "/offer/"]);
+                .revalidation("v1", ["/gallery/", "/cards/", "/offer/"]);
         })
         .with_routing(|r, _| {
             r.routes(|r| {
                 r.get("/gallery", || async { view("gallery", ()) });
+                r.get("/cards", |repo: Inject<ContentRepository>| async move {
+                    laravel::task::spawn_blocking(move || {
+                        let shared = repo.jpeg_thumbnail("/photo.png", 8).unwrap();
+                        let small = repo.jpeg_thumbnail("/photo.png", 4).unwrap();
+                        Html::raw(format!(
+                            r#"<img data-src="{shared}"><img data-src="{small}">"#
+                        ))
+                    })
+                    .await
+                    .unwrap()
+                });
                 r.get("/offer", || async { Html::raw("Offer") });
             });
         })
@@ -124,10 +137,11 @@ async fn reused_pages_keep_both_visible_and_lazy_image_variants() {
         .unwrap()
         .map(|e| e.unwrap().path())
         .collect();
-    assert_eq!(files.len(), 2);
+    assert_eq!(files.len(), 3);
     fs::remove_dir_all(base.join("target/russet-images")).unwrap();
-    for _ in 0..2 {
-        BuildService.revalidate(&app, "/offer/").await.unwrap();
+    for path in ["/offer/", "/cards/", "/gallery/"] {
+        let report = BuildService.revalidate(&app, path).await.unwrap();
+        assert!(report.retained_output.is_none());
         assert!(files.iter().all(|p| p.is_file()));
     }
     fs::write(&files[0], "corrupt").unwrap();

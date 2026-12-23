@@ -159,6 +159,8 @@ impl PageWriterReport {
 #[derive(Debug, Clone, Serialize)]
 #[non_exhaustive]
 pub struct BuildReport {
+    /// Directory kept for inspection if a refresh could not verify the old output after publication.
+    pub retained_output: Option<PathBuf>,
     /// Configured limit on concurrent handler requests.
     pub render_concurrency: usize,
     /// Page writer selected for this run.
@@ -500,11 +502,14 @@ async fn run(app: &Application, options: &BuildOptions, mode: Mode<'_>) -> Resul
         None
     };
     write_manifest(staging, &site, &targets, generation)?;
-    if let Some((_, destination, _)) = refresh {
-        revalidation::exchange(stage, &output, destination)?;
-    } else if publish {
-        publish::publish(stage, &output)?;
-    }
+    let retained_output = if let Some((_, destination, _)) = refresh {
+        revalidation::exchange(stage, &output, destination)?
+    } else {
+        if publish {
+            publish::publish(stage, &output)?;
+        }
+        None
+    };
 
     timings.writing += start.elapsed();
     #[cfg(feature = "images")]
@@ -512,6 +517,7 @@ async fn run(app: &Application, options: &BuildOptions, mode: Mode<'_>) -> Resul
     #[cfg(not(feature = "images"))]
     let generated_assets = 0;
     Ok(BuildReport {
+        retained_output,
         render_concurrency: config.concurrency,
         page_writer,
         timings,
