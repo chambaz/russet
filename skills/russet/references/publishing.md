@@ -12,6 +12,8 @@ cargo run --locked -- russet:serve --port 4400
 
 ## Read the results
 
+For a checkout with `RussetConfig::revalidation`, inspect `russet:revalidate /path/ --dry-run` before a single-host Linux refresh. List only independent public routes. Use a full build and a new release ID for shared changes. Keep the build and refresh in the same lock directory.
+
 - `list` identifies targets. A successful listing does not prove links work.
 - `check` renders to temporary storage. Read the exit code and stdout together. For `broken_links`, start at `linked_from`, inspect `path` and verify any `suggestion` against the intended destination. SEO warnings alone do not fail the check.
 - For a failure before rendering completes, look for `error.message`. If stdout is empty, inspect stderr for startup or argument errors.

@@ -113,6 +113,8 @@ pub struct ContentRepository(Arc<RepositoryData>);
 struct RepositoryData {
     #[cfg(feature = "images")]
     images: std::sync::Mutex<BTreeMap<String, PathBuf>>,
+    #[cfg(feature = "images")]
+    variants: std::sync::Mutex<crate::revalidation::Variants>,
     hashes: std::sync::Mutex<HashMap<PathBuf, String>>,
     data: serde_json::Value,
     template_data: std::sync::OnceLock<laravel::view::minijinja::Value>,
@@ -264,6 +266,14 @@ impl RepositoryData {
 impl ContentRepository {
     pub(crate) fn preview_only(&self, path: &str) -> bool {
         self.0.preview_only.contains(path)
+    }
+
+    #[cfg(feature = "images")]
+    pub(crate) fn variants(&self) -> std::sync::MutexGuard<'_, crate::revalidation::Variants> {
+        self.0
+            .variants
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     #[cfg(feature = "images")]

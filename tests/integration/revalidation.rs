@@ -19,6 +19,19 @@ fn catalog(base: &Path, release: &'static str, url: &str) -> Application {
                 r.get("/", || async { Html::raw(format!("Current: {}", offer())) });
                 r.get("/offer", || async {
                     let text = offer();
+                    if text.contains("replace") {
+                        let base = &laravel::config().app.base_path;
+                        fs::rename(base.join("_site"), base.join("old")).unwrap();
+                        fs::create_dir(base.join("_site")).unwrap();
+                        fs::write(base.join("_site/keep"), "unrelated").unwrap();
+                        if text.contains("managed") {
+                            fs::copy(
+                                base.join("old/.russet-manifest.json"),
+                                base.join("_site/.russet-manifest.json"),
+                            )
+                            .unwrap();
+                        }
+                    }
                     if text == "interrupt" {
                         // Exit without unwinding in the crash test's child process.
                         std::process::exit(42);
@@ -44,6 +57,82 @@ fn offer() -> String {
 }
 
 const URL: &str = "https://example.org/store/";
+
+#[tokio::test]
+async fn replaced_output_is_never_discarded_even_with_an_identical_manifest() {
+    for mode in ["replace", "replace managed"] {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path();
+        let app = published(base).await;
+        fs::write(base.join("offer"), format!(r#"<p id="price">{mode}</p>"#)).unwrap();
+        let error = BuildService.revalidate(&app, "/offer/").await.unwrap_err();
+        assert!(
+            matches!(
+                error,
+                BuildError::UnmanagedOutput(_) | BuildError::Publish(_)
+            ),
+            "{error}"
+        );
+        assert!(base.join("old").exists(), "{error}");
+        assert_eq!(
+            fs::read_to_string(base.join("_site/keep")).unwrap(),
+            "unrelated"
+        );
+    }
+}
+
+#[cfg(feature = "images")]
+#[tokio::test]
+async fn reused_pages_keep_both_visible_and_lazy_image_variants() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path();
+    write_files(
+        base,
+        &[(
+            "resources/views/gallery.html",
+            r#"<img src="{{ resize_image(path="/photo.png",width=8).url }}"><img data-src="{{ resize_image(path="/photo.png",width=3).url }}">"#,
+        )],
+    );
+    fs::create_dir_all(base.join("public")).unwrap();
+    image::RgbImage::new(16, 16)
+        .save(base.join("public/photo.png"))
+        .unwrap();
+    let app = Application::configure()
+        .for_testing(base)
+        .with_env("APP_URL", URL)
+        .with_providers(|p| {
+            p.add(RussetServiceProvider);
+        })
+        .with_config(|c, _| {
+            c.section_mut::<RussetConfig>()
+                .route("/gallery")
+                .route("/offer")
+                .revalidation("v1", ["/gallery/", "/offer/"]);
+        })
+        .with_routing(|r, _| {
+            r.routes(|r| {
+                r.get("/gallery", || async { view("gallery", ()) });
+                r.get("/offer", || async { Html::raw("Offer") });
+            });
+        })
+        .create();
+    BuildService
+        .build(&app, &BuildOptions::default())
+        .await
+        .unwrap();
+    let files: Vec<_> = fs::read_dir(base.join("_site/_russet/images"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    assert_eq!(files.len(), 2);
+    fs::remove_dir_all(base.join("target/russet-images")).unwrap();
+    for _ in 0..2 {
+        BuildService.revalidate(&app, "/offer/").await.unwrap();
+        assert!(files.iter().all(|p| p.is_file()));
+    }
+    fs::write(&files[0], "corrupt").unwrap();
+    assert!(BuildService.revalidate(&app, "/offer/").await.is_err());
+}
 
 #[tokio::test]
 async fn process_exit_during_render_preserves_the_site_and_releases_the_lock() {

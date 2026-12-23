@@ -52,18 +52,28 @@ pub struct RevalidationPlan {
     pub reuse: Vec<String>,
 }
 
-#[derive(Serialize, Deserialize, PartialEq)]
-struct Snapshot {
-    html: String,
-    json: Option<String>,
+#[cfg(feature = "images")]
+tokio::task_local! {
+    pub(crate) static IMAGE_OWNER: String;
 }
 
-/// File names come from the newly validated plan, never from the manifest.
+#[cfg(feature = "images")]
+pub(crate) type Variants = BTreeMap<String, BTreeSet<String>>;
+
+#[derive(Serialize, Deserialize, PartialEq)]
+#[serde(tag = "kind", deny_unknown_fields)]
+enum Snapshot {
+    Html { html: String },
+    Inertia { html: String, json: String },
+}
+
+/// Page paths come from the new plan. Variant names use the image cache format.
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Generation {
     release: String,
     assets: String,
     pages: BTreeMap<String, Snapshot>,
+    images: BTreeMap<String, BTreeMap<String, String>>,
     inertia_version: Option<String>,
 }
 
@@ -81,7 +91,7 @@ fn rebuild(reason: &str) -> BuildError {
 }
 
 impl Generation {
-    pub fn load(plan: &Plan, config: &RussetConfig, selected: &str) -> Result<Self> {
+    pub fn load(plan: &Plan, config: &RussetConfig, selected: &str) -> Result<(Self, Destination)> {
         if !cfg!(target_os = "linux") {
             return Err(rebuild("selective publication requires Linux"));
         }
@@ -98,6 +108,7 @@ impl Generation {
         if !plan.output.is_dir() {
             return Err(rebuild("no published generation"));
         }
+        let directory = fs::metadata(&plan.output)?;
         publish::reject_symlinks(&plan.output)?;
         #[derive(Deserialize)]
         struct Manifest {
@@ -118,6 +129,7 @@ impl Generation {
             || manifest.version != env!("CARGO_PKG_VERSION")
             || previous.release != policy.release
             || !previous.pages.keys().eq(policy.paths.iter())
+            || !previous.images.keys().eq(policy.paths.iter())
         {
             return Err(rebuild("site, release or revalidation paths changed"));
         }
@@ -128,7 +140,16 @@ impl Generation {
         if !inertia && previous.inertia_version.is_some() {
             return Err(rebuild("Inertia is no longer enabled"));
         }
-        Ok(previous)
+        if !cfg!(feature = "images") && previous.images.values().any(|v| !v.is_empty()) {
+            return Err(rebuild("enable the images feature"));
+        }
+        Ok((
+            previous,
+            Destination {
+                directory,
+                manifest: Sha256::digest(bytes).into(),
+            },
+        ))
     }
 
     pub fn reuse(&self, path: &str, selected: &str) -> bool {
@@ -148,6 +169,7 @@ impl Generation {
         output: &Path,
         staging: &Path,
         target: &ExportTarget,
+        #[cfg(feature = "images")] content: &crate::ContentRepository,
         #[cfg(feature = "inertia")] pages: &mut crate::inertia::Pages,
     ) -> Result<()> {
         publish::copy_new(
@@ -155,8 +177,26 @@ impl Generation {
             &target.output_path,
             &output.join(&target.output_path),
         )?;
+        #[cfg(feature = "images")]
+        for name in self.images[&target.canonical_path].keys() {
+            // Only accept flat, content-addressed variant names.
+            let Some((stem, "jpg" | "jpeg" | "png" | "webp")) = name.split_once('.') else {
+                return Err(rebuild("invalid image variant"));
+            };
+            if stem.len() != 32 || !stem.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Err(rebuild("invalid image variant"));
+            }
+            content
+                .variants()
+                .entry(target.canonical_path.clone())
+                .or_default()
+                .insert(name.clone());
+            content
+                .images()
+                .insert(name.clone(), output.join("_russet/images").join(name));
+        }
         #[cfg(feature = "inertia")]
-        if self.pages[&target.canonical_path].json.is_some() {
+        if matches!(self.pages[&target.canonical_path], Snapshot::Inertia { .. }) {
             let version = self
                 .inertia_version
                 .as_ref()
@@ -171,9 +211,13 @@ impl Generation {
         staging: &Path,
         targets: &[ExportTarget],
         assets: &[Asset],
+        #[cfg(feature = "images")] content: &crate::ContentRepository,
         #[cfg(feature = "inertia")] inertia: &crate::inertia::Pages,
     ) -> Result<Self> {
         let mut pages = BTreeMap::new();
+        let mut images = BTreeMap::new();
+        #[cfg(feature = "images")]
+        let mut variants = std::mem::take(&mut *content.variants());
         for target in targets
             .iter()
             .filter(|t| policy.paths.contains(&t.canonical_path))
@@ -184,19 +228,29 @@ impl Generation {
                     target.canonical_path
                 )));
             }
+            let dependencies = images
+                .entry(target.canonical_path.clone())
+                .or_insert_with(BTreeMap::new);
+            #[cfg(feature = "images")]
+            for name in variants.remove(&target.canonical_path).unwrap_or_default() {
+                let digest = publish::digest(&staging.join("_russet/images").join(&name))?;
+                dependencies.insert(name, hex(digest));
+            }
+            #[cfg(not(feature = "images"))]
+            let _ = dependencies;
             #[cfg(feature = "inertia")]
             if let Some((html, json)) = inertia.digests(target) {
                 pages.insert(
                     target.canonical_path.clone(),
-                    Snapshot {
+                    Snapshot::Inertia {
                         html: hex(html),
-                        json: Some(hex(json)),
+                        json: hex(json),
                     },
                 );
                 continue;
             };
             let html = hex(publish::digest(&staging.join(&target.output_path))?);
-            pages.insert(target.canonical_path.clone(), Snapshot { html, json: None });
+            pages.insert(target.canonical_path.clone(), Snapshot::Html { html });
         }
         let mut hash = Sha256::new();
         for asset in assets {
@@ -207,6 +261,7 @@ impl Generation {
         Ok(Self {
             release: policy.release.clone(),
             pages,
+            images,
             #[cfg(feature = "inertia")]
             inertia_version: inertia.version(),
             #[cfg(not(feature = "inertia"))]
@@ -224,7 +279,8 @@ impl Generation {
                 .pages
                 .get(path)
                 .ok_or_else(|| rebuild("missing page"))?;
-            if old.json.is_some() != current.json.is_some() || (path != selected && old != current)
+            if std::mem::discriminant(old) != std::mem::discriminant(current)
+                || (path != selected && (old != current || self.images[path] != next.images[path]))
             {
                 return Err(rebuild(&format!("inconsistent published page: {path}")));
             }
@@ -233,19 +289,56 @@ impl Generation {
     }
 }
 
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) struct Destination {
+    directory: fs::Metadata,
+    manifest: [u8; 32],
+}
+
+#[cfg(target_os = "linux")]
+impl Destination {
+    fn matches(&self, path: &Path) -> Result<bool> {
+        use std::os::unix::fs::MetadataExt;
+        let current = fs::symlink_metadata(path)?;
+        Ok(current.dev() == self.directory.dev()
+            && current.ino() == self.directory.ino()
+            && publish::digest(&path.join(MANIFEST))? == self.manifest)
+    }
+}
+
 /// A single directory exchange is the commit point. The temporary directory
 /// owns the old generation after the exchange, even if cleanup is interrupted.
-pub(crate) fn exchange(stage: tempfile::TempDir, output: &Path) -> Result<()> {
+pub(crate) fn exchange(
+    stage: tempfile::TempDir,
+    output: &Path,
+    expected: Destination,
+) -> Result<()> {
     #[cfg(target_os = "linux")]
     {
         use rustix::fs::{CWD, RenameFlags, renameat_with};
         publish::reject_symlinks(stage.path())?;
+        publish::ensure_managed(output)?;
+        if !expected.matches(output)? {
+            return Err(BuildError::Publish(
+                "published generation changed during refresh".into(),
+            ));
+        }
         renameat_with(CWD, stage.path(), CWD, output, RenameFlags::EXCHANGE)
-            .map_err(|e| BuildError::file(output, e.into()))
+            .map_err(|e| BuildError::file(output, e.into()))?;
+        // A writer outside our lock could race the final check. Never let
+        // TempDir delete a directory we cannot identify after the exchange.
+        if !matches!(expected.matches(stage.path()), Ok(true)) {
+            let preserved = stage.keep();
+            eprintln!(
+                "Russet published the refresh but could not verify the previous directory. Inspect {}.",
+                preserved.display()
+            );
+        }
+        Ok(())
     }
     #[cfg(not(target_os = "linux"))]
     {
-        let _ = (stage, output);
+        let _ = (stage, output, expected);
         Err(rebuild("selective publication requires Linux"))
     }
 }

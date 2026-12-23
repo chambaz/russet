@@ -3,7 +3,7 @@ title: Commands
 description: The site commands and their options.
 ---
 
-Russet adds five commands to your application. Run them with the [Laravel CLI](https://laravel.com/rust/docs/installation#installing-the-laravel-cli), such as `laravel russet:build`. Without the CLI, run them with Cargo from the application root, such as `cargo run -- russet:build`. In a workspace, change into the application directory first so relative paths resolve there.
+Run Russet commands with the [Laravel CLI](https://laravel.com/rust/docs/installation#installing-the-laravel-cli), such as `laravel russet:build`. Without the CLI, run them with Cargo from the application root, such as `cargo run -- russet:build`. In a workspace, change into the application directory first so relative paths resolve there.
 
 ## Choose the command
 
@@ -15,6 +15,7 @@ Russet adds five commands to your application. Run them with the [Laravel CLI](h
 | Inspect routes and crawl results | `cargo run -- russet:list` |
 | Check links and metadata | `cargo run -- russet:check --seo` |
 | Build with timings | `cargo run --release --locked -- russet:build --timings` |
+| Inspect a refresh | `cargo run -- russet:revalidate /products/red/ --dry-run` |
 | Preview the files | `cargo run -- russet:serve --port 4400` |
 
 The table assumes a template site with a lockfile. For an Inertia site, `list`, `check` and `build` need the renderer. `serve` only reads files.
@@ -34,6 +35,18 @@ laravel russet:build [--drafts] [--timings] [--json]
 A failed render or broken internal link leaves the previous output in place. Use `fail_on_broken_links(false)` to publish with warnings. This setting only affects broken links.
 
 The build and check summaries count each export target once. HTML pages include the custom `404.html`. Redirects have a separate count even though they use HTML files. Feeds are the configured collection feeds. Other files include JSON, CSV and non-HTML bundle files. Assets are counted separately. The target count excludes the sitemap, manifest and extra files written by build tasks.
+
+## russet:revalidate
+
+```shell
+laravel russet:revalidate <path> [--dry-run]
+```
+
+On Linux, [configure independent pages](/docs/routes/#refresh-an-independent-page)
+and run a full build first. Supply one canonical path without the deployment
+prefix. `--dry-run` prints JSON with `rebuild` and `reuse` lists. Omit it to
+publish. For Inertia, run the refresh with the renderer and the same asset build.
+Both full builds and refreshes lock the output before content discovery.
 
 ## russet:check
 

@@ -282,7 +282,7 @@ impl BuildService {
     /// computes its own plan under the publication lock.
     pub async fn impact(&self, app: &Application, path: &str) -> Result<RevalidationPlan> {
         let plan = Plan::create(app, &BuildOptions::default(), false).await?;
-        let previous = Generation::load(&plan, app.config().section::<RussetConfig>(), path)?;
+        let (previous, _) = Generation::load(&plan, app.config().section::<RussetConfig>(), path)?;
         Ok(previous.impact(&plan.targets, path))
     }
 
@@ -307,7 +307,10 @@ async fn run(app: &Application, options: &BuildOptions, mode: Mode<'_>) -> Resul
     let publish = !matches!(mode, Mode::Check);
     let plan = Plan::create(app, options, publish).await?;
     let refresh = match mode {
-        Mode::Refresh(path) => Some((Generation::load(&plan, config, path)?, path)),
+        Mode::Refresh(path) => {
+            let (previous, destination) = Generation::load(&plan, config, path)?;
+            Some((previous, destination, path))
+        }
         _ => None,
     };
     let Plan {
@@ -358,7 +361,7 @@ async fn run(app: &Application, options: &BuildOptions, mode: Mode<'_>) -> Resul
     let start = Instant::now();
     #[cfg(feature = "inertia")]
     let mut pages = crate::inertia::Pages::default();
-    let (targets, reused) = if let Some((previous, selected)) = &refresh {
+    let (targets, reused) = if let Some((previous, _, selected)) = &refresh {
         let (reuse, render): (Vec<_>, Vec<_>) = targets
             .into_iter()
             .partition(|t| previous.reuse(&t.canonical_path, selected));
@@ -367,6 +370,8 @@ async fn run(app: &Application, options: &BuildOptions, mode: Mode<'_>) -> Resul
                 &output,
                 staging,
                 target,
+                #[cfg(feature = "images")]
+                &content,
                 #[cfg(feature = "inertia")]
                 &mut pages,
             )?;
@@ -375,6 +380,8 @@ async fn run(app: &Application, options: &BuildOptions, mode: Mode<'_>) -> Resul
     } else {
         (targets, Vec::new())
     };
+    timings.writing += start.elapsed();
+    let start = Instant::now();
     // A static plan no longer needs collision bookkeeping during rendering.
     let files = if config.crawl {
         outputs.files()
@@ -403,14 +410,14 @@ async fn run(app: &Application, options: &BuildOptions, mode: Mode<'_>) -> Resul
     let page_writer = PageWriterReport::new(reason, workers, writer.worker_count());
     writer.finish()?;
     let (mut targets, mut links, writing) = rendered?;
+    let writing = writing + drain.elapsed();
+    timings.rendering = start.elapsed().saturating_sub(writing);
+    timings.writing += writing;
     let has_reuse = !reused.is_empty();
     if has_reuse {
         targets.extend(reused);
         targets.sort_by(|a, b| a.canonical_path.cmp(&b.canonical_path));
     }
-    let writing = writing + drain.elapsed();
-    timings.rendering = start.elapsed().saturating_sub(writing);
-    timings.writing = writing;
 
     timings.tasks += run_tasks(BuildStage::AfterRender, &targets).await?;
 
@@ -480,10 +487,12 @@ async fn run(app: &Application, options: &BuildOptions, mode: Mode<'_>) -> Resul
             staging,
             &targets,
             &assets,
+            #[cfg(feature = "images")]
+            &content,
             #[cfg(feature = "inertia")]
             &pages,
         )?;
-        if let Some((previous, selected)) = &refresh {
+        if let Some((previous, _, selected)) = &refresh {
             previous.verify(&next, selected)?;
         }
         Some(next)
@@ -491,8 +500,8 @@ async fn run(app: &Application, options: &BuildOptions, mode: Mode<'_>) -> Resul
         None
     };
     write_manifest(staging, &site, &targets, generation)?;
-    if refresh.is_some() {
-        revalidation::exchange(stage, &output)?;
+    if let Some((_, destination, _)) = refresh {
+        revalidation::exchange(stage, &output, destination)?;
     } else if publish {
         publish::publish(stage, &output)?;
     }

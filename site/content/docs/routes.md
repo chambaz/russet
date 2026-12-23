@@ -136,7 +136,8 @@ laravel russet:revalidate /products/red/
 ```
 
 Russet renders red and the home page. It copies blue from the last build
-and checks its digest. For Inertia it includes the matching navigation JSON
+and checks its digest. It also copies and checks the generated image variants
+that blue requested, including lazy images. For Inertia it includes the matching navigation JSON
 and checks the asset version. All unlisted targets, including collection
 pages, feeds and search indexes, go through the normal build. Russet copies
 assets, rebuilds the sitemap and checks links across the complete result.

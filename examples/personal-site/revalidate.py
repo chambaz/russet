@@ -38,6 +38,14 @@ check("rust")
 run(*refresh, featured="laravel")
 check("laravel")
 assert other.read_bytes() == original
+manifest = site / ".russet-manifest.json"
+saved = manifest.read_bytes()
+metadata = json.loads(saved)
+del metadata["revalidation"]["pages"]["/projects/rust/"]["json"]
+manifest.write_text(json.dumps(metadata))
+run(*refresh, success=False)
+assert other.read_bytes() == original
+manifest.write_bytes(saved)
 other.write_text("{}")
 run(*refresh, success=False)
 assert json.loads(data.read_text())["props"]["slug"] == "laravel"
