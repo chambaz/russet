@@ -8,7 +8,7 @@
 <body>
   <h1>Reading list</h1>
   <section aria-label="Saved posts" aria-live="polite">
-    {{ fragment("/account/list", "Your saved posts are unavailable.") }}
+    {{ live_fragment("/account/list", "Your saved posts are unavailable.") }}
   </section>
   <a href="/blog/">Browse all posts</a>
 </body>

@@ -22,6 +22,7 @@ jobs:
           cp .env.example .env
           npm ci
           npx playwright install --with-deps chromium
+          python3 fragments.py
           npm test
       - name: Follow the tutorials with published packages
         if: ${{ !startsWith(github.base_ref, 'release-') }}

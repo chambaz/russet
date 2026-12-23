@@ -9,7 +9,7 @@ from the current session without putting them in the export.
   <head><script type="module" src="/reading.js"></script></head>
   <body>
     <section aria-label="Saved posts" aria-live="polite">
-      {{ fragment("/account/list", "Your saved posts are unavailable.") }}
+      {{ live_fragment("/account/list", "Your saved posts are unavailable.") }}
     </section>
     <a href="/blog/">Browse all posts</a>
   </body>

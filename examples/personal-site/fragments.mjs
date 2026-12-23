@@ -55,6 +55,11 @@ try {
   await page.evaluate(async () => {
     const { mountFragments } = await import('../fragments.js')
     const el = document.querySelector('[data-russet-fragment]')
+    for (const base of ['/a%2fb/', '/a%5cb/', '/%2e./', '/./', '/%ff/', '/bad%/']) {
+      let rejected = false
+      try { mountFragments(document, { base }) } catch { rejected = true }
+      if (!rejected) throw new Error(`Accepted unsafe base: ${base}`)
+    }
     window.calls = []
     window.fetch = (url, options) => {
       window.calls.push({ url: url.href, cache: options.cache })

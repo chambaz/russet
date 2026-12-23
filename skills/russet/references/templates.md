@@ -2,6 +2,10 @@
 
 Check the collection's `.template(...)` and `.index(...)` settings. A view named `posts.show` maps to `resources/views/posts/show.html`. To customize the default `russet::post`, use `resources/views/vendor/russet/post.html`.
 
+## Live HTML
+
+When the crate includes `russet::fragments`, render `{{ live_fragment("/account/list", "Saved posts unavailable") }}` and export `fragments::LOADER` as JavaScript. Keep the authenticated handler live. Require trusted HTML, `X-Russet-Fragment: 1` and `Cache-Control: private, no-store`. Abort the mount on session change or unmount.
+
 ## Entry navigation in 0.3
 
 Use the current `ContentRepository` snapshot in a handler. Choose the lookup by the input you have:

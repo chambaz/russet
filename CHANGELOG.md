@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `live_fragment` and `russet::fragments::LOADER` load trusted Laravel HTML into a static page with a plain-text fallback.
+
 ## 0.3.0
 
 ### Upgrade from 0.2
