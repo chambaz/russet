@@ -12,6 +12,7 @@ mod dev;
 mod error;
 mod export;
 mod feed;
+pub mod fragments;
 #[cfg(feature = "inertia")]
 pub mod inertia;
 mod links;

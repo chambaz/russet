@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en" data-base-path="{{ site.base_path }}">
+<head>
+  <title>Reading list</title>
+  <link rel="icon" href="data:,">
+  <script type="module" src="/reading.js"></script>
+</head>
+<body>
+  <h1>Reading list</h1>
+  <section aria-label="Saved posts" aria-live="polite">
+    {{ live_fragment("/account/list", "Your saved posts are unavailable.") }}
+  </section>
+  <a href="/blog/">Browse all posts</a>
+</body>
+</html>

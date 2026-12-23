@@ -29,6 +29,38 @@ For a root-mounted site, configure the host to route `/kitchen` and its children
 
 Use an ordinary anchor to open the kitchen. A recipe ID and serving count can travel in the URL. Use a separate HTTP client for writes to `/kitchen/api`. The live application must check access on every private request. Never put private state in a URL or exported props.
 
+## Load a live fragment
+
+For a private region in public HTML, use the MiniJinja helper:
+
+```html
+<section aria-live="polite">
+  {{ live_fragment("/account/list", "Saved posts are unavailable.") }}
+</section>
+```
+
+The fallback is escaped text. Set `data-base-path="{{ site.base_path }}"`
+on `<html>`. Serve `russet::fragments::LOADER` as `/fragments.js` with
+`Content-Type: text/javascript`. Export it and your entry module:
+
+```js
+import { mountFragments } from './fragments.js'
+
+let task = mountFragments()
+window.addEventListener('pagehide', () => task.abort())
+window.addEventListener('pageshow', event => {
+  if (event.persisted) task = mountFragments()
+})
+```
+
+Keep `/account/list` live. Authenticate each GET and send only trusted,
+escaped HTML with status 200, `Content-Type: text/html; charset=utf-8`,
+`X-Russet-Fragment: 1` and `Cache-Control: private, no-store`. The loader
+sends same-origin cookies. It does not sanitize HTML. Redirects, errors,
+timeouts over ten seconds and responses over 256 KiB leave the fallback.
+Call `task.abort()` before unmounting or changing sessions. Mount again
+when the page returns, including after browser history restoration.
+
 ## Verify the boundary
 
 1. Run the [Inertia list command](/docs/inertia/#what-the-scripts-run). Check that only public targets appear.
