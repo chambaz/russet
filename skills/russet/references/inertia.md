@@ -14,6 +14,10 @@ npm run export
 
 The wrapper runs the renderer while Laravel requests the pages. Its logs can mix with command output. Keep private data out of page props: the export publishes them.
 
+## Hybrid visits
+
+When the installed adapter exports `hybridOptions`, use it on both static and live pages with the same asset build. Pass the mounted base and unprefixed live paths. Keep private routes out of the export. Use `inertia::location` to redirect a live request to static HTML.
+
 ## Direct visit works but navigation fails
 
 1. For `/moon/`, inspect both `_site/moon/index.html` and `_site/_russet/inertia/moon/index.json`. Serve both under the same mount. Verify the JSON request returns JSON, not a fallback HTML document.

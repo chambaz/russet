@@ -51,6 +51,41 @@ readers need. Do not share sessions, CSRF tokens, secrets or private records.
 Use eager or resolved lazy values. Optional props omitted on the first request
 are unavailable. Use ordinary links to live routes and a separate client for APIs.
 
+## Hybrid static/live Inertia navigation (experimental)
+
+For applications that serve static exports alongside live Laravel Inertia routes on
+one origin, opt in to a single hybrid transport on **both** kinds of page:
+
+```tsx
+import { hybridOptions } from 'russet-inertia'
+
+createInertiaApp({
+  serverHead: true,
+  ...hybridOptions({ base: '/', livePaths: ['/account', '/dashboard'] }),
+  resolve: (name) => pages[name],
+})
+```
+
+- **Routing:** Use plain unprefixed live paths. `/account` includes
+  `/account/edit` but excludes `/accounting`. Route those paths to Laravel
+  first. Serve a full document for direct visits. Other visits use JSON
+  without credentials and open the document if the snapshot is stale or missing.
+- **Deployment:** Share the resolver and asset build. For `base: '/demo/'`,
+  return mounted URLs and redirects. Serve the same build at `/build/` for
+  Laravel's live Vite tags. Use ordinary links for other origins.
+- **Sessions:** Never export private routes. Avoid private prefetches and use
+  `Cache-Control: private, no-store`. Establish a live session before protected
+  writes. Only live paths support writes and partial reloads.
+- **Logout:** Set `.encrypt_history(true)` on private responses. Call
+  `router.clearHistory()` before posting logout and invalidate the server session.
+  To leave a live area for static HTML, return `inertia::location("/demo/")`
+  (409 with `X-Inertia-Location`). A normal redirect follows the request
+  to HTML instead of returning an Inertia response.
+
+See `examples/personal-site/examples/hybrid.rs` for a session-backed reader
+profile. `python3 hybrid.py` in the example builds a mounted site and checks
+the round trip in Chromium with a real Laravel server.
+
 ## Browser and deployment
 
 Use `...staticOptions()` in `createInertiaApp` instead of `http: staticClient()`.

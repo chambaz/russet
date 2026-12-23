@@ -1,11 +1,14 @@
-import { createInertiaApp, Head, Link, usePage } from '@inertiajs/react'
-import { published, staticOptions } from 'russet-inertia'
+/// <reference types="vite/client" />
+import { createInertiaApp, Head, Link, router, useForm, usePage } from '@inertiajs/react'
+import { hybridOptions, published, staticOptions } from 'russet-inertia'
 import { useState, type ReactNode } from 'react'
 
+const base = import.meta.env.VITE_HYBRID_BASE
 type Term = { name: string; permalink: string; count: number }
 type Post = { title: string; date?: string; description?: string; permalink: string; terms: { tags: Term[] } }
 type Props = {
   russet?: { base: string }
+  reader?: string
   slug: string
   page: Post
   posts: Post[]
@@ -17,7 +20,7 @@ type Props = {
 
 function usePath() {
   const { russet } = usePage<Props>().props
-  return (path: string) => published(russet?.base ?? '/', path)
+  return (path: string) => published(russet?.base ?? base ?? '/', path)
 }
 
 function Layout({ children }: { children: ReactNode }) {
@@ -39,6 +42,7 @@ function Layout({ children }: { children: ReactNode }) {
           <Link href={path('/projects/rust/')}>Projects</Link>
           <Link href={path('/blog/')}>Blog</Link>
           <Link href={path('/tags/')}>Tags</Link>
+          {base && <Link href={path('/account')}>Account</Link>}
           <a href={path('/rss.xml')}>RSS</a>
           <button aria-pressed={large} onClick={() => setLarge(!large)}>
             Large text
@@ -51,11 +55,31 @@ function Layout({ children }: { children: ReactNode }) {
   )
 }
 
-function Portfolio({ slug, page, posts, pagination, term, terms, content }: Props) {
+function StartSession() {
+  const path = usePath()
+  const form = useForm({ name: '' })
+  return (
+    <form onSubmit={event => { event.preventDefault(); form.post(path('/account/start')) }}>
+      <label>Name <input value={form.data.name} onChange={e => form.setData('name', e.target.value)} /></label>
+      {form.errors.name && <p role="alert">{form.errors.name}</p>}
+      <button disabled={form.processing}>Start reading</button>
+    </form>
+  )
+}
+
+function Portfolio({ slug, page, posts, pagination, term, terms, content, reader }: Props) {
   const path = usePath()
   const { component } = usePage()
   return (
     <>
+      {component === 'Start' && <StartSession />}
+      {component === 'Account' && (
+        <>
+          <h1>Welcome, {reader}</h1>
+          <Link href="https://example.org/account">Reader directory</Link>
+          <Link method="post" href={path('/account/logout')} onBefore={() => router.clearHistory()}>Sign out</Link>
+        </>
+      )}
       {component === 'Home' && (
         <>
           <p className="kicker">A ROUTE-FIRST STATIC WEBSITE</p>
@@ -151,4 +175,5 @@ function Portfolio({ slug, page, posts, pagination, term, terms, content }: Prop
 }
 
 Portfolio.layout = (page: ReactNode) => <Layout>{page}</Layout>
-void createInertiaApp({ serverHead: true, resolve: () => Portfolio, ...staticOptions() })
+const options = base ? hybridOptions({ base, livePaths: ['/account'] }) : staticOptions()
+void createInertiaApp({ serverHead: true, resolve: () => Portfolio, ...options })

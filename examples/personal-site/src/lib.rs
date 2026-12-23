@@ -26,6 +26,10 @@ pub fn configure() -> ApplicationBuilder {
             #[cfg(feature = "inertia")]
             site.inertia(true)
                 .render_concurrency(_env.get("RENDER_CONCURRENCY").unwrap_or(8));
+            #[cfg(feature = "inertia")]
+            if _env.get::<String>("VITE_HYBRID_BASE").is_some() {
+                site.ignore_link("/account");
+            }
             site.route("/")
                 .route("/about")
                 .route("/404.html")

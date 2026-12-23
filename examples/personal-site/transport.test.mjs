@@ -1,8 +1,54 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
-import { HttpCancelledError } from '@inertiajs/core'
-import { published, staticClient, staticOptions } from 'russet-inertia'
+import { HttpCancelledError, http } from '@inertiajs/core'
+import { hybridOptions, published, staticClient, staticOptions } from 'russet-inertia'
+
+test('hybrid routing checks the mount and delegates only explicit live paths', async t => {
+  assert.deepEqual(hybridOptions(), {})
+  const base = '/docs/v2/'
+  const page = { url: base, version: '1', props: { russet: { base, version: 1 } } }
+  globalThis.window = globalThis
+  globalThis.location = new URL('https://example.org/docs/v2/?q=1')
+  globalThis.document = { querySelector: () => ({ textContent: JSON.stringify(page) }) }
+  const original = http.getClient()
+  t.after(() => {
+    http.setClient(original)
+    delete globalThis.document
+  })
+  const live = t.mock.fn(async config => config)
+  http.setClient({ request: live })
+  const options = hybridOptions({ base, livePaths: ['/account/'] })
+  http.setClient(options.http)
+  assert.equal(options.page.url, base + '?q=1')
+  const visit = { method: 'get', headers: { 'X-Inertia': 'true' } }
+  const url = base + 'account'
+  for (const suffix of ['', '/edit?tab=1']) {
+    const config = { ...visit, url: location.origin + url + suffix, method: 'post', data: { name: 'Ada' } }
+    assert.deepEqual(await options.http.request(config), config)
+  }
+  for (const path of [url + '/%2f', url + '//a', 'javascript:void(0)', 'https://user@example.org' + url]) {
+    await assert.rejects(options.http.request({ ...visit, url: path }))
+  }
+  await assert.rejects(options.http.request({ ...visit, url, signal: AbortSignal.abort() }), HttpCancelledError)
+  for (const path of ['/account', 'https://other.example' + url]) {
+    assert.equal((await options.http.request({ ...visit, url: path })).status, 409)
+    await assert.rejects(options.http.request({ ...visit, url: path, method: 'post' }))
+  }
+  globalThis.fetch = t.mock.fn(async () => new Response('', { status: 404 }))
+  await options.http.request({ ...visit, url: url + 'ing' })
+  assert.equal(fetch.mock.calls[0].arguments[0], base + '_russet/inertia/accounting/index.json')
+  assert.equal(live.mock.callCount(), 2)
+  for (const path of ['/', '//a', '/a//b', '/a/..', '/a/.', '/a%2fb', '/a?b', '/a#b', '/a\\b']) {
+    assert.throws(() => hybridOptions({ base, livePaths: [path] }))
+  }
+  assert.throws(() => hybridOptions({ base: '/wrong/' }), /mount/)
+  for (const invalid of ['/a%2fb/', '/a%5cb/', '/%2e./', '/./', '/%ff/', '/bad%/']) {
+    assert.throws(() => hybridOptions({ base: invalid }), /canonical, slash-terminated application base/)
+  }
+  page.props.russet.base = '/caf%C3%A9/'
+  for (const base of ['/café/', '/caf%C3%A9/']) assert(hybridOptions({ base }).http)
+})
 
 test('only exported pages activate the transport', () => {
   assert.deepEqual(staticOptions(), {})
