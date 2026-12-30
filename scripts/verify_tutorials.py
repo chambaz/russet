@@ -11,6 +11,8 @@ import tarfile
 import tempfile
 import tomllib
 
+from use_checkout import patch_russet
+
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "site/content/docs"
 
@@ -56,8 +58,7 @@ def create(parent, name, page, candidate):
         assert cargo["dependencies"]["russet"]["version"] == f"={version}"
         assert npm["dependencies"]["russet-inertia"] == version
     if candidate:
-        with (folder / "Cargo.toml").open("a") as manifest:
-            manifest.write(f'\n[patch.crates-io]\nrusset = {{ path = {json.dumps(str(crate))} }}\n')
+        patch_russet(folder, crate)
         if page in (None, "inertia"):
             use_tarball(folder, tarball)
     return folder

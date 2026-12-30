@@ -19,6 +19,26 @@ cargo doc --locked --no-deps
 cargo +1.99.0 check --locked --workspace --all-targets
 ```
 
+## Testing a starter against your checkout
+
+From the repository root, use a temporary directory for new sites:
+
+```sh
+sites=$(mktemp -d)
+python3 scripts/use_checkout.py "$sites"
+cargo run --locked --bin russet -- new "$sites/notes"
+cd "$sites/notes"
+cargo run -- russet:build
+cargo tree --locked -p russet --depth 0
+```
+
+The last command shows the path to your checkout. Edit the library and run
+the build again to test your changes. The helper writes a Cargo override in
+`$sites/.cargo/config.toml`. It applies to Cargo commands run under `$sites`
+and leaves each site's `Cargo.toml` unchanged. The checkout version must
+match the version in the starter. Docker builds only see files inside the
+site directory, so CI puts the unpacked crate there for those checks.
+
 ## Verifying the published files
 
 Use Python 3.11 or later, Node 24 and a clean checkout. In each application,
