@@ -97,19 +97,29 @@ jobs:
         env:
           APP_URL: https://example.com
         run: |
-          cargo run --locked --bin russet -- new "$RUNNER_TEMP/notes"
-          # Check this PR's package in both Docker contexts, even before its release.
-          cargo package --locked --no-verify -p russet
-          mkdir "$RUNNER_TEMP/notes/russet"
-          # Fresh timestamps prevent Docker from reusing same-size files from an older crate.
-          tar -xmzf target/package/russet-*.crate -C "$RUNNER_TEMP/notes/russet" --strip-components=1
-          cd "$RUNNER_TEMP/notes"
-          # Keep the generated version constraint, but resolve it directly from the archive.
-          sed -i 's/^russet = {/russet = { path = "russet",/' Cargo.toml
-          grep -q '^russet = { path = "russet",' Cargo.toml
+          sites="$RUNNER_TEMP/sites"
+          python3 scripts/use_checkout.py "$sites"
+          cargo run --locked --bin russet -- new "$sites/notes"
+          checkout=$(cargo pkgid --locked -p russet)
+          cd "$sites/notes"
           cargo run -- russet:check
+          test "$(cargo pkgid --locked -p russet)" = "$checkout"
           cargo run --locked -- russet:build
           test -f _site/posts/hello/index.html
+      - name: Test the packaged crate in both Docker builds
+        env:
+          APP_URL: https://example.com
+        run: |
+          cargo package --locked --no-verify -p russet
+          # Move the site outside the checkout override for the Docker builds.
+          site="$RUNNER_TEMP/notes"
+          mv "$RUNNER_TEMP/sites/notes" "$site"
+          mkdir "$site/russet"
+          # Fresh timestamps prevent Docker from reusing same-size files from an older crate.
+          tar -xmzf target/package/russet-*.crate -C "$site/russet" --strip-components=1
+          python3 scripts/use_checkout.py "$site" --crate "$site/russet"
+          cd "$site"
+          cargo tree --locked -p russet --depth 0 | grep -F "($PWD/russet)"
           docker build --build-arg APP_URL="$APP_URL" -t notes .
           docker run -d --name notes -p 127.0.0.1:8080:8080 notes
           curl --retry 6 --retry-all-errors --retry-delay 1 --max-time 5 -fsS -o /tmp/hello.html http://127.0.0.1:8080/posts/hello/ || { docker logs notes; exit 1; }

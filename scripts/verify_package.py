@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import tomllib
 
+from use_checkout import patch_russet
 from verify_tutorials import add_provider, copy_files
 
 root = Path(__file__).resolve().parents[1]
@@ -117,8 +118,7 @@ pub fn configure() -> ApplicationBuilder {
     manifest = starter / "Cargo.toml"
     dependency = tomllib.loads(manifest.read_text())["dependencies"]["russet"]
     assert dependency["version"] == f"={version}"
-    with manifest.open("a") as file:
-        file.write(f'\n[patch.crates-io]\nrusset = {{ path = {json.dumps(str(package))} }}\n')
+    patch_russet(starter, package)
     shutil.copy(root / "Cargo.lock", starter / "Cargo.lock")
     subprocess.run(["cargo", "run", "--", "russet:build"], cwd=starter, env=env, check=True)
     output = starter / "_site"
